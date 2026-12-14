@@ -10,7 +10,12 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
+import { DeepPartial } from 'typeorm';
 import { Role } from '../common/enums';
+import { Partner } from '../partners/entities/partner.entity';
+import { PartnersService } from '../partners/partners.service';
+import { ProviderProfile } from '../providers/entities/provider-profile.entity';
+import { ProvidersService } from '../providers/providers.service';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import {
@@ -23,6 +28,8 @@ import {
 } from './auth.constants';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { RegisterPartnerDto } from './dto/register-partner.dto';
+import { RegisterProviderDto } from './dto/register-provider.dto';
 import { RegisterDto } from './dto/register.dto';
 import { JwtPayload } from './interfaces/auth-user.interface';
 
@@ -35,6 +42,11 @@ export interface AuthSession {
   expiresIn: number; // seconds until the access token expires
 }
 
+// Day 3: partner and provider registration also return the new business /
+// profile, so the app can show "PENDING: waiting for admin approval"
+export type PartnerSession = AuthSession & { partner: Partner };
+export type ProviderSession = AuthSession & { provider: ProviderProfile };
+
 // Hash of a random value, made once at startup. When the email is unknown we
 // still run bcrypt.compare against it, so "unknown email" takes as long as
 // "wrong password" and response times do not reveal which emails exist.
@@ -46,27 +58,52 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    // Day 3: they create the business / profile rows at registration
+    private readonly partnersService: PartnersService,
+    private readonly providersService: ProvidersService,
   ) {}
 
-  // POST /api/auth/register: new accounts are always CUSTOMERs
+  // POST /api/auth/register: this public form always creates a CUSTOMER
   async register(dto: RegisterDto): Promise<AuthSession> {
-    if (await this.usersService.findByEmail(dto.email)) {
-      throw new ConflictException('An account with this email already exists');
-    }
-
-    // Never store the plain password: only its bcrypt hash (salt included)
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
-    const user = await this.usersService.create({
-      name: dto.name,
-      email: dto.email,
-      phone: dto.phone,
-      city: dto.city,
-      passwordHash,
-      role: Role.CUSTOMER,
-    });
+    await this.ensureEmailIsFree(dto.email);
+    const user = await this.usersService.create(
+      await this.newAccount(dto, Role.CUSTOMER),
+    );
 
     // Log the new customer in straight away
     return this.createSession(user);
+  }
+
+  // POST /api/auth/register/partner: a PARTNER login + a PENDING business.
+  // They can log in and upload documents now; work routes answer 403
+  // until an admin approves the business (ApprovedGuard).
+  async registerPartner(dto: RegisterPartnerDto): Promise<PartnerSession> {
+    await this.ensureEmailIsFree(dto.email);
+    const { owner, partner } = await this.partnersService.createWithOwner(
+      await this.newAccount(dto, Role.PARTNER),
+      {
+        businessName: dto.businessName,
+        type: dto.type,
+        area: dto.area,
+        address: dto.address,
+        lat: dto.lat,
+        lng: dto.lng,
+        phone: dto.businessPhone ?? dto.phone, // default: the owner's mobile
+      },
+    );
+    return { ...(await this.createSession(owner)), partner };
+  }
+
+  // POST /api/auth/register/provider: a PROVIDER login + a PENDING profile.
+  // ProvidersService checks the services, the partner, the fuel rule and
+  // that the CNIC is not registered yet, before saving anything.
+  async registerProvider(dto: RegisterProviderDto): Promise<ProviderSession> {
+    await this.ensureEmailIsFree(dto.email);
+    const { user, provider } = await this.providersService.createWithUser(
+      await this.newAccount(dto, Role.PROVIDER),
+      dto,
+    );
+    return { ...(await this.createSession(user)), provider };
   }
 
   // POST /api/auth/login
@@ -136,6 +173,31 @@ export class AuthService {
       throw new NotFoundException('User not found');
     }
     return user;
+  }
+
+  // ---------- Helpers ----------
+
+  private async ensureEmailIsFree(email: string) {
+    if (await this.usersService.findByEmail(email)) {
+      throw new ConflictException('An account with this email already exists');
+    }
+  }
+
+  // The users-table fields of a new account. The ROLE comes from the route
+  // (never from the request body), and the plain password is never stored:
+  // only its bcrypt hash (salt included).
+  private async newAccount(
+    dto: RegisterDto,
+    role: Role,
+  ): Promise<DeepPartial<User>> {
+    return {
+      name: dto.name,
+      email: dto.email,
+      phone: dto.phone,
+      city: dto.city,
+      passwordHash: await bcrypt.hash(dto.password, BCRYPT_ROUNDS),
+      role,
+    };
   }
 
   // Signs both tokens and stores a bcrypt hash of the refresh token

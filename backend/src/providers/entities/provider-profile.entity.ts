@@ -9,16 +9,18 @@ import {
   ManyToOne,
   OneToOne,
 } from 'typeorm';
-import { AppBaseEntity } from '../../common/entities/app-base.entity';
-import { ProviderVehicleType, VerificationStatus } from '../../common/enums';
+import { VerifiableEntity } from '../../common/entities/verifiable.entity';
+import { ProviderVehicleType } from '../../common/enums';
 import { numericTransformer } from '../../common/transformers/numeric.transformer';
 import { Partner } from '../../partners/entities/partner.entity';
 import { ServiceType } from '../../service-types/entities/service-type.entity';
 import { User } from '../../users/entities/user.entity';
 
-// Extra details for a PROVIDER user (fuel rider, mechanic, tow driver...)
+// Extra details for a PROVIDER user (fuel rider, mechanic, tow driver...).
+// verificationStatus, documentUrl, verifiedBy, verifiedAt and rejectionReason
+// come from VerifiableEntity (Day 3): an ADMIN must approve the provider first.
 @Entity('provider_profiles')
-export class ProviderProfile extends AppBaseEntity {
+export class ProviderProfile extends VerifiableEntity {
   // One-to-one: each provider account has exactly one profile
   @OneToOne(() => User, { nullable: false, onDelete: 'CASCADE' })
   @JoinColumn()
@@ -26,7 +28,11 @@ export class ProviderProfile extends AppBaseEntity {
 
   // Many-to-one, optional: a fuel rider works for a petrol pump,
   // a mechanic may work for a workshop, others are independent (null).
-  @ManyToOne(() => Partner, { nullable: true, onDelete: 'SET NULL' })
+  // (partner) => partner.providers links it to the inverse one-to-many side.
+  @ManyToOne(() => Partner, (partner) => partner.providers, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
   partner: Partner | null;
 
   // Many-to-many: a provider can offer several services and a service has
@@ -41,17 +47,6 @@ export class ProviderProfile extends AppBaseEntity {
   // National ID card number, e.g. 61101-1234567-1
   @Column({ type: 'varchar', length: 15, unique: true })
   cnicNumber: string;
-
-  // Uploaded CNIC / licence scan (upload comes in a later day)
-  @Column({ type: 'varchar', nullable: true })
-  documentUrl: string | null;
-
-  @Column({
-    type: 'enum',
-    enum: VerificationStatus,
-    default: VerificationStatus.PENDING,
-  })
-  verificationStatus: VerificationStatus;
 
   // Indexed because every new request searches for online providers
   @Index()

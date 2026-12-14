@@ -1,13 +1,16 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { Column, Entity, JoinColumn, OneToOne } from 'typeorm';
-import { AppBaseEntity } from '../../common/entities/app-base.entity';
-import { PartnerType, VerificationStatus } from '../../common/enums';
+import { Column, Entity, JoinColumn, OneToMany, OneToOne } from 'typeorm';
+import { VerifiableEntity } from '../../common/entities/verifiable.entity';
+import { PartnerType } from '../../common/enums';
+import { ProviderProfile } from '../../providers/entities/provider-profile.entity';
 import { User } from '../../users/entities/user.entity';
 
 // A registered business: a petrol pump (supplies fuel through its riders)
 // or a workshop (supplies mechanics). Must be APPROVED by admin to get jobs.
+// verificationStatus, documentUrl, verifiedBy, verifiedAt and rejectionReason
+// come from VerifiableEntity (Day 3).
 @Entity('partners')
-export class Partner extends AppBaseEntity {
+export class Partner extends VerifiableEntity {
   // One-to-one: one PARTNER user account owns exactly one business.
   // @JoinColumn puts the foreign key (ownerId) in this table.
   @OneToOne(() => User, { nullable: false, onDelete: 'CASCADE' })
@@ -33,13 +36,13 @@ export class Partner extends AppBaseEntity {
   @Column({ type: 'double precision' })
   lng: number;
 
+  // Business phone shown on the map (landline or mobile)
   @Column({ type: 'varchar', length: 20 })
   phone: string;
 
-  @Column({
-    type: 'enum',
-    enum: VerificationStatus,
-    default: VerificationStatus.PENDING,
-  })
-  verificationStatus: VerificationStatus;
+  // One-to-many (Day 3): the riders / mechanics who work for this business.
+  // This is the inverse side of ProviderProfile.partner: no column is added
+  // here, it only lets us load or count a partner's providers.
+  @OneToMany(() => ProviderProfile, (provider) => provider.partner)
+  providers: ProviderProfile[];
 }

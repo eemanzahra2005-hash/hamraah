@@ -2,15 +2,32 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads/uploads.constants';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // NestExpressApplication: the Express version of the app, which can
+  // serve static files (useStaticAssets below)
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
 
   // Every route starts with /api, e.g. /api/health
   app.setGlobalPrefix('api');
+
+  // Day 3: uploaded documents are served as static files from backend/uploads,
+  // e.g. http://localhost:4000/uploads/provider-<uuid>.pdf (no /api prefix).
+  // The names are random UUIDs, so a file cannot be guessed; no folder
+  // listing, no hidden files, and nosniff stops the browser from treating
+  // a file as a different type than the one we checked.
+  app.useStaticAssets(UPLOADS_DIR, {
+    prefix: UPLOADS_URL_PREFIX,
+    index: false,
+    dotfiles: 'deny',
+    setHeaders: (res: { setHeader: (name: string, value: string) => void }) =>
+      res.setHeader('X-Content-Type-Options', 'nosniff'),
+  });
 
   // Global ValidationPipe: checks every DTO before it reaches a controller
   // - whitelist: removes fields that are not in the DTO

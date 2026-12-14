@@ -11,3 +11,6 @@ coverage
 
 # Request logs written by LoggerMiddleware
 logs
+
+# Uploaded documents (Day 3): personal data, never committed
+uploads

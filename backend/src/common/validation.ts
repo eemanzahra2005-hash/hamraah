@@ -26,6 +26,17 @@ export const PLATE_REGEX = /^[A-Z]{2,4}(-[A-Z0-9]{1,3})?-\d{1,4}$/;
 export const PLATE_MESSAGE =
   '$property must look like ICT-1234, LEB-12-1234 or ICT-AQB-482';
 
+// Business phone (Day 3): a landline with its area code (051-2870101) or a
+// mobile (03001234567). Dashes and spaces are removed first, so 10 or 11 digits.
+export const PK_PHONE_REGEX = /^0\d{9,10}$/;
+export const PK_PHONE_MESSAGE =
+  '$property must be a Pakistani phone number like 051-2870101 or 03001234567';
+
+// CNIC (national identity card) number: 5 digits, 7 digits, 1 digit
+export const CNIC_REGEX = /^\d{5}-\d{7}-\d$/;
+export const CNIC_MESSAGE =
+  '$property must be a CNIC number in the format 12345-1234567-1';
+
 // Hamraah only operates in the twin cities
 export const SUPPORTED_CITIES = ['Islamabad', 'Rawalpindi'];
 
@@ -60,3 +71,20 @@ export const capitalise = ({ value }: TransformFnParams): unknown =>
 // "admin" -> "ADMIN" (used for enum query strings such as ?role=admin)
 export const toUpperCase = ({ value }: TransformFnParams): unknown =>
   typeof value === 'string' ? value.trim().toUpperCase() : value;
+
+// ["fuel", "Tyre"] -> ["FUEL", "TYRE"] (enum lists such as a provider's services)
+export const toUpperCaseEach = ({ value }: TransformFnParams): unknown =>
+  Array.isArray(value)
+    ? value.map((item: unknown) =>
+        typeof item === 'string' ? item.trim().toUpperCase() : item,
+      )
+    : value;
+
+// "6110112345671" -> "61101-1234567-1" (the dashes are added if missing)
+export const normaliseCnic = ({ value }: TransformFnParams): unknown => {
+  if (typeof value !== 'string') return value;
+  const digits = value.replace(/[\s-]/g, '');
+  return /^\d{13}$/.test(digits)
+    ? `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`
+    : value.trim();
+};

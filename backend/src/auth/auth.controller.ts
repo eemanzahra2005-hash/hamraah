@@ -12,6 +12,7 @@ import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
   ApiTags,
   ApiTooManyRequestsResponse,
@@ -23,6 +24,8 @@ import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { RegisterPartnerDto } from './dto/register-partner.dto';
+import { RegisterProviderDto } from './dto/register-provider.dto';
 import { RegisterDto } from './dto/register.dto';
 
 // Stricter rate limit for login and register: 5 requests per minute per IP.
@@ -44,6 +47,42 @@ export class AuthController {
   @ApiTooManyRequestsResponse({ description: 'More than 5 tries a minute' })
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
+  }
+
+  // Day 3: a petrol pump or workshop owner signs up. Same 5/min limit.
+  @Public()
+  @Throttle(STRICT_LIMIT)
+  @Post('register/partner')
+  @ApiOperation({
+    summary:
+      'Register a petrol pump or workshop (PENDING until an admin approves it)',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Validation failed, e.g. location outside Islamabad/Rawalpindi',
+  })
+  @ApiConflictResponse({ description: 'Email is already registered' })
+  @ApiTooManyRequestsResponse({ description: 'More than 5 tries a minute' })
+  registerPartner(@Body() dto: RegisterPartnerDto) {
+    return this.authService.registerPartner(dto);
+  }
+
+  // Day 3: a field worker signs up (fuel rider, mechanic, tow driver...)
+  @Public()
+  @Throttle(STRICT_LIMIT)
+  @Post('register/provider')
+  @ApiOperation({
+    summary:
+      'Register a provider (PENDING until an admin approves the profile)',
+  })
+  @ApiBadRequestResponse({
+    description: 'Validation failed, or FUEL without an approved petrol pump',
+  })
+  @ApiNotFoundResponse({ description: 'partnerId does not exist' })
+  @ApiConflictResponse({ description: 'Email or CNIC is already registered' })
+  @ApiTooManyRequestsResponse({ description: 'More than 5 tries a minute' })
+  registerProvider(@Body() dto: RegisterProviderDto) {
+    return this.authService.registerProvider(dto);
   }
 
   @Public()

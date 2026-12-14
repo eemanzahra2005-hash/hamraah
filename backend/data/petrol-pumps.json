@@ -94,5 +94,18 @@
     "lng": 73.0538,
     "phone": "051-5560808",
     "owner": { "name": "Zeeshan Malik", "email": "zeeshan@hamraah.pk", "phone": "03075550808" }
+  },
+  {
+    "key": "go-i10",
+    "businessName": "Go Petroleum I-10 Markaz",
+    "type": "PETROL_PUMP",
+    "area": "I-10",
+    "address": "I-10 Markaz, Islamabad",
+    "city": "Islamabad",
+    "lat": 33.6475,
+    "lng": 73.0390,
+    "phone": "051-4440909",
+    "owner": { "name": "Asad Rehman", "email": "asad@hamraah.pk", "phone": "03085550909" },
+    "verificationStatus": "PENDING"
   }
 ]

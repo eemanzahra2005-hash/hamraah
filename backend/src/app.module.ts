@@ -9,9 +9,11 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AdminModule } from './admin/admin.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
+import { ApprovedGuard } from './auth/guards/approved.guard';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -71,6 +73,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     PaymentsModule,
     ReviewsModule,
     SettingsModule,
+    AdminModule, // Day 3: approvals and dashboard stats
   ],
   controllers: [AppController],
   providers: [
@@ -80,9 +83,12 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     // 1. ThrottlerGuard: too many requests from this IP?          -> 429
     // 2. JwtAuthGuard:   valid access token? (skipped for @Public) -> 401
     // 3. RolesGuard:     does the user's role match @Roles(...)?   -> 403
+    // 4. ApprovedGuard:  partner/provider approved by an admin?    -> 403
+    //                    (only on routes marked @RequireApproved)
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: ApprovedGuard },
 
     // Every error is returned as { statusCode, message, path, timestamp }
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

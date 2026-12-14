@@ -28,5 +28,8 @@
 
   { "name": "Ehsan Ullah", "email": "ehsan@hamraah.pk", "phone": "03106660019", "city": "Rawalpindi", "area": "Bahria Town", "lat": 33.5251, "lng": 73.0985, "cnicNumber": "37405-1000019-7", "vehicleType": "BIKE", "services": ["FUEL"], "partner": "shell-bahria", "isOnline": true, "ratingAvg": 4.8, "ratingCount": 76 },
 
-  { "name": "Saqib Javed", "email": "saqib@hamraah.pk", "phone": "03106660020", "city": "Islamabad", "area": "DHA", "lat": 33.5312, "lng": 73.1562, "cnicNumber": "61101-1000020-9", "vehicleType": "CAR", "services": ["MECHANIC", "BATTERY"], "partner": null, "isOnline": false, "ratingAvg": 4.5, "ratingCount": 36 }
+  { "name": "Saqib Javed", "email": "saqib@hamraah.pk", "phone": "03106660020", "city": "Islamabad", "area": "DHA", "lat": 33.5312, "lng": 73.1562, "cnicNumber": "61101-1000020-9", "vehicleType": "CAR", "services": ["MECHANIC", "BATTERY"], "partner": null, "isOnline": false, "ratingAvg": 4.5, "ratingCount": 36 },
+
+  { "name": "Danish Iqbal", "email": "danish@hamraah.pk", "phone": "03106660021", "city": "Islamabad", "area": "F-8", "lat": 33.7095, "lng": 73.0402, "cnicNumber": "61101-1000021-1", "vehicleType": "BIKE", "services": ["FUEL"], "partner": "shell-f8", "isOnline": false, "ratingAvg": 0, "ratingCount": 0, "verificationStatus": "PENDING" },
+  { "name": "Owais Qureshi", "email": "owais@hamraah.pk", "phone": "03106660022", "city": "Rawalpindi", "area": "Satellite Town", "lat": 33.6390, "lng": 73.0710, "cnicNumber": "37405-1000022-3", "vehicleType": "CAR", "services": ["TYRE", "BATTERY"], "partner": null, "isOnline": false, "ratingAvg": 0, "ratingCount": 0, "verificationStatus": "PENDING" }
 ]

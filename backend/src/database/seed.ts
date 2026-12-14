@@ -7,6 +7,9 @@
 // Exception (Day 2): the LOGIN of every demo account is repaired on each run
 // (password back to Demo@123, account active again), so the demo logins
 // always work, even after you tested "change password" or "deactivate user".
+// Exception (Day 3): the APPROVAL status of every demo partner and provider
+// is repaired too: the normal ones are APPROVED (by the demo admin), and the
+// 3 demo applications go back to PENDING, so the admin demo can be repeated.
 import { NestFactory } from '@nestjs/core';
 import * as bcrypt from 'bcryptjs';
 import * as fs from 'node:fs';
@@ -20,6 +23,7 @@ import {
   ObjectLiteral,
 } from 'typeorm';
 import { AppModule } from '../app.module';
+import { VerifiableEntity } from '../common/entities/verifiable.entity';
 import {
   ContactRelation,
   FuelType,
@@ -99,6 +103,7 @@ interface PartnerRow {
   lng: number;
   phone: string;
   owner: { name: string; email: string; phone: string };
+  verificationStatus?: VerificationStatus; // default APPROVED (Day 3)
 }
 interface ProviderRow {
   name: string;
@@ -115,6 +120,7 @@ interface ProviderRow {
   isOnline: boolean;
   ratingAvg: number;
   ratingCount: number;
+  verificationStatus?: VerificationStatus; // default APPROVED (Day 3)
 }
 
 // One line of the "demo logins" table printed at the end
@@ -215,6 +221,57 @@ async function findOrCreateUser(
   return existing;
 }
 
+// Day 3: the approval columns for a demo partner / provider.
+// APPROVED = approved by the demo admin (who and when are saved, like a
+// real decision). PENDING = a fresh application with no decision yet.
+function verificationFields(
+  status: VerificationStatus,
+  admin: User,
+): Partial<VerifiableEntity> {
+  return status === VerificationStatus.APPROVED
+    ? {
+        verificationStatus: status,
+        verifiedBy: admin,
+        verifiedAt: new Date(),
+        rejectionReason: null,
+      }
+    : {
+        verificationStatus: status,
+        verifiedBy: null,
+        verifiedAt: null,
+        rejectionReason: null,
+      };
+}
+
+// Day 3: puts an EXISTING demo partner / provider back to its status from the
+// JSON file (e.g. after you rejected it in Swagger). Counted as "repaired".
+async function repairVerification(
+  manager: EntityManager,
+  label: string,
+  record: VerifiableEntity,
+  expected: VerificationStatus,
+  admin: User,
+) {
+  const isCorrect =
+    record.verificationStatus === expected &&
+    // approved ones must say when; pending ones must have no decision yet
+    (expected === VerificationStatus.APPROVED) === (record.verifiedAt !== null);
+  if (isCorrect) {
+    return;
+  }
+
+  Object.assign(record, verificationFields(expected, admin));
+  // A pending provider cannot be online (only approved providers can work)
+  if (
+    record instanceof ProviderProfile &&
+    expected !== VerificationStatus.APPROVED
+  ) {
+    record.isOnline = false;
+  }
+  await manager.save(record);
+  summary[label].repaired++;
+}
+
 // ---------- Seed steps ----------
 
 async function seedServiceTypes(manager: EntityManager) {
@@ -253,17 +310,23 @@ async function seedVehicleSpecs(manager: EntityManager) {
   return byName;
 }
 
-// Admin + customers, one vehicle for each customer and their emergency contacts
+// Admin + customers, one vehicle for each customer and their emergency contacts.
+// Returns the admin account (Day 3: it is saved as "verified by" on the demo
+// partners and providers).
 async function seedDemoUsers(
   manager: EntityManager,
   passwordHash: string,
   specs: Map<string, VehicleSpec>,
   logins: LoginRow[],
-) {
+): Promise<User> {
+  let admin: User | undefined;
   for (const { vehicle, emergencyContacts, ...userRow } of readJson<
     DemoUserRow[]
   >('demo-users.json')) {
     const user = await findOrCreateUser(manager, userRow, passwordHash);
+    if (userRow.role === Role.ADMIN) {
+      admin = user;
+    }
     let details = userRow.role === Role.ADMIN ? 'Full access' : userRow.city;
 
     if (vehicle) {
@@ -301,12 +364,19 @@ async function seedDemoUsers(
       details,
     });
   }
+
+  if (!admin) {
+    throw new Error('demo-users.json must contain an ADMIN account');
+  }
+  return admin;
 }
 
-// Petrol pumps and workshops, each with its own PARTNER owner account
+// Petrol pumps and workshops, each with its own PARTNER owner account.
+// APPROVED unless the JSON row says "verificationStatus": "PENDING".
 async function seedPartners(
   manager: EntityManager,
   passwordHash: string,
+  admin: User,
   logins: LoginRow[],
 ) {
   const byKey = new Map<string, Partner>();
@@ -317,6 +387,7 @@ async function seedPartners(
       passwordHash,
     );
 
+    const status = row.verificationStatus ?? VerificationStatus.APPROVED;
     const partner = await findOrCreate(
       manager,
       Partner,
@@ -331,27 +402,30 @@ async function seedPartners(
         lat: row.lat,
         lng: row.lng,
         phone: row.phone,
-        verificationStatus: VerificationStatus.APPROVED,
+        ...verificationFields(status, admin),
       },
     );
+    await repairVerification(manager, 'Partners', partner, status, admin);
     byKey.set(row.key, partner);
 
     logins.push({
       role: Role.PARTNER,
       name: owner.name,
       email: owner.email,
-      details: partner.businessName,
+      details: `${partner.businessName}${status === VerificationStatus.APPROVED ? '' : ` | ${status}`}`,
     });
   }
   return byKey;
 }
 
-// Field workers: APPROVED, about half online, fuel riders linked to their pump
+// Field workers: APPROVED (unless the JSON row says PENDING), about half
+// online, fuel riders linked to their pump
 async function seedProviders(
   manager: EntityManager,
   passwordHash: string,
   serviceTypes: Map<ServiceCode, ServiceType>,
   partners: Map<string, Partner>,
+  admin: User,
   logins: LoginRow[],
 ) {
   for (const row of readJson<ProviderRow[]>('providers.json')) {
@@ -384,7 +458,8 @@ async function seedProviders(
       );
     }
 
-    await findOrCreate(
+    const status = row.verificationStatus ?? VerificationStatus.APPROVED;
+    const provider = await findOrCreate(
       manager,
       ProviderProfile,
       'Provider profiles',
@@ -395,20 +470,34 @@ async function seedProviders(
         services,
         vehicleType: row.vehicleType,
         cnicNumber: row.cnicNumber,
-        verificationStatus: VerificationStatus.APPROVED,
-        isOnline: row.isOnline,
+        ...verificationFields(status, admin),
+        // only approved providers can be online (see ApprovedGuard)
+        isOnline: status === VerificationStatus.APPROVED && row.isOnline,
         currentLat: row.lat,
         currentLng: row.lng,
         ratingAvg: row.ratingAvg,
         ratingCount: row.ratingCount,
       },
     );
+    await repairVerification(
+      manager,
+      'Provider profiles',
+      provider,
+      status,
+      admin,
+    );
 
+    const state =
+      status === VerificationStatus.APPROVED
+        ? row.isOnline
+          ? 'online'
+          : 'offline'
+        : status;
     logins.push({
       role: Role.PROVIDER,
       name: user.name,
       email: user.email,
-      details: `${row.services.join('+')} | ${row.area} | ${row.isOnline ? 'online' : 'offline'}`,
+      details: `${row.services.join('+')} | ${row.area} | ${state}`,
     });
   }
 }
@@ -434,13 +523,14 @@ async function seed() {
       const serviceTypes = await seedServiceTypes(manager);
       await seedSettings(manager);
       const specs = await seedVehicleSpecs(manager);
-      await seedDemoUsers(manager, passwordHash, specs, logins);
-      const partners = await seedPartners(manager, passwordHash, logins);
+      const admin = await seedDemoUsers(manager, passwordHash, specs, logins);
+      const partners = await seedPartners(manager, passwordHash, admin, logins);
       await seedProviders(
         manager,
         passwordHash,
         serviceTypes,
         partners,
+        admin,
         logins,
       );
     });

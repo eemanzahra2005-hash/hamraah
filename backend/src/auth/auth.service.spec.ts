@@ -1,6 +1,7 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 // Unit tests for AuthService. No database and no real JWT secret are needed:
-// UsersService, JwtService and ConfigService are replaced by jest mocks.
+// UsersService, JwtService, ConfigService and (Day 3) PartnersService and
+// ProvidersService are replaced by jest mocks.
 import {
   ConflictException,
   ForbiddenException,
@@ -10,7 +11,15 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcryptjs';
-import { Role } from '../common/enums';
+import {
+  PartnerType,
+  ProviderVehicleType,
+  Role,
+  ServiceCode,
+  VerificationStatus,
+} from '../common/enums';
+import { PartnersService } from '../partners/partners.service';
+import { ProvidersService } from '../providers/providers.service';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import {
@@ -19,6 +28,8 @@ import {
   INVALID_LOGIN_MESSAGE,
 } from './auth.constants';
 import { AuthService } from './auth.service';
+import { RegisterPartnerDto } from './dto/register-partner.dto';
+import { RegisterProviderDto } from './dto/register-provider.dto';
 import { RegisterDto } from './dto/register.dto';
 
 describe('AuthService', () => {
@@ -35,6 +46,8 @@ describe('AuthService', () => {
     setRefreshTokenHash: jest.fn(),
   };
   const jwtService = { signAsync: jest.fn(), verifyAsync: jest.fn() };
+  const partnersService = { createWithOwner: jest.fn() };
+  const providersService = { createWithUser: jest.fn() };
   const config = { getOrThrow: jest.fn((key: string) => `test-${key}`) };
 
   // A fake user row with a real bcrypt hash of "Demo@123"
@@ -75,6 +88,8 @@ describe('AuthService', () => {
         { provide: UsersService, useValue: usersService },
         { provide: JwtService, useValue: jwtService },
         { provide: ConfigService, useValue: config },
+        { provide: PartnersService, useValue: partnersService },
+        { provide: ProvidersService, useValue: providersService },
       ],
     }).compile();
     service = moduleRef.get(AuthService);
@@ -105,6 +120,98 @@ describe('AuthService', () => {
         await bcrypt.compare(registerDto.password, saved.passwordHash),
       ).toBe(true);
       expect(session.accessToken).toBe('fake-access-token');
+    });
+  });
+
+  // Day 3: the role comes from the ROUTE, never from the request body
+  describe('registerPartner / registerProvider (Day 3)', () => {
+    // The login fields every registration form has
+    const account = {
+      name: 'Sara Ahmed',
+      phone: '03001234567',
+      password: 'Hamraah2026',
+      city: 'Islamabad',
+    };
+    const partnerDto: RegisterPartnerDto = {
+      ...account,
+      email: 'asad@example.com',
+      businessName: 'Go Petroleum I-10 Markaz',
+      type: PartnerType.PETROL_PUMP,
+      area: 'I-10',
+      address: 'I-10 Markaz, Islamabad',
+      lat: 33.6475,
+      lng: 73.039,
+    };
+    const providerDto: RegisterProviderDto = {
+      ...account,
+      email: 'danish@example.com',
+      services: [ServiceCode.FUEL],
+      vehicleType: ProviderVehicleType.BIKE,
+      cnicNumber: '61101-1234567-1',
+      partnerId: '3f1c2b7e-1d2a-4c3b-9e8f-0a1b2c3d4e5f',
+    };
+
+    it('creates a PARTNER owner and a business (phone defaults to the mobile)', async () => {
+      usersService.findByEmail.mockResolvedValue(null);
+      partnersService.createWithOwner.mockImplementation(
+        (owner: Partial<User>, partner: object) =>
+          Promise.resolve({
+            owner: { id: 'owner-1', ...owner },
+            partner: {
+              id: 'partner-1',
+              ...partner,
+              verificationStatus: VerificationStatus.PENDING,
+            },
+          }),
+      );
+
+      const session = await service.registerPartner(partnerDto);
+
+      const [owner, partner] = partnersService.createWithOwner.mock
+        .calls[0] as [User, { phone: string }];
+      expect(owner.role).toBe(Role.PARTNER);
+      expect(
+        await bcrypt.compare(partnerDto.password, owner.passwordHash),
+      ).toBe(true);
+      expect(partner.phone).toBe(account.phone); // no businessPhone sent
+      expect(session.partner.verificationStatus).toBe(
+        VerificationStatus.PENDING,
+      );
+      expect(session.accessToken).toBe('fake-access-token'); // can log in at once
+    });
+
+    it('creates a PROVIDER account through ProvidersService', async () => {
+      usersService.findByEmail.mockResolvedValue(null);
+      providersService.createWithUser.mockImplementation(
+        (user: Partial<User>) =>
+          Promise.resolve({
+            user: { id: 'user-9', ...user },
+            provider: {
+              id: 'provider-9',
+              verificationStatus: VerificationStatus.PENDING,
+            },
+          }),
+      );
+
+      const session = await service.registerProvider(providerDto);
+
+      const [user, details] = providersService.createWithUser.mock.calls[0] as [
+        User,
+        RegisterProviderDto,
+      ];
+      expect(user.role).toBe(Role.PROVIDER);
+      expect(details.services).toEqual([ServiceCode.FUEL]);
+      expect(session.provider.verificationStatus).toBe(
+        VerificationStatus.PENDING,
+      );
+    });
+
+    it('throws 409 before creating anything when the email is taken', async () => {
+      usersService.findByEmail.mockResolvedValue(ayesha);
+      await expect(
+        service.registerProvider(providerDto),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(providersService.createWithUser).not.toHaveBeenCalled();
     });
   });
 

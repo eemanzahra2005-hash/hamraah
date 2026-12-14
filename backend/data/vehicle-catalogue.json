@@ -1,0 +1,15 @@
+[
+  { "type": "CAR", "make": "Suzuki", "model": "Mehran", "engineCc": 796, "fuelType": "PETROL", "transmission": "MANUAL", "tankCapacity": 30, "tyreSize": "145/70 R12" },
+  { "type": "CAR", "make": "Suzuki", "model": "Alto", "engineCc": 658, "fuelType": "PETROL", "transmission": "MANUAL", "tankCapacity": 27, "tyreSize": "145/80 R13" },
+  { "type": "CAR", "make": "Suzuki", "model": "Cultus", "engineCc": 998, "fuelType": "PETROL", "transmission": "MANUAL", "tankCapacity": 35, "tyreSize": "165/70 R14" },
+  { "type": "CAR", "make": "Suzuki", "model": "Wagon R", "engineCc": 998, "fuelType": "PETROL", "transmission": "MANUAL", "tankCapacity": 35, "tyreSize": "145/80 R13" },
+  { "type": "CAR", "make": "Suzuki", "model": "Swift", "engineCc": 1197, "fuelType": "PETROL", "transmission": "MANUAL", "tankCapacity": 37, "tyreSize": "175/65 R14" },
+  { "type": "CAR", "make": "Toyota", "model": "Corolla", "engineCc": 1598, "fuelType": "PETROL", "transmission": "AUTOMATIC", "tankCapacity": 55, "tyreSize": "195/65 R15" },
+  { "type": "CAR", "make": "Toyota", "model": "Yaris", "engineCc": 1329, "fuelType": "PETROL", "transmission": "AUTOMATIC", "tankCapacity": 42, "tyreSize": "175/70 R14" },
+  { "type": "CAR", "make": "Honda", "model": "City", "engineCc": 1497, "fuelType": "PETROL", "transmission": "AUTOMATIC", "tankCapacity": 40, "tyreSize": "185/55 R16" },
+  { "type": "CAR", "make": "Honda", "model": "Civic", "engineCc": 1498, "fuelType": "HIGH_OCTANE", "transmission": "AUTOMATIC", "tankCapacity": 47, "tyreSize": "215/50 R17" },
+  { "type": "BIKE", "make": "Honda", "model": "CD 70", "engineCc": 72, "fuelType": "PETROL", "transmission": "MANUAL", "tankCapacity": 8.5, "tyreSize": "2.25-17 / 2.50-17" },
+  { "type": "BIKE", "make": "Honda", "model": "CG 125", "engineCc": 124, "fuelType": "PETROL", "transmission": "MANUAL", "tankCapacity": 9.2, "tyreSize": "2.75-18 / 3.00-18" },
+  { "type": "BIKE", "make": "Yamaha", "model": "YBR 125", "engineCc": 124, "fuelType": "PETROL", "transmission": "MANUAL", "tankCapacity": 13, "tyreSize": "2.75-18 / 90/90-18" },
+  { "type": "BIKE", "make": "Suzuki", "model": "GS 150", "engineCc": 149, "fuelType": "PETROL", "transmission": "MANUAL", "tankCapacity": 13, "tyreSize": "2.75-18 / 3.00-17" }
+]

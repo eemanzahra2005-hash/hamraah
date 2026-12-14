@@ -1,0 +1,29 @@
+# Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+# Root .gitignore for the whole project (backend now, frontend later)
+
+# Dependencies
+node_modules/
+
+# Build output (NestJS dist/, React build/)
+dist/
+build/
+*.tsbuildinfo
+
+# Secrets: every developer copies .env.example to .env
+.env
+.env.local
+.env.*.local
+
+# Logs (backend/logs/app.log is written by LoggerMiddleware)
+logs/
+*.log
+npm-debug.log*
+
+# Test coverage reports
+coverage/
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

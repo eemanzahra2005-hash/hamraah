@@ -1,0 +1,37 @@
+[
+  {
+    "code": "FUEL",
+    "name": "Fuel Delivery",
+    "description": "Ran out of fuel? A rider from the nearest partner petrol pump brings petrol, high-octane or diesel to you. Fuel is charged at the current per-litre price on top of this fee.",
+    "baseFee": 250,
+    "perKmRate": 30
+  },
+  {
+    "code": "TYRE",
+    "name": "Tyre & Puncture Repair",
+    "description": "Puncture repair for tube or tubeless tyres, or a spare wheel change, at your location.",
+    "baseFee": 500,
+    "perKmRate": 30
+  },
+  {
+    "code": "BATTERY",
+    "name": "Battery Jump-Start",
+    "description": "Jump-start for a dead battery, with a quick check of the battery and terminals.",
+    "baseFee": 1000,
+    "perKmRate": 35
+  },
+  {
+    "code": "MECHANIC",
+    "name": "Mechanic On-Site",
+    "description": "A verified mechanic comes to diagnose and fix minor faults on the spot. Parts are charged separately.",
+    "baseFee": 1500,
+    "perKmRate": 40
+  },
+  {
+    "code": "TOWING",
+    "name": "Towing",
+    "description": "A tow truck takes your vehicle to the nearest workshop or a place of your choice.",
+    "baseFee": 3500,
+    "perKmRate": 150
+  }
+]

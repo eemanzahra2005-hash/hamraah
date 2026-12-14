@@ -1,0 +1,9 @@
+[
+  { "key": "FUEL_PRICE_PETROL", "value": "265.45", "description": "Petrol price per litre (PKR)" },
+  { "key": "FUEL_PRICE_HIGH_OCTANE", "value": "305.00", "description": "High-octane price per litre (PKR)" },
+  { "key": "FUEL_PRICE_DIESEL", "value": "272.00", "description": "Diesel (HSD) price per litre (PKR)" },
+  { "key": "DELIVERY_FEE_PER_KM", "value": "30", "description": "Fuel delivery charge per km (PKR)" },
+  { "key": "NIGHT_SURCHARGE_PERCENT", "value": "20", "description": "Extra percent added to the service fee at night" },
+  { "key": "NIGHT_START_HOUR", "value": "22", "description": "Night pricing starts at this hour (24-hour clock)" },
+  { "key": "NIGHT_END_HOUR", "value": "6", "description": "Night pricing ends at this hour (24-hour clock)" }
+]

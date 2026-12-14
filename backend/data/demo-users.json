@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Hamraah Admin",
+    "email": "admin@hamraah.pk",
+    "phone": "03001112233",
+    "role": "ADMIN",
+    "city": "Islamabad"
+  },
+  {
+    "name": "Ayesha Khan",
+    "email": "ayesha@hamraah.pk",
+    "phone": "03214567890",
+    "role": "CUSTOMER",
+    "city": "Islamabad",
+    "vehicle": { "make": "Suzuki", "model": "Alto", "year": 2021, "plateNumber": "ICT-AQB-482", "colour": "White" },
+    "emergencyContacts": [
+      { "name": "Imran Khan", "phone": "03005551234", "relation": "FATHER" },
+      { "name": "Sana Khan", "phone": "03125559876", "relation": "SISTER" }
+    ]
+  },
+  {
+    "name": "Ali Raza",
+    "email": "ali@hamraah.pk",
+    "phone": "03337654321",
+    "role": "CUSTOMER",
+    "city": "Rawalpindi",
+    "vehicle": { "make": "Honda", "model": "CG 125", "year": 2022, "plateNumber": "RIM-4521", "colour": "Red" },
+    "emergencyContacts": [
+      { "name": "Fatima Raza", "phone": "03455553210", "relation": "MOTHER" }
+    ]
+  }
+]

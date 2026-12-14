@@ -1,0 +1,98 @@
+[
+  {
+    "key": "pso-blue-area",
+    "businessName": "PSO Blue Area Service Station",
+    "type": "PETROL_PUMP",
+    "area": "Blue Area",
+    "address": "Jinnah Avenue, Blue Area, Islamabad",
+    "city": "Islamabad",
+    "lat": 33.7108,
+    "lng": 73.0612,
+    "phone": "051-2870101",
+    "owner": { "name": "Tariq Mehmood", "email": "tariq@hamraah.pk", "phone": "03005550101" }
+  },
+  {
+    "key": "shell-f8",
+    "businessName": "Shell F-8 Markaz Fuel Station",
+    "type": "PETROL_PUMP",
+    "area": "F-8",
+    "address": "F-8 Markaz, Islamabad",
+    "city": "Islamabad",
+    "lat": 33.7089,
+    "lng": 73.0386,
+    "phone": "051-2870202",
+    "owner": { "name": "Nadeem Akhtar", "email": "nadeem@hamraah.pk", "phone": "03015550202" }
+  },
+  {
+    "key": "attock-koral",
+    "businessName": "Attock Petroleum Koral Chowk",
+    "type": "PETROL_PUMP",
+    "area": "Islamabad Expressway",
+    "address": "Islamabad Expressway, near Koral Chowk, Islamabad",
+    "city": "Islamabad",
+    "lat": 33.6188,
+    "lng": 73.1346,
+    "phone": "051-2870303",
+    "owner": { "name": "Khalid Javed", "email": "khalid@hamraah.pk", "phone": "03025550303" }
+  },
+  {
+    "key": "pso-srinagar",
+    "businessName": "PSO Srinagar Highway Filling Station",
+    "type": "PETROL_PUMP",
+    "area": "Srinagar Highway",
+    "address": "Srinagar Highway, near G-10, Islamabad",
+    "city": "Islamabad",
+    "lat": 33.6866,
+    "lng": 73.0138,
+    "phone": "051-2870404",
+    "owner": { "name": "Amjad Hussain", "email": "amjad@hamraah.pk", "phone": "03035550404" }
+  },
+  {
+    "key": "parco-gt-road",
+    "businessName": "Total Parco GT Road Station",
+    "type": "PETROL_PUMP",
+    "area": "GT Road",
+    "address": "GT Road, near Pirwadhai Morr, Rawalpindi",
+    "city": "Rawalpindi",
+    "lat": 33.6258,
+    "lng": 73.0288,
+    "phone": "051-4570505",
+    "owner": { "name": "Sohail Anwar", "email": "sohail@hamraah.pk", "phone": "03045550505" }
+  },
+  {
+    "key": "shell-bahria",
+    "businessName": "Shell Bahria Town Civic Centre",
+    "type": "PETROL_PUMP",
+    "area": "Bahria Town",
+    "address": "Civic Centre, Bahria Town Phase 4, Rawalpindi",
+    "city": "Rawalpindi",
+    "lat": 33.5238,
+    "lng": 73.0962,
+    "phone": "051-5730606",
+    "owner": { "name": "Farhan Qureshi", "email": "farhan@hamraah.pk", "phone": "03055550606" }
+  },
+  {
+    "key": "capital-auto-i8",
+    "businessName": "Capital Auto Care Workshop",
+    "type": "WORKSHOP",
+    "area": "I-8",
+    "address": "I-8 Markaz, Islamabad",
+    "city": "Islamabad",
+    "lat": 33.6672,
+    "lng": 73.0768,
+    "phone": "051-4430707",
+    "owner": { "name": "Raheel Abbasi", "email": "raheel@hamraah.pk", "phone": "03065550707" }
+  },
+  {
+    "key": "saddar-motors",
+    "businessName": "Saddar Motors & Tyre Works",
+    "type": "WORKSHOP",
+    "area": "Saddar",
+    "address": "Bank Road, Saddar, Rawalpindi",
+    "city": "Rawalpindi",
+    "lat": 33.5972,
+    "lng": 73.0538,
+    "phone": "051-5560808",
+    "owner": { "name": "Zeeshan Malik", "email": "zeeshan@hamraah.pk", "phone": "03075550808" }
+  }
+]

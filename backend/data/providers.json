@@ -1,0 +1,32 @@
+[
+  { "name": "Usman Ghani", "email": "usman@hamraah.pk", "phone": "03106660001", "city": "Islamabad", "area": "Blue Area", "lat": 33.7121, "lng": 73.0583, "cnicNumber": "61101-1000001-1", "vehicleType": "BIKE", "services": ["FUEL"], "partner": "pso-blue-area", "isOnline": true, "ratingAvg": 4.8, "ratingCount": 126 },
+  { "name": "Bilal Ahmed", "email": "bilal@hamraah.pk", "phone": "03106660002", "city": "Islamabad", "area": "Blue Area", "lat": 33.7079, "lng": 73.0541, "cnicNumber": "61101-1000002-3", "vehicleType": "CAR", "services": ["BATTERY", "MECHANIC"], "partner": null, "isOnline": true, "ratingAvg": 4.6, "ratingCount": 88 },
+
+  { "name": "Hamza Ali", "email": "hamza@hamraah.pk", "phone": "03106660003", "city": "Islamabad", "area": "F-8", "lat": 33.7102, "lng": 73.0371, "cnicNumber": "61101-1000003-5", "vehicleType": "BIKE", "services": ["FUEL"], "partner": "shell-f8", "isOnline": false, "ratingAvg": 4.7, "ratingCount": 64 },
+  { "name": "Shahid Iqbal", "email": "shahid@hamraah.pk", "phone": "03106660004", "city": "Islamabad", "area": "F-8", "lat": 33.7078, "lng": 73.0399, "cnicNumber": "61101-1000004-7", "vehicleType": "BIKE", "services": ["TYRE"], "partner": null, "isOnline": true, "ratingAvg": 4.5, "ratingCount": 152 },
+
+  { "name": "Kamran Shah", "email": "kamran@hamraah.pk", "phone": "03106660005", "city": "Islamabad", "area": "G-9", "lat": 33.6941, "lng": 73.0302, "cnicNumber": "61101-1000005-9", "vehicleType": "BIKE", "services": ["TYRE", "BATTERY"], "partner": null, "isOnline": false, "ratingAvg": 4.4, "ratingCount": 47 },
+  { "name": "Faisal Mehmood", "email": "faisal@hamraah.pk", "phone": "03106660006", "city": "Islamabad", "area": "G-9", "lat": 33.6926, "lng": 73.0275, "cnicNumber": "61101-1000006-1", "vehicleType": "BIKE", "services": ["MECHANIC"], "partner": "capital-auto-i8", "isOnline": false, "ratingAvg": 4.6, "ratingCount": 71 },
+
+  { "name": "Imran Yousaf", "email": "imran@hamraah.pk", "phone": "03106660007", "city": "Islamabad", "area": "I-8", "lat": 33.6689, "lng": 73.0752, "cnicNumber": "61101-1000007-3", "vehicleType": "CAR", "services": ["MECHANIC"], "partner": "capital-auto-i8", "isOnline": true, "ratingAvg": 4.9, "ratingCount": 203 },
+  { "name": "Zubair Hussain", "email": "zubair@hamraah.pk", "phone": "03106660008", "city": "Islamabad", "area": "I-8", "lat": 33.6661, "lng": 73.0789, "cnicNumber": "61101-1000008-5", "vehicleType": "TOW_TRUCK", "services": ["TOWING"], "partner": "capital-auto-i8", "isOnline": false, "ratingAvg": 4.3, "ratingCount": 39 },
+
+  { "name": "Adnan Raza", "email": "adnan@hamraah.pk", "phone": "03106660009", "city": "Islamabad", "area": "Islamabad Expressway", "lat": 33.6215, "lng": 73.1312, "cnicNumber": "61101-1000009-7", "vehicleType": "BIKE", "services": ["FUEL"], "partner": "attock-koral", "isOnline": true, "ratingAvg": 4.7, "ratingCount": 98 },
+  { "name": "Naveed Akhtar", "email": "naveed@hamraah.pk", "phone": "03106660010", "city": "Islamabad", "area": "Islamabad Expressway", "lat": 33.6402, "lng": 73.1098, "cnicNumber": "61101-1000010-9", "vehicleType": "TOW_TRUCK", "services": ["TOWING"], "partner": null, "isOnline": true, "ratingAvg": 4.5, "ratingCount": 58 },
+
+  { "name": "Waqas Anjum", "email": "waqas@hamraah.pk", "phone": "03106660011", "city": "Islamabad", "area": "Srinagar Highway", "lat": 33.6879, "lng": 73.0162, "cnicNumber": "61101-1000011-1", "vehicleType": "BIKE", "services": ["FUEL"], "partner": "pso-srinagar", "isOnline": true, "ratingAvg": 4.8, "ratingCount": 117 },
+  { "name": "Sajid Mahmood", "email": "sajid@hamraah.pk", "phone": "03106660012", "city": "Islamabad", "area": "Srinagar Highway", "lat": 33.6712, "lng": 72.9905, "cnicNumber": "61101-1000012-3", "vehicleType": "BIKE", "services": ["TYRE"], "partner": null, "isOnline": false, "ratingAvg": 4.2, "ratingCount": 33 },
+
+  { "name": "Asif Nawaz", "email": "asif@hamraah.pk", "phone": "03106660013", "city": "Islamabad", "area": "Kashmir Highway", "lat": 33.6929, "lng": 73.0476, "cnicNumber": "61101-1000013-5", "vehicleType": "BIKE", "services": ["FUEL"], "partner": "pso-blue-area", "isOnline": false, "ratingAvg": 4.6, "ratingCount": 52 },
+  { "name": "Rizwan Haider", "email": "rizwan@hamraah.pk", "phone": "03106660014", "city": "Islamabad", "area": "Kashmir Highway", "lat": 33.6902, "lng": 73.0398, "cnicNumber": "61101-1000014-7", "vehicleType": "CAR", "services": ["BATTERY"], "partner": null, "isOnline": false, "ratingAvg": 4.4, "ratingCount": 29 },
+
+  { "name": "Arshad Mehmood", "email": "arshad@hamraah.pk", "phone": "03106660015", "city": "Rawalpindi", "area": "GT Road", "lat": 33.6263, "lng": 73.0304, "cnicNumber": "37405-1000015-9", "vehicleType": "BIKE", "services": ["FUEL"], "partner": "parco-gt-road", "isOnline": true, "ratingAvg": 4.5, "ratingCount": 84 },
+  { "name": "Javed Iqbal", "email": "javed@hamraah.pk", "phone": "03106660016", "city": "Rawalpindi", "area": "GT Road", "lat": 33.6302, "lng": 73.0352, "cnicNumber": "37405-1000016-1", "vehicleType": "TOW_TRUCK", "services": ["TOWING"], "partner": null, "isOnline": false, "ratingAvg": 4.1, "ratingCount": 22 },
+
+  { "name": "Mudassar Hanif", "email": "mudassar@hamraah.pk", "phone": "03106660017", "city": "Rawalpindi", "area": "Saddar", "lat": 33.5981, "lng": 73.0549, "cnicNumber": "37405-1000017-3", "vehicleType": "BIKE", "services": ["MECHANIC", "TYRE"], "partner": "saddar-motors", "isOnline": true, "ratingAvg": 4.7, "ratingCount": 140 },
+  { "name": "Tahir Abbas", "email": "tahir@hamraah.pk", "phone": "03106660018", "city": "Rawalpindi", "area": "Saddar", "lat": 33.5958, "lng": 73.0511, "cnicNumber": "37405-1000018-5", "vehicleType": "BIKE", "services": ["BATTERY"], "partner": "saddar-motors", "isOnline": false, "ratingAvg": 4.3, "ratingCount": 41 },
+
+  { "name": "Ehsan Ullah", "email": "ehsan@hamraah.pk", "phone": "03106660019", "city": "Rawalpindi", "area": "Bahria Town", "lat": 33.5251, "lng": 73.0985, "cnicNumber": "37405-1000019-7", "vehicleType": "BIKE", "services": ["FUEL"], "partner": "shell-bahria", "isOnline": true, "ratingAvg": 4.8, "ratingCount": 76 },
+
+  { "name": "Saqib Javed", "email": "saqib@hamraah.pk", "phone": "03106660020", "city": "Islamabad", "area": "DHA", "lat": 33.5312, "lng": 73.1562, "cnicNumber": "61101-1000020-9", "vehicleType": "CAR", "services": ["MECHANIC", "BATTERY"], "partner": null, "isOnline": false, "ratingAvg": 4.5, "ratingCount": 36 }
+]

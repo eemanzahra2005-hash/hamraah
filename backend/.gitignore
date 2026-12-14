@@ -1,0 +1,13 @@
+# Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+# Dependencies and build output
+node_modules
+dist
+coverage
+*.tsbuildinfo
+
+# Secrets (copy .env.example to .env instead)
+.env
+
+# Request logs written by LoggerMiddleware
+logs

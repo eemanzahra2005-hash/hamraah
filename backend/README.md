@@ -33,6 +33,8 @@ This folder is the **NestJS backend**. The React frontend will live in `../front
 - **@nestjs/jwt** for login tokens (our own guard, no Passport), and **@nestjs/throttler** for rate limiting
 - **Multer** (through `@nestjs/platform-express`) for document uploads, checked with `ParseFilePipe`, and Express static files for `/uploads` (Day 3)
 - **Node `fs`** for seed data files, request logs and uploaded documents
+- **@nestjs/schedule** for the 45-second offer timers and the dispatch sweep, and the built-in **`fetch`** to call the **OSRM** road-routing service (Day 4)
+- **`node:crypto`** for the job OTP and the share-link token (Day 4)
 
 ## Prerequisites
 
@@ -69,6 +71,7 @@ The API runs at **http://localhost:4000/api**, and the Swagger docs are at **htt
 | `DB_NAME` | `hamraah_db` | Database name |
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | two different long random strings | Sign the access and refresh tokens |
 | `PORT` | `4000` | API port |
+| `ROUTING_PROVIDER` | `osrm` or `haversine` | Day 4, optional (default `osrm`). `osrm` uses real road distances from router.project-osrm.org; `haversine` works offline. Any other value stops the app at startup. |
 
 ## Routes
 
@@ -209,6 +212,102 @@ The nearby search returns **400** for a missing, non-numeric or out-of-area `lat
 
 The static files are public. Only the random UUID name keeps a document private, and only the owner and the admin receive the URL. A production app would serve CNIC scans through an authenticated route or from private storage.
 
+### Service requests: the flow (Day 4)
+
+```
+customer: quote ─▶ book ─▶ REQUESTED ─▶ SEARCHING ──(offer, 45 s)──▶ provider accepts ─▶ ACCEPTED
+                                          ▲   │
+                       retry (customer) ──┘   └─ reject / no answer ─▶ next provider (3 per round)
+
+provider: ACCEPTED ─▶ ON_THE_WAY ─▶ ARRIVED ─▶ (customer's OTP) ─▶ IN_PROGRESS ─▶ COMPLETED
+
+customer: cancel (with a reason) from REQUESTED up to ARRIVED ─▶ CANCELLED
+```
+
+The allowed moves are written once, as a table, in `request-state-machine.ts`. Every route that changes a status calls `assertTransition()`, so a skipped or backward step returns **409** with the allowed next status. Every change writes a `RequestStatusHistory` row (`status`, `note`, `changedBy`, time) in the **same transaction** as the change.
+
+### Requests (Day 4)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| POST | `/api/requests/quote` | CUSTOMER, 20/min | "How much, and who can come?" Body `{ vehicleId, serviceCode, details, lat, lng }`. Returns up to **5** online, approved providers within **15 km**, ranked by road ETA, each with distance, ETA and a full price breakdown. For FUEL, each rider's partner **pump** is included. Nothing is saved. |
+| POST | `/api/requests` | CUSTOMER, 10/min | Book. Same body plus `address` and an optional `preferredProviderId` (a `providerId` from the quote). Returns **201**: status `SEARCHING`, the fixed price, the 4-digit **OTP** and the tracking link. A second active request returns **409**. |
+| GET | `/api/requests/my?status=&page=&limit=` | CUSTOMER | My requests, newest first, paginated |
+| GET | `/api/requests/:id` | owner, its provider, that provider's partner, ADMIN | The request. While SEARCHING, the customer also sees `dispatch` ("Waiting for Usman Ghani to accept (31 s left)"). Anyone else gets **403**. |
+| GET | `/api/requests/:id/history` | same as above | The status timeline with notes and who made each change |
+| POST | `/api/requests/:id/cancel` | CUSTOMER (owner) | Body `{ reason }` (**required**, 3 to 300 characters). Allowed up to ARRIVED. After a provider has accepted, the `CANCELLATION_FEE` setting (PKR 200) is charged. |
+| POST | `/api/requests/:id/retry` | CUSTOMER (owner) | Search again after "no provider available" (starts a new round of 3 offers) |
+| GET | `/api/requests/offers/mine` | PROVIDER, approved, online | My open offers with the seconds left. No customer phone and no OTP. |
+| POST | `/api/requests/:id/accept` | PROVIDER, approved, online | Race-safe accept (see below). **409** if the request is no longer SEARCHING, the offer is not mine or has expired, or I already have a job. |
+| POST | `/api/requests/:id/reject` | PROVIDER, approved, online | Optional `{ reason }`. The request goes to the next provider at once. |
+| PATCH | `/api/requests/:id/status` | PROVIDER (assigned), online | `{ status }`: only the **next** step (ON_THE_WAY, ARRIVED, IN_PROGRESS, COMPLETED). For FUEL, COMPLETED can send `litresDelivered` (at most the litres ordered) to recalculate the final price. |
+| POST | `/api/requests/:id/verify-otp` | PROVIDER (assigned), online | `{ otp: "0427" }`, only when ARRIVED. Needed before IN_PROGRESS. A wrong code returns **400** "Wrong OTP. 4 tries left."; after **5** wrong tries it is locked (**423**). |
+
+#### `details` per service
+
+`details` is validated by a **different DTO for each service**: `@Type()` reads `serviceCode` and picks the class, and `@ValidateNested()` checks it. A field from another service (such as `tyrePosition` in a FUEL request) returns **400**.
+
+| serviceCode | details | Extra rules checked against the vehicle |
+|---|---|---|
+| `FUEL` | `{ litres: 2-10, fuelType }` | `fuelType` must be the vehicle's fuel ("Your Suzuki Alto (ICT-AQB-482) uses PETROL, not DIESEL"); litres at most the tank capacity |
+| `TYRE` | `{ tyrePosition, tubeType: TUBE \| TUBELESS, problem: PUNCTURE \| BURST \| LOW_PRESSURE \| CHANGE_TO_SPARE }` | `FRONT`/`REAR` for a bike, `FRONT_LEFT`/`FRONT_RIGHT`/`REAR_LEFT`/`REAR_RIGHT` for a car |
+| `MECHANIC` | `{ problem, notes: 5-500 characters }` | `problem`: ENGINE_WONT_START, OVERHEATING, BRAKES, CLUTCH_OR_GEAR, ELECTRICAL, STRANGE_NOISE, OIL_LEAK, OTHER |
+| `BATTERY` | `{ batteryService: JUMP_START \| REPLACEMENT }` | |
+| `TOWING` | `{ dropOffAddress, dropOffLat, dropOffLng }` | The drop-off must be inside Islamabad/Rawalpindi |
+
+Swagger has a ready example for each service in the body drop-down of the quote and book routes (paste your own `vehicleId` from `GET /api/vehicles/my`).
+
+#### Pricing (`PRICING_STRATEGY` token)
+
+```
+price = baseFee + distanceKm x perKmRate
+      + distanceKm x DELIVERY_FEE_PER_KM          (FUEL only)
+      + towed km x perKmRate                      (TOWING only: customer to drop-off)
+      + night surcharge: NIGHT_SURCHARGE_PERCENT of the lines above, from 22:00 to 06:00 Pakistan time
+      + litres x fuel price of the vehicle's fuel (FUEL only, from settings, never surcharged)
+```
+
+Example: 3 L of petrol delivered 1.72 km away in the afternoon = 250 + 51.60 + 51.60 + 796.35 = **PKR 1,149.55**. At 23:00 a 20% surcharge on the service part (353.20) adds **70.64**.
+
+The response has a `breakdown` array (one line per item, with quantity and unit price) and a `total`. The price is **fixed when the request is booked** (for the first-ranked provider; if nobody was free at that moment, at the first offer) and does not change when a different provider accepts. At COMPLETED, `finalPrice` = the fixed price, or for FUEL with `litresDelivered`, the same price with only the fuel line recalculated.
+
+#### Road distance and ETA (`ROUTING_SERVICE` token)
+
+- `ROUTING_PROVIDER=osrm` (default): **one** call to the OSRM table service gives the road distance and driving time from every candidate to the customer. The call times out after 4 s. If OSRM is slow, down, rate-limited or returns an error, the **Haversine estimate** is used instead, so a quote never fails because of OSRM.
+- `ROUTING_PROVIDER=haversine`: offline estimate, straight line x 1.3 at 30 km/h.
+- Each provider in the quote has `routeSource: "osrm" | "haversine"`, which shows which one was used.
+
+#### Dispatch
+
+1. The request is offered to **one provider at a time**: the customer's preferred provider first (if online, free and nearby), otherwise the shortest **ETA**, then the higher **rating**, then the shorter distance.
+2. Each offer (`RequestOffer`, status `OFFERED`) expires after **45 seconds**. A timer (`SchedulerRegistry`) moves it to `EXPIRED` and offers the job to the next provider. Rejecting does the same at once.
+3. After **3 offers** in a round, or when nobody is left, the request **stays SEARCHING** with "No provider available". The customer can **retry** (a new round) or **cancel**.
+4. Providers who already have a job, or an open offer, are skipped. A provider who rejected is not asked again for the same request.
+5. Timers live in memory, so a **sweep every 15 s** (`@Interval`) also expires overdue offers and restarts stalled searches from the database, for example after a restart.
+
+#### OTP and cancellation
+
+- The 4-digit OTP is generated with `crypto.randomInt` and shown **only to the customer**, who tells it to the provider at the door. It proves the right person arrived. It is never sent to providers, partners or the admin.
+- 5 wrong tries lock the OTP (**423**). The customer can then cancel **without a fee**.
+- Cancelling is allowed while the request is REQUESTED, SEARCHING, ACCEPTED, ON_THE_WAY or ARRIVED. The fee applies from ACCEPTED on. Once the work is IN_PROGRESS, cancelling returns **409**.
+- A provider cannot go offline while they have an active job (**409**).
+
+### Tracking link (Day 4, Public)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| GET | `/api/track/:shareToken` | Public, 30/min | For family or friends. Returns only: status, service, the provider's **first name**, vehicle type, current location (only while the job is running) and ETA. No phone, no address, no price. |
+
+The customer gets the link as `trackUrl` when booking. The token is 32 random characters (`crypto.randomBytes`). The link stops working (**410 Gone**) **2 hours after** the request is completed or cancelled. An unknown token returns **404**.
+
+### Partner and admin request lists (Day 4)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| GET | `/api/partners/me/requests?status=&page=&limit=` | PARTNER, approved | Jobs done by my riders or mechanics (without the customer's phone) |
+| GET | `/api/admin/requests?status=&service=&from=&to=&page=&limit=` | ADMIN | All requests. `from`/`to` are dates (`2026-12-01`, Pakistan time; `to` includes the whole day) or full ISO times. |
+| GET | `/api/admin/requests/:id` | ADMIN | One request with its full history and **every offer** (who was asked, when, and what they answered) |
+
 ### Error format
 
 Every error has the same JSON shape, made by the global `AllExceptionsFilter`:
@@ -252,6 +351,19 @@ Access tokens are **stateless**: after logout, the access token keeps working un
 | Location | Every `lat`/`lng` must be inside Islamabad/Rawalpindi (custom validator for bodies, custom pipe for query strings). |
 | Transactions | Registration saves the `User` and its `Partner` or `ProviderProfile` in one transaction, so a failure never leaves a login without a business or profile. |
 
+## Security (Day 4)
+
+| What | How |
+|---|---|
+| Race-safe accept | `accept` runs in a transaction and locks the request row (`SELECT ... FOR UPDATE`, TypeORM `lock: { mode: 'pessimistic_write' }`). When two providers press Accept at the same moment, the second one waits, then sees `ACCEPTED` and gets **409**. The offer timer and the accept also guard each other: an offer only expires with `UPDATE ... WHERE status = 'OFFERED'`. |
+| One active request | Checked in `RequestsService`, and also by a **partial unique index** in PostgreSQL (`customerId` unique `WHERE status NOT IN ('COMPLETED', 'CANCELLED')`), so even two bookings sent at the same instant cannot both succeed. |
+| Secrets | `otpCode` and `shareToken` have `select: false`: normal queries never load them. They are loaded only for the customer's own view. |
+| Who sees what | Responses are built field by field per viewer (`request-view.ts`): the OTP and the tracking link only for the customer; the customer's phone only for the assigned provider and the admin; the provider's live location only while the job is running. |
+| OTP | Random (`crypto.randomInt`), compared in constant time (`timingSafeEqual`), locked after 5 wrong tries (**423**). The try counter is saved even when the answer is wrong. |
+| Share link | 192-bit random token; limited public data; expires 2 hours after the job ends (**410**); 30 requests per minute. |
+| Rate limiting | Quote 20/min and booking 10/min per IP. |
+| Job steps | Only the assigned provider can move a job, one step at a time (state machine); IN_PROGRESS needs the verified OTP. |
+
 ## Demo data and logins
 
 `npm run seed` reads `data/*.json` with Node `fs` and prints the full login table at the end.
@@ -278,10 +390,22 @@ Running the seed again **repairs the login of every demo account**: the password
 | `petrol-pumps.json` | 6 partner petrol pumps and 2 workshops, each with an owner account, plus 1 PENDING pump (Day 3) |
 | `providers.json` | 22 providers across 12 areas: 20 approved (10 online) and 2 PENDING. Fuel riders are linked to their pump. A row is APPROVED unless it says `"verificationStatus": "PENDING"`. |
 | `service-types.json` | Fuel, Tyre, Battery, Mechanic and Towing, with base fee and per-km rate |
-| `settings.json` | Fuel prices, delivery fee per km and night surcharge settings |
+| `settings.json` | Fuel prices, delivery fee per km, night surcharge settings and (Day 4) the cancellation fee |
 | `demo-users.json` | Admin and 2 customers, each with a vehicle and emergency contacts |
+| `service-requests.json` | Day 4: 4 finished requests, priced with the real pricing strategy, each with its offer and full status history |
 
 The fuel prices in `settings.json` are demo values. Update them to the current rates if needed.
+
+**Day 4 demo requests** (all finished, so Ayesha and Ali can book new ones straight away):
+
+| Customer | Service | Provider | Result |
+|---|---|---|---|
+| Ayesha | Fuel, 5 L ordered, 4.5 L delivered (3 days ago, afternoon) | Usman | COMPLETED; final price recalculated for 4.5 L |
+| Ayesha | Tyre puncture at 23:10 (9 days ago) | Shahid | COMPLETED with the 20% night surcharge |
+| Ali | Battery jump-start (6 days ago) | Tahir | COMPLETED |
+| Ali | Mechanic (yesterday) | Mudassar | CANCELLED while ON_THE_WAY, with the PKR 200 cancellation fee |
+
+Their share tokens are `seed-<name>`, for example `GET /api/track/seed-ayesha-fuel`, which shows the **410** "link expired" answer. Running the seed again does not duplicate them.
 
 ## Scripts
 
@@ -297,7 +421,7 @@ The fuel prices in `settings.json` are demo values. Update them to the current r
 
 ## Tests
 
-`npm test` runs 61 unit tests with jest mocks. No database is needed.
+`npm test` runs 124 unit tests with jest mocks (61 up to Day 3, 63 from Day 4). No database and no internet are needed.
 
 | File | What it checks |
 |---|---|
@@ -311,10 +435,16 @@ The fuel prices in `settings.json` are demo values. Update them to the current r
 | `src/admin/admin.service.spec.ts` | Day 3 approval logic: approving saves the status, who and when; rejecting saves the reason and takes the business's riders offline; 404 for unknown ids; a fuel rider whose pump is PENDING cannot be approved (400) but can be rejected; stats counts |
 | `src/providers/provider-rules.spec.ts` | Day 3 fuel rule: an approved pump is accepted; no partner, a workshop or a pending pump returns 400; providers without `FUEL` are not affected; a provider of an unapproved workshop is refused |
 | `src/auth/auth.service.spec.ts` (Day 3 part) | Partner and provider registration take their role from the route and hash the password, the business phone defaults to the mobile number, and a taken email gives 409 before anything is created |
+| `src/pricing/standard-pricing.strategy.spec.ts` | Day 4 pricing: tyre (base + distance), fuel (with delivery fee and litres x price), diesel price, night surcharge (only on the service part, and the 22:00 / 06:00 boundaries), towing distance, total = sum of the lines, `withDeliveredLitres`, Pakistan time. Also the strategy resolved through the `PRICING_STRATEGY` token with a mocked `SettingsService` (one settings query, a new fuel price is used at once). |
+| `src/routing/routing.spec.ts` | Day 4 routing: Haversine x 1.3 at 30 km/h; OSRM with a mocked `fetch` (one table call, lng,lat order, metres and seconds converted); fallback to Haversine on a network error or timeout, HTTP 429, a non-Ok answer and a point with no road; `useFactory` picks the class from `ROUTING_PROVIDER` and stops on an unknown value |
+| `src/requests/request-state-machine.spec.ts` | Day 4: the happy path, no skipped or backward steps, no way out of COMPLETED/CANCELLED, cancel only until ARRIVED, the fee statuses, the provider's next step, the 409 message |
+| `src/requests/request-view.spec.ts` | Day 4: who may open a request (owner, assigned provider, their partner, admin); the OTP and link only for the customer; the phone only for provider and admin; location only while the job runs. Also the dispatch order: preferred first, then ETA, rating, distance. |
+| `src/requests/request-rules.spec.ts` | Day 4: fuel must match the vehicle and fit the tank; bike vs car tyre positions; OTP is 4 digits; share tokens are random and URL-safe; `otpMatches` |
+| `src/requests/dto/quote-request.dto.spec.ts` | Day 4 polymorphic `details`, run through the same `ValidationPipe` options as `main.ts`: FUEL becomes `FuelDetailsDto`; 11 litres, a field from another service, missing mechanic notes, a bad battery value, a drop-off in Lahore, an unknown service and missing details are refused |
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` into Postman. It has 81 requests in 7 folders: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, and from Day 3 **Partners**, **Providers** and **Admin**.
+Import `postman/Hamraah.postman_collection.json` into Postman. It has 119 requests in 8 folders: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, and from Day 4 **Requests**.
 
 - The `{{baseUrl}}` collection variable defaults to `http://localhost:4000/api`.
 - The **Login** request saves the access token into `{{token}}` with a test script. All other requests use it automatically (collection-level Bearer auth). **Login as admin** saves `{{adminToken}}`.
@@ -323,6 +453,7 @@ Import `postman/Hamraah.postman_collection.json` into Postman. It has 81 request
 - The upload requests send a tiny PDF written by hand (a raw multipart body), so they run without choosing a file. To send a real file, use Body → form-data, key `document`, type File.
 - Run the folders in order with **Run collection**. A full run calls login exactly 5 times, the limit per minute, so wait one minute between full runs.
 - A full run leaves test accounts behind (emails ending in `@example.com`), including one approved test pump that then appears on the map.
+- Day 4, **Requests** folder (38 requests): it registers a fresh customer and adds a car, puts Usman online, then runs quote → book (Usman preferred) → Usman accepts → ON_THE_WAY → public tracking link → ARRIVED → wrong OTP → OTP → IN_PROGRESS → COMPLETED with 2.5 L delivered → the customer's view and history → partner and admin lists → a second booking that Usman rejects and the customer cancels. It saves `{{reqCustomerToken}}`, `{{reqVehicleId}}`, `{{usmanProviderId}}`, `{{requestId}}`, `{{otp}}`, `{{shareToken}}` and `{{request2Id}}`, and checks the error cases (409 double booking, double accept and skipped steps, 400 wrong fuel and wrong OTP, 403 for other users). It needs the tokens from the earlier folders and must run in one go, because an offer expires after 45 seconds. It makes no extra login calls.
 
 ## Project structure
 
@@ -357,7 +488,18 @@ backend/
     ├── admin/                # Day 3: approval lists, verify, dashboard stats
     ├── geo/                  # Day 3: GeoService (Haversine), service area, ParseCoordinatePipe, @IsInServiceArea, LocationDto
     ├── uploads/              # Day 3: UploadsService, @DocumentUpload(), documentFilePipe
-    ├── requests/             # ServiceRequest, RequestStatusHistory
+    ├── pricing/              # Day 4: PRICING_STRATEGY token, StandardPricingStrategy, pure price maths
+    ├── routing/              # Day 4: ROUTING_SERVICE token (useFactory), OsrmRoutingService, HaversineRoutingService
+    ├── requests/             # ServiceRequest, RequestStatusHistory, and from Day 4:
+    │   ├── entities/         #   + RequestOffer (who was offered the job, status, expiresAt)
+    │   ├── dto/              #   quote / create / actions / queries, one details DTO per service, Swagger examples
+    │   ├── requests.service.ts       # quote, book, customer views, cancel, retry, partner/admin lists
+    │   ├── provider-jobs.service.ts  # offers, accept (row lock), reject, status steps, OTP
+    │   ├── dispatch.service.ts       # one offer at a time, 45 s timers, sweep, ranking
+    │   ├── tracking.service.ts       # public share link
+    │   ├── request-state-machine.ts  # allowed transitions (+ unit tests)
+    │   ├── request-view.ts           # who sees what
+    │   └── *.controller.ts           # requests, tracking, partners/me/requests, admin/requests
     ├── payments/             # Payment, WalletTransaction
     ├── reviews/              # Review
     └── settings/             # Setting (key/value)
@@ -376,8 +518,9 @@ Every table has a UUID `id`, `createdAt` and `updatedAt`, which come from `AppBa
 | `Partner` (`partners`) | One-to-one with `User` (owner); one-to-many with `ProviderProfile` (`providers`, the inverse side, Day 3); approval columns from `VerifiableEntity` |
 | `ServiceType` (`service_types`) | Unique code: FUEL, TYRE, MECHANIC, BATTERY or TOWING |
 | `ProviderProfile` (`provider_profiles`) | One-to-one with `User`; many-to-one with `Partner` (nullable, inverse `Partner.providers`); many-to-many with `ServiceType` through the `provider_services` join table; **index on `isOnline`**; approval columns from `VerifiableEntity` |
-| `ServiceRequest` (`service_requests`) | Many-to-one with customer, vehicle, service type, provider and partner; `details` and `priceBreakdown` are JSONB; `@VersionColumn` for optimistic locking; **indexes on `status` and `city`** |
-| `RequestStatusHistory` | Many-to-one with `ServiceRequest` and with `User` (changedBy) |
+| `ServiceRequest` (`service_requests`) | Many-to-one with customer, vehicle, service type, provider, partner and (Day 4) preferred provider, each also exposed as an id column (`customerId`, `providerId`...); one-to-many with history and offers; `details` and `priceBreakdown` are JSONB; `@VersionColumn`; **indexes on `status` and `city`**; Day 4: `otpCode` and `shareToken` hidden (`select: false`), `otpAttempts`, `otpVerifiedAt`, `dispatchRound`, `noProviderAvailable`, cancellation reason/fee/time, `completedAt`, and the **partial unique index** "one active request per customer" |
+| `RequestStatusHistory` | Many-to-one with `ServiceRequest` (CASCADE) and with `User` (changedBy, `SET NULL`; `null` = the dispatcher); `status` + `note` |
+| `RequestOffer` (`request_offers`) | Day 4: many-to-one with `ServiceRequest` and `ProviderProfile` (both CASCADE); status `OFFERED`/`ACCEPTED`/`REJECTED`/`EXPIRED`, `expiresAt`, `respondedAt`, `round`, distance and ETA; index on (`providerId`, `status`) |
 | `Payment` (`payments`) | Many-to-one with `ServiceRequest` and with `User` (payer) |
 | `WalletTransaction` | Many-to-one with `User`; stores a running `balanceAfter` |
 | `Review` (`reviews`) | One-to-one with `ServiceRequest`; a CHECK constraint keeps the rating between 1 and 5 |
@@ -444,6 +587,25 @@ Day 3: `Partner` and `ProviderProfile` extend the abstract **`VerifiableEntity`*
 | Unit testing | Repository mocks with `getRepositoryToken`, a real `Reflector` reading real decorator metadata, and pure-function tests for the Haversine maths and the approval rules |
 | API documentation | Swagger tags Partners, Providers and Admin; `@ApiConsumes('multipart/form-data')` and `@ApiBody` for the file picker; `@ApiQuery` for the nearby parameters; `NearbyProviderDto` as the response type |
 | API testing | Postman folders Partners, Providers and Admin with saved tokens and ids, status tests, and raw multipart bodies for the uploads |
+
+## Course outline coverage (Day 4)
+
+| Course topic | Where it is used |
+|---|---|
+| Dependency injection: custom providers and **injection tokens** | `PRICING_STRATEGY` (a `Symbol`) with **`useClass`**: `StandardPricingStrategy`, injected as the `PricingStrategy` interface with `@Inject(PRICING_STRATEGY)`, so another strategy (e.g. a festival discount) can be swapped in one line. `ROUTING_SERVICE` with **`useFactory`** + `inject: [ConfigService, OsrmRoutingService, HaversineRoutingService]`, which picks the class from `ROUTING_PROVIDER`. `OsrmRoutingService` gets `HaversineRoutingService` injected as its fallback. |
+| NestJS modules | New `PricingModule` and `RoutingModule` (each exports only its token), `ScheduleModule.forRoot()`; `RequestsModule` imports 9 modules and has 4 controllers and 4 services |
+| Services | `RequestsService` (customer, partner, admin), `ProviderJobsService` (provider), `DispatchService` (offers and timers), `TrackingService` (public link) |
+| DTOs and ValidationPipe | `QuoteRequestDto`, `CreateRequestDto extends QuoteRequestDto`, one details DTO per service chosen by `@Type((opts) => ...)` + `@ValidateNested()` (polymorphic nested validation), `CancelRequestDto`, `RejectOfferDto`, `UpdateRequestStatusDto` (`@IsIn` the provider steps), `VerifyOtpDto` (`@Matches`), `QueryAdminRequestsDto extends QueryRequestsDto extends PaginationQueryDto` (`@IsDateString`) |
+| Guards | `@Roles(CUSTOMER)`, `@Roles(PROVIDER)` + `@RequireApproved()`, `@Roles(PARTNER)`, `@Roles(ADMIN)`, and `@Public()` for the tracking link, on top of the 4 global guards; ownership checks in the services (403) |
+| Pipes | `ParseUUIDPipe` on every `:id`; the global `ValidationPipe` transforms and validates the nested `details` |
+| TypeORM relations | `ServiceRequest` with 6 many-to-one relations (explicit FK columns), one-to-many `history` and `offers`; new `RequestOffer` entity; JSONB columns; `select: false` columns loaded on purpose; QueryBuilder with `NOT EXISTS` subqueries (busy providers) and partial selects of relations; a **partial unique index** |
+| TypeORM **transactions** | `dataSource.transaction()` for booking (request + 2 history rows), accept (**pessimistic write lock**, offer + request + history), every status step, OTP checks, cancel (request + offers + history), offers and the seed. The status and its history row are always saved together. |
+| Scheduling | `@nestjs/schedule`: `SchedulerRegistry.addTimeout()` / `deleteTimeout()` for each 45-second offer, `@Interval()` for the sweep |
+| HTTP client | Built-in `fetch` with `AbortSignal.timeout()` to call OSRM, with a fallback |
+| Exception handling | 409 (state conflicts), 423 (`HttpStatus.LOCKED`, OTP locked), 410 (`GoneException`, expired link), 403, 404 and 400, all through the global `AllExceptionsFilter` |
+| Unit testing | 63 new tests: pure functions (pricing maths, state machine, ranking, view rules), the token-based strategy through `Test.createTestingModule`, a mocked global `fetch`, `overrideProvider(ConfigService)` to test `useFactory`, and DTO validation through a real `ValidationPipe` |
+| API documentation | Swagger tags Requests and Tracking; `@ApiExtraModels` + `oneOf` for the 5 details DTOs; a body example per service; response DTOs for the quote and the tracking link; 409/423/410 responses documented |
+| API testing | Postman folder Requests: the whole flow, ids, OTP and share token saved in variables, 52 tests |
 
 ## Notes
 

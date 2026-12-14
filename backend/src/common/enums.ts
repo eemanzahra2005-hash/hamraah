@@ -67,6 +67,57 @@ export enum RequestStatus {
   CANCELLED = 'CANCELLED',
 }
 
+// Day 4: one offer of a request to one provider (see RequestOffer).
+// OFFERED = waiting 45 seconds for an answer; EXPIRED = no answer in time,
+// or the offer was withdrawn because the customer cancelled.
+export enum OfferStatus {
+  OFFERED = 'OFFERED',
+  ACCEPTED = 'ACCEPTED',
+  REJECTED = 'REJECTED',
+  EXPIRED = 'EXPIRED',
+}
+
+// ---------- Day 4: the details a customer fills in for each service ----------
+
+// Which tyre is flat. Bikes only have FRONT and REAR.
+export enum TyrePosition {
+  FRONT_LEFT = 'FRONT_LEFT',
+  FRONT_RIGHT = 'FRONT_RIGHT',
+  REAR_LEFT = 'REAR_LEFT',
+  REAR_RIGHT = 'REAR_RIGHT',
+  FRONT = 'FRONT',
+  REAR = 'REAR',
+}
+
+export enum TubeType {
+  TUBE = 'TUBE',
+  TUBELESS = 'TUBELESS',
+}
+
+export enum TyreProblem {
+  PUNCTURE = 'PUNCTURE',
+  BURST = 'BURST',
+  LOW_PRESSURE = 'LOW_PRESSURE',
+  CHANGE_TO_SPARE = 'CHANGE_TO_SPARE',
+}
+
+export enum MechanicProblem {
+  ENGINE_WONT_START = 'ENGINE_WONT_START',
+  OVERHEATING = 'OVERHEATING',
+  BRAKES = 'BRAKES',
+  CLUTCH_OR_GEAR = 'CLUTCH_OR_GEAR',
+  ELECTRICAL = 'ELECTRICAL',
+  STRANGE_NOISE = 'STRANGE_NOISE',
+  OIL_LEAK = 'OIL_LEAK',
+  OTHER = 'OTHER',
+}
+
+// BATTERY: a jump-start, or a new battery (the battery itself is paid separately)
+export enum BatteryService {
+  JUMP_START = 'JUMP_START',
+  REPLACEMENT = 'REPLACEMENT',
+}
+
 export enum PaymentMethod {
   CASH = 'CASH',
   CARD = 'CARD',
@@ -115,4 +166,6 @@ export enum SettingKey {
   NIGHT_SURCHARGE_PERCENT = 'NIGHT_SURCHARGE_PERCENT',
   NIGHT_START_HOUR = 'NIGHT_START_HOUR',
   NIGHT_END_HOUR = 'NIGHT_END_HOUR',
+  // Day 4: charged when a customer cancels after a provider accepted
+  CANCELLATION_FEE = 'CANCELLATION_FEE',
 }

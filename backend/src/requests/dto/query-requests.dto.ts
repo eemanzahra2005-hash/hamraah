@@ -1,0 +1,48 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsDateString, IsEnum, IsOptional } from 'class-validator';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import { RequestStatus, ServiceCode } from '../../common/enums';
+import { toUpperCase } from '../../common/validation';
+
+// GET /api/requests/my?status=&page=&limit= (also /partners/me/requests).
+// page and limit come from PaginationQueryDto (inheritance).
+export class QueryRequestsDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ enum: RequestStatus })
+  @IsOptional()
+  @Transform(toUpperCase)
+  @IsEnum(RequestStatus, {
+    message: `status must be one of: ${Object.values(RequestStatus).join(', ')}`,
+  })
+  status?: RequestStatus;
+}
+
+// GET /api/admin/requests?status=&service=&from=&to=&page=&limit=
+export class QueryAdminRequestsDto extends QueryRequestsDto {
+  @ApiPropertyOptional({ enum: ServiceCode })
+  @IsOptional()
+  @Transform(toUpperCase)
+  @IsEnum(ServiceCode, {
+    message: `service must be one of: ${Object.values(ServiceCode).join(', ')}`,
+  })
+  service?: ServiceCode;
+
+  @ApiPropertyOptional({
+    example: '2026-12-01',
+    description:
+      'Created on or after this date (ISO 8601: 2026-12-01 or 2026-12-01T10:00:00Z)',
+  })
+  @IsOptional()
+  @IsDateString({}, { message: 'from must be a date like 2026-12-01' })
+  from?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-31',
+    description:
+      'Created on or before this date (a date without a time includes the whole day)',
+  })
+  @IsOptional()
+  @IsDateString({}, { message: 'to must be a date like 2026-12-31' })
+  to?: string;
+}

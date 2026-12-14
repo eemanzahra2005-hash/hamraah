@@ -102,7 +102,8 @@ export class VehiclesService {
   // Ownership check (authorization on the DATA, not only on the role):
   // RolesGuard already checked "is a CUSTOMER"; here we check "is it YOURS".
   // 404 = no such vehicle, 403 = it exists but belongs to someone else.
-  private async findOwnedVehicle(ownerId: string, id: string) {
+  // Public since Day 4: a service request may only use one of MY vehicles.
+  async findOwnedVehicle(ownerId: string, id: string) {
     const vehicle = await this.vehiclesRepo.findOne({
       where: { id },
       relations: { spec: true },

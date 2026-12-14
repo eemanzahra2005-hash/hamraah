@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminModule } from './admin/admin.module';
@@ -61,6 +62,10 @@ import { VehiclesModule } from './vehicles/vehicles.module';
       errorMessage: 'Too many requests. Please wait a minute and try again.',
     }),
 
+    // Day 4: timers and repeating jobs. DispatchService uses SchedulerRegistry
+    // for the 45-second offer timeouts and @Interval for its safety sweep.
+    ScheduleModule.forRoot(),
+
     // Feature modules (one folder each)
     AuthModule,
     UsersModule,
@@ -69,7 +74,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     PartnersModule,
     ServiceTypesModule,
     ProvidersModule,
-    RequestsModule,
+    RequestsModule, // Day 4: quote, booking, dispatch, jobs, tracking
     PaymentsModule,
     ReviewsModule,
     SettingsModule,

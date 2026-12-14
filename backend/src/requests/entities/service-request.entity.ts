@@ -3,43 +3,72 @@ import {
   Column,
   Entity,
   Index,
+  JoinColumn,
   ManyToOne,
   OneToMany,
   VersionColumn,
 } from 'typeorm';
 import { AppBaseEntity } from '../../common/entities/app-base.entity';
-import { FuelType, RequestStatus } from '../../common/enums';
+import {
+  BatteryService,
+  FuelType,
+  MechanicProblem,
+  RequestStatus,
+  TubeType,
+  TyrePosition,
+  TyreProblem,
+} from '../../common/enums';
 import { numericTransformer } from '../../common/transformers/numeric.transformer';
 import { Partner } from '../../partners/entities/partner.entity';
+import type { PriceLine } from '../../pricing/pricing-strategy.interface';
 import { ProviderProfile } from '../../providers/entities/provider-profile.entity';
 import { ServiceType } from '../../service-types/entities/service-type.entity';
 import { User } from '../../users/entities/user.entity';
 import { Vehicle } from '../../vehicles/entities/vehicle.entity';
+import { RequestOffer } from './request-offer.entity';
 import { RequestStatusHistory } from './request-status-history.entity';
 
-// Details that depend on the service type, stored in one JSONB column
+// Details that depend on the service type, stored in one JSONB column.
+// Day 4: checked per service by the DTOs in dto/request-details.dto.ts
 export interface RequestDetails {
-  litres?: number; // FUEL
-  fuelType?: FuelType; // FUEL
-  tyrePosition?: string; // TYRE, e.g. FRONT_LEFT or REAR
-  tubeType?: 'TUBE' | 'TUBELESS'; // TYRE
-  problem?: string; // MECHANIC / BATTERY / TOWING, customer's description
+  litres?: number; // FUEL, 2 to 10
+  fuelType?: FuelType; // FUEL, must match the vehicle
+  litresDelivered?: number; // FUEL, sent by the rider at COMPLETED
+  tyrePosition?: TyrePosition; // TYRE
+  tubeType?: TubeType; // TYRE
+  problem?: TyreProblem | MechanicProblem; // TYRE or MECHANIC
+  notes?: string; // MECHANIC, the customer's description
+  batteryService?: BatteryService; // BATTERY: jump-start or new battery
+  dropOffAddress?: string; // TOWING
+  dropOffLat?: number; // TOWING
+  dropOffLng?: number; // TOWING
+  towDistanceKm?: number; // TOWING, road distance worked out by the server
 }
 
-// How the price was worked out, shown to the customer before booking
-export interface PriceBreakdown {
-  baseFee: number;
-  distanceFee: number;
-  fuelCost?: number;
-  nightSurcharge?: number;
-  total: number;
-}
+// Statuses in which a request is still "open" (not COMPLETED / CANCELLED).
+// Written out here because the partial index below needs plain SQL.
+const ONE_ACTIVE_REQUEST_WHERE = `"status" NOT IN ('COMPLETED', 'CANCELLED')`;
 
 // One booking: "my car needs X at this location"
 @Entity('service_requests')
+// Day 4: a customer can have only ONE active request. This PARTIAL UNIQUE
+// INDEX makes PostgreSQL itself refuse a second open request for the same
+// customer, even if two "create" calls arrive at the same moment.
+// (RequestsService checks first to give a friendly 409 message.)
+@Index('UQ_service_requests_one_active_per_customer', ['customerId'], {
+  unique: true,
+  where: ONE_ACTIVE_REQUEST_WHERE,
+})
 export class ServiceRequest extends AppBaseEntity {
+  // @JoinColumn + @Column on the same name (Day 2 Vehicle.ownerId pattern):
+  // the relation for joins, and the plain id for quick checks such as
+  // "request.customerId === user.id" without loading the user.
   @ManyToOne(() => User, { nullable: false })
+  @JoinColumn({ name: 'customerId' })
   customer: User;
+
+  @Column({ type: 'uuid' })
+  customerId: string;
 
   @ManyToOne(() => Vehicle, { nullable: false })
   vehicle: Vehicle;
@@ -49,11 +78,29 @@ export class ServiceRequest extends AppBaseEntity {
 
   // Empty until a provider accepts the job
   @ManyToOne(() => ProviderProfile, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'providerId' })
   provider: ProviderProfile | null;
 
-  // Pump that supplies the fuel, or workshop of the mechanic
+  @Column({ type: 'uuid', nullable: true })
+  providerId: string | null;
+
+  // Pump that supplies the fuel, or workshop of the mechanic.
+  // Copied from the provider when they accept, so the partner keeps the
+  // job in its list even if the rider leaves later.
   @ManyToOne(() => Partner, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'partnerId' })
   partner: Partner | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  partnerId: string | null;
+
+  // Day 4: provider the customer picked from the quote (offered first)
+  @ManyToOne(() => ProviderProfile, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'preferredProviderId' })
+  preferredProvider: ProviderProfile | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  preferredProviderId: string | null;
 
   // JSONB: flexible fields, different for each service type
   @Column({ type: 'jsonb' })
@@ -83,8 +130,10 @@ export class ServiceRequest extends AppBaseEntity {
   })
   status: RequestStatus;
 
+  // Day 4: the lines of the price (base fee, distance, fuel, night...).
+  // The estimate until COMPLETED, then the final price (FUEL litres).
   @Column({ type: 'jsonb', nullable: true })
-  priceBreakdown: PriceBreakdown | null;
+  priceBreakdown: PriceLine[] | null;
 
   // Fixed price quoted before booking (PKR)
   @Column({
@@ -106,6 +155,7 @@ export class ServiceRequest extends AppBaseEntity {
   })
   finalPrice: number | null;
 
+  // Road distance and ETA of the provider who accepted
   @Column({
     type: 'decimal',
     precision: 6,
@@ -118,21 +168,73 @@ export class ServiceRequest extends AppBaseEntity {
   @Column({ type: 'int', nullable: true })
   etaMinutes: number | null;
 
-  // Short code the customer tells the provider on arrival, to confirm the right person came
-  @Column({ type: 'varchar', length: 6, nullable: true })
+  // 4-digit code the customer tells the provider on arrival, to confirm the
+  // right person came. select: false = like passwordHash, it is NOT loaded
+  // by normal queries, so it cannot leak into a provider's response by
+  // mistake. Only the customer's view and verify-otp ask for it explicitly.
+  @Column({ type: 'varchar', length: 6, nullable: true, select: false })
   otpCode: string | null;
 
-  // Random token for the public "track my help" link shared with family
-  @Column({ type: 'varchar', length: 64, unique: true, nullable: true })
+  // Day 4: wrong OTP tries; 5 wrong tries lock the OTP
+  @Column({ type: 'int', default: 0 })
+  otpAttempts: number;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  otpVerifiedAt: Date | null;
+
+  // Random token for the public "track my help" link shared with family.
+  // Hidden like the OTP: only the customer receives it.
+  @Column({
+    type: 'varchar',
+    length: 64,
+    unique: true,
+    nullable: true,
+    select: false,
+  })
   shareToken: string | null;
 
-  // Optimistic locking: TypeORM adds 1 to this number on every update.
-  // If two providers try to accept the same request at the same time,
-  // the second update sees an old version and fails instead of overwriting.
+  // Day 4 dispatch: which search round this is (a retry starts a new one),
+  // and whether the search gave up (nobody available / 3 offers unanswered)
+  @Column({ type: 'int', default: 1 })
+  dispatchRound: number;
+
+  @Column({ type: 'boolean', default: false })
+  noProviderAvailable: boolean;
+
+  // Day 4: cancellation by the customer
+  @Column({ type: 'text', nullable: true })
+  cancellationReason: string | null;
+
+  // CANCELLATION_FEE setting, charged when cancelled after a provider accepted
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    nullable: true,
+    transformer: numericTransformer,
+  })
+  cancellationFee: number | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  cancelledAt: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  completedAt: Date | null;
+
+  // TypeORM adds 1 to this number on every save, so a client can tell that a
+  // request changed since it last read it (optimistic locking: a find with
+  // lock { mode: 'optimistic', version } fails if the number moved on).
+  // Day 4: accepting uses the stronger PESSIMISTIC lock instead (SELECT ...
+  // FOR UPDATE in a transaction): when two providers accept at the same
+  // moment, the second one waits, then sees ACCEPTED and gets 409.
   @VersionColumn()
   version: number;
 
   // One-to-many: every status change is saved as a history row
   @OneToMany(() => RequestStatusHistory, (history) => history.request)
   history: RequestStatusHistory[];
+
+  // Day 4 one-to-many: every provider this request was offered to
+  @OneToMany(() => RequestOffer, (offer) => offer.request)
+  offers: RequestOffer[];
 }

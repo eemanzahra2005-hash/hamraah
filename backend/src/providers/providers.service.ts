@@ -6,13 +6,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, DeepPartial, Repository } from 'typeorm';
+import { DataSource, DeepPartial, In, Repository } from 'typeorm';
 import { RegisterProviderDto } from '../auth/dto/register-provider.dto';
 import { ServiceCode, VerificationStatus } from '../common/enums';
 import { reopenIfRejected } from '../common/verification';
 import { GeoPoint, GeoService } from '../geo/geo.service';
 import { LocationDto } from '../geo/location.dto';
 import { PartnersService } from '../partners/partners.service';
+import { ServiceRequest } from '../requests/entities/service-request.entity';
+import { JOB_STATUSES } from '../requests/request-state-machine';
 import { ServiceTypesService } from '../service-types/service-types.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { User } from '../users/entities/user.entity';
@@ -41,6 +43,9 @@ export class ProvidersService {
   constructor(
     @InjectRepository(ProviderProfile)
     private readonly providersRepo: Repository<ProviderProfile>,
+    // Day 4: "do I have an active job?" before going offline
+    @InjectRepository(ServiceRequest)
+    private readonly requestsRepo: Repository<ServiceRequest>,
     private readonly dataSource: DataSource,
     // Other modules' services, injected through their exports
     private readonly partnersService: PartnersService,
@@ -144,6 +149,18 @@ export class ProvidersService {
     // rejected, or who was removed by the pump, cannot take fuel jobs.
     if (isOnline) {
       assertProviderCanWork(this.codesOf(provider), provider.partner);
+    } else {
+      // Day 4: job routes need the provider online, so going offline in the
+      // middle of a job would leave the customer stuck. Finish it first.
+      const activeJob = await this.requestsRepo.findOne({
+        where: { providerId: provider.id, status: In(JOB_STATUSES) },
+        select: { id: true, status: true },
+      });
+      if (activeJob) {
+        throw new ConflictException(
+          `You have an active job (${activeJob.status}, request ${activeJob.id}). Complete it before going offline.`,
+        );
+      }
     }
     await this.providersRepo.update(provider.id, { isOnline });
 
@@ -217,6 +234,41 @@ export class ProvidersService {
       );
     }
 
+    const providers = await this.availableProvidersQuery(service).getMany();
+    const nearest = this.geoService.sortByDistance(
+      origin,
+      providers,
+      // never null here: the query above skips providers without a location
+      (p) => ({ lat: p.currentLat as number, lng: p.currentLng as number }),
+      radiusKm,
+    );
+
+    return nearest.slice(0, NEARBY_LIMIT).map(({ item, distanceKm }) => ({
+      id: item.id,
+      name: item.user.name,
+      vehicleType: item.vehicleType,
+      services: this.codesOf(item),
+      partner: item.partner
+        ? {
+            id: item.partner.id,
+            businessName: item.partner.businessName,
+            type: item.partner.type,
+          }
+        : null,
+      ratingAvg: item.ratingAvg,
+      ratingCount: item.ratingCount,
+      lat: round(item.currentLat as number, 3),
+      lng: round(item.currentLng as number, 3),
+      distanceKm: round(distanceKm, 2),
+    }));
+  }
+
+  // Providers who can work RIGHT NOW: online, approved, active account, a
+  // known location, and independent or working for an approved business.
+  // Day 4: shared by the public map (findNearby above) and the dispatcher
+  // (DispatchService adds "not busy" to it), so both follow the same rules.
+  // Returns a QueryBuilder, so each caller can add selects and conditions.
+  availableProvidersQuery(service?: ServiceCode) {
     const query = this.providersRepo
       .createQueryBuilder('provider')
       .innerJoin('provider.user', 'user')
@@ -246,34 +298,7 @@ export class ProvidersService {
         service,
       });
     }
-
-    const providers = await query.getMany();
-    const nearest = this.geoService.sortByDistance(
-      origin,
-      providers,
-      // never null here: the query above skips providers without a location
-      (p) => ({ lat: p.currentLat as number, lng: p.currentLng as number }),
-      radiusKm,
-    );
-
-    return nearest.slice(0, NEARBY_LIMIT).map(({ item, distanceKm }) => ({
-      id: item.id,
-      name: item.user.name,
-      vehicleType: item.vehicleType,
-      services: this.codesOf(item),
-      partner: item.partner
-        ? {
-            id: item.partner.id,
-            businessName: item.partner.businessName,
-            type: item.partner.type,
-          }
-        : null,
-      ratingAvg: item.ratingAvg,
-      ratingCount: item.ratingCount,
-      lat: round(item.currentLat as number, 3),
-      lng: round(item.currentLng as number, 3),
-      distanceKm: round(distanceKm, 2),
-    }));
+    return query;
   }
 
   // ---------- Helpers ----------

@@ -10,6 +10,9 @@
 // Exception (Day 3): the APPROVAL status of every demo partner and provider
 // is repaired too: the normal ones are APPROVED (by the demo admin), and the
 // 3 demo applications go back to PENDING, so the admin demo can be repeated.
+// Day 4: a few FINISHED service requests (3 completed, 1 cancelled) with
+// their offer and full status history, so "my requests", the partner list
+// and the admin list are not empty. Priced by the real PRICING_STRATEGY.
 import { NestFactory } from '@nestjs/core';
 import * as bcrypt from 'bcryptjs';
 import * as fs from 'node:fs';
@@ -27,19 +30,33 @@ import { VerifiableEntity } from '../common/entities/verifiable.entity';
 import {
   ContactRelation,
   FuelType,
+  OfferStatus,
   PartnerType,
   ProviderVehicleType,
+  RequestStatus,
   Role,
   ServiceCode,
+  SettingKey,
   Transmission,
   VehicleType,
   VerificationStatus,
 } from '../common/enums';
 import { EmergencyContact } from '../emergency-contacts/entities/emergency-contact.entity';
 import { Partner } from '../partners/entities/partner.entity';
+import { PRICING_STRATEGY } from '../pricing/pricing.constants';
+import type { PricingStrategy } from '../pricing/pricing-strategy.interface';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
+import { RequestOffer } from '../requests/entities/request-offer.entity';
+import { RequestStatusHistory } from '../requests/entities/request-status-history.entity';
+import {
+  RequestDetails,
+  ServiceRequest,
+} from '../requests/entities/service-request.entity';
+import { cancellationFeeApplies } from '../requests/request-state-machine';
+import { buildPriceInput, generateOtp } from '../requests/request-utils';
 import { ServiceType } from '../service-types/entities/service-type.entity';
 import { Setting } from '../settings/entities/setting.entity';
+import { SettingsService } from '../settings/settings.service';
 import { User } from '../users/entities/user.entity';
 import { Vehicle } from '../vehicles/entities/vehicle.entity';
 import { VehicleSpec } from '../vehicles/entities/vehicle-spec.entity';
@@ -121,6 +138,27 @@ interface ProviderRow {
   ratingAvg: number;
   ratingCount: number;
   verificationStatus?: VerificationStatus; // default APPROVED (Day 3)
+}
+
+// Day 4: a finished demo request (data/service-requests.json)
+interface ServiceRequestRow {
+  key: string; // becomes the share token "seed-<key>", so it is created once
+  customer: string; // email
+  plateNumber: string;
+  service: ServiceCode;
+  provider: string; // email
+  status: RequestStatus.COMPLETED | RequestStatus.CANCELLED;
+  cancelledAfter?: RequestStatus; // CANCELLED: the last status before it
+  cancellationReason?: string;
+  daysAgo: number;
+  time: string; // "14:20", Pakistan time
+  address: string;
+  lat: number;
+  lng: number;
+  details: RequestDetails;
+  litresDelivered?: number; // FUEL
+  distanceKm: number;
+  etaMinutes: number;
 }
 
 // One line of the "demo logins" table printed at the end
@@ -502,6 +540,191 @@ async function seedProviders(
   }
 }
 
+// Day 4: "3 days ago at 14:20" in Pakistan time (UTC+5)
+function pakistanDateTime(daysAgo: number, time: string): Date {
+  const day = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+  const pktDate = new Date(day.getTime() + 5 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10); // "2026-12-12"
+  return new Date(`${pktDate}T${time}:00+05:00`);
+}
+
+// Day 4: finished requests with their accepted offer and full timeline.
+// Found by their share token "seed-<key>", so each is created only once.
+// The timestamps are set by hand (createdAt can be given on insert), so
+// the history looks like a real job: accepted after 1 minute, and so on.
+async function seedServiceRequests(
+  manager: EntityManager,
+  pricing: PricingStrategy,
+  cancellationFee: number,
+) {
+  const label = 'Service requests';
+  summary[label] ??= { created: 0, existing: 0, repaired: 0 };
+
+  for (const row of readJson<ServiceRequestRow[]>('service-requests.json')) {
+    const shareToken = `seed-${row.key}`;
+    if (await manager.existsBy(ServiceRequest, { shareToken })) {
+      summary[label].existing++;
+      continue;
+    }
+
+    const customer = await manager.findOneBy(User, { email: row.customer });
+    const vehicle = await manager.findOne(Vehicle, {
+      where: { plateNumber: row.plateNumber },
+      relations: { spec: true },
+    });
+    const serviceType = await manager.findOneBy(ServiceType, {
+      code: row.service,
+    });
+    const provider = await manager.findOne(ProviderProfile, {
+      where: { user: { email: row.provider } },
+      relations: { user: true, partner: true },
+    });
+    if (!customer || !vehicle || !serviceType || !provider) {
+      throw new Error(
+        `service-requests.json: "${row.key}" refers to missing demo data`,
+      );
+    }
+
+    // Priced exactly like a real booking, at the time it was booked
+    const bookedAt = pakistanDateTime(row.daysAgo, row.time);
+    const at = (minutes: number) =>
+      new Date(bookedAt.getTime() + minutes * 60_000);
+    const quote = await pricing.calculate(
+      buildPriceInput(serviceType, row.details, row.distanceKm, bookedAt),
+    );
+    const completed = row.status === RequestStatus.COMPLETED;
+    const final =
+      row.litresDelivered !== undefined
+        ? pricing.withDeliveredLitres(quote, row.litresDelivered)
+        : quote;
+    const fee =
+      !completed &&
+      row.cancelledAfter &&
+      cancellationFeeApplies(row.cancelledAfter)
+        ? cancellationFee
+        : 0;
+
+    // The timeline: [status, minutes after booking, done by, note]
+    const eta = row.etaMinutes;
+    const byCustomer = customer;
+    const byProvider = provider.user;
+    const steps: [RequestStatus, number, User | null, string | null][] = [
+      [RequestStatus.REQUESTED, 0, byCustomer, `${serviceType.name} requested`],
+      [
+        RequestStatus.SEARCHING,
+        0,
+        null,
+        'Looking for the best provider nearby',
+      ],
+      [
+        RequestStatus.ACCEPTED,
+        1,
+        byProvider,
+        `Accepted by ${byProvider.name} (ETA ${eta} min)`,
+      ],
+      [RequestStatus.ON_THE_WAY, 2, byProvider, null],
+      [RequestStatus.ARRIVED, 2 + eta, byProvider, null],
+      [
+        RequestStatus.ARRIVED,
+        3 + eta,
+        byProvider,
+        'OTP verified: the customer confirmed the provider',
+      ],
+      [RequestStatus.IN_PROGRESS, 4 + eta, byProvider, null],
+      [
+        RequestStatus.COMPLETED,
+        16 + eta,
+        byProvider,
+        `Job completed. Final price PKR ${final.total}` +
+          (row.litresDelivered !== undefined
+            ? ` (${row.litresDelivered} L delivered)`
+            : ''),
+      ],
+    ];
+    let timeline = steps;
+    if (!completed) {
+      // Keep the steps up to the status it was cancelled in, then CANCELLED
+      const lastIndex = steps.findIndex(
+        ([status]) => status === row.cancelledAfter,
+      );
+      const lastMinute = steps[lastIndex][1];
+      timeline = [
+        ...steps.slice(0, lastIndex + 1),
+        [
+          RequestStatus.CANCELLED,
+          lastMinute + 4,
+          byCustomer,
+          fee > 0
+            ? `${row.cancellationReason} (cancellation fee PKR ${fee})`
+            : (row.cancellationReason ?? null),
+        ],
+      ];
+    }
+    const endedAt = at(timeline[timeline.length - 1][1]);
+
+    const request = await manager.save(
+      manager.create(ServiceRequest, {
+        customerId: customer.id,
+        vehicle,
+        serviceType,
+        providerId: provider.id,
+        partnerId: provider.partner?.id ?? null,
+        details:
+          row.litresDelivered !== undefined
+            ? { ...row.details, litresDelivered: row.litresDelivered }
+            : row.details,
+        lat: row.lat,
+        lng: row.lng,
+        address: row.address,
+        city: customer.city,
+        status: row.status,
+        priceBreakdown: completed ? final.breakdown : quote.breakdown,
+        priceEstimate: quote.total,
+        finalPrice: completed ? final.total : null,
+        distanceKm: row.distanceKm,
+        etaMinutes: eta,
+        otpCode: generateOtp(),
+        otpVerifiedAt: completed ? at(3 + eta) : null,
+        shareToken,
+        cancellationReason: completed ? null : (row.cancellationReason ?? null),
+        cancellationFee: completed ? null : fee,
+        cancelledAt: completed ? null : endedAt,
+        completedAt: completed ? endedAt : null,
+        createdAt: bookedAt,
+        updatedAt: endedAt,
+      }),
+    );
+
+    await manager.save(
+      manager.create(RequestOffer, {
+        requestId: request.id,
+        providerId: provider.id,
+        status: OfferStatus.ACCEPTED,
+        round: 1,
+        distanceKm: row.distanceKm,
+        etaMinutes: eta,
+        createdAt: at(0.25),
+        expiresAt: at(1),
+        respondedAt: at(1),
+      }),
+    );
+
+    for (const [status, minutes, changedBy, note] of timeline) {
+      await manager.save(
+        manager.create(RequestStatusHistory, {
+          request,
+          status,
+          changedBy,
+          note,
+          createdAt: at(minutes),
+        }),
+      );
+    }
+    summary[label].created++;
+  }
+}
+
 // ---------- Run ----------
 
 async function seed() {
@@ -534,6 +757,18 @@ async function seed() {
         logins,
       );
     });
+
+    // Day 4: a SECOND transaction, after the first one is committed. The
+    // pricing strategy (taken from Nest's container with its injection token,
+    // like any service would get it) reads the settings through its own
+    // repository, which cannot see rows of a transaction that is still open.
+    const pricing = app.get<PricingStrategy>(PRICING_STRATEGY);
+    const cancellationFee = await app
+      .get(SettingsService)
+      .getNumber(SettingKey.CANCELLATION_FEE);
+    await dataSource.transaction((manager) =>
+      seedServiceRequests(manager, pricing, cancellationFee),
+    );
 
     console.log(
       '\nSeed finished. Rows created / already in the database / demo logins repaired:',

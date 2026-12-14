@@ -13,6 +13,7 @@ import {
   BatteryService,
   FuelType,
   MechanicProblem,
+  ReceiptCheckStatus,
   RequestStatus,
   TubeType,
   TyrePosition,
@@ -43,6 +44,30 @@ export interface RequestDetails {
   dropOffLat?: number; // TOWING
   dropOffLng?: number; // TOWING
   towDistanceKm?: number; // TOWING, road distance worked out by the server
+}
+
+// Day 5: the result of reading the rider's fuel receipt with OCR and
+// comparing it with the order (stored as JSONB on the request)
+export interface ReceiptCheck {
+  status: ReceiptCheckStatus;
+  litresRead: number | null; // what OCR read on the receipt
+  amountRead: number | null;
+  expectedLitres: number; // litresDelivered (or the litres ordered)
+  expectedAmount: number; // expectedLitres x the quoted price per litre
+  tolerancePercent: number; // 5
+  notes: string[]; // why, e.g. "Litres 2 L does not match 3 L (33.3% off...)"
+  imageUrl: string; // /uploads/receipt-<uuid>.png
+  ocrConfidence: number | null; // 0-100, from Tesseract
+  ocrText: string; // what OCR read (first 500 characters; admin only)
+  checkedAt: string; // ISO time
+  // An admin's manual decision on an UNREADABLE receipt
+  review?: {
+    status: ReceiptCheckStatus;
+    note: string;
+    byId: string;
+    byName: string;
+    at: string;
+  };
 }
 
 // Statuses in which a request is still "open" (not COMPLETED / CANCELLED).
@@ -220,6 +245,11 @@ export class ServiceRequest extends AppBaseEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   completedAt: Date | null;
+
+  // Day 5: FUEL only, after the rider uploads the pump receipt.
+  // The admin list filters on it with SQL: receiptCheck ->> 'status'
+  @Column({ type: 'jsonb', nullable: true })
+  receiptCheck: ReceiptCheck | null;
 
   // TypeORM adds 1 to this number on every save, so a client can tell that a
   // request changed since it last read it (optimistic locking: a find with

@@ -137,6 +137,8 @@ export class ProvidersController {
   @ApiOperation({
     summary:
       'PROVIDER (approved): share my current location (only while online)',
+    description:
+      'Day 5: during a job the new position is also broadcast over Socket.io to the room request:<id> as "provider:location". The response says which request was updated (activeRequestId, or null).',
   })
   @ApiBadRequestResponse({
     description: 'Offline, or outside Islamabad/Rawalpindi',

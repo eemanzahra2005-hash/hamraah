@@ -72,4 +72,15 @@ export class ProviderProfile extends VerifiableEntity {
 
   @Column({ type: 'int', default: 0 })
   ratingCount: number;
+
+  // Day 5: set when the average drops below 3.0 after at least 5 reviews
+  // (see reviews/rating-math.ts). The admin sees these providers with
+  // GET /api/admin/providers?flagged=true. It is a flag for a human to look
+  // at, not an automatic ban: the provider can still work.
+  @Index()
+  @Column({ type: 'boolean', default: false })
+  isFlagged: boolean;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  flaggedAt: Date | null;
 }

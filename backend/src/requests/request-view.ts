@@ -6,7 +6,10 @@ import { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { RequestStatus, Role } from '../common/enums';
 import { RequestOffer } from './entities/request-offer.entity';
 import { RequestStatusHistory } from './entities/request-status-history.entity';
-import { ServiceRequest } from './entities/service-request.entity';
+import {
+  ReceiptCheck,
+  ServiceRequest,
+} from './entities/service-request.entity';
 import { JOB_STATUSES } from './request-state-machine';
 import { MAX_OTP_ATTEMPTS } from './request-utils';
 
@@ -62,6 +65,17 @@ export interface DispatchInfo {
 export interface RequestSecrets {
   otpCode: string | null;
   shareToken: string | null;
+}
+
+// Day 5: the fuel receipt check. The raw OCR text is for the admin only
+// (it can contain other customers' details printed on the same slip).
+export function toReceiptCheckView(
+  check: ReceiptCheck | null,
+  viewer: RequestViewer,
+) {
+  if (!check) return null;
+  const { ocrText, ...rest } = check;
+  return viewer === 'ADMIN' ? { ...rest, ocrText } : rest;
 }
 
 // The full request. Rules:
@@ -162,6 +176,7 @@ export function toRequestView(
           }
         : null,
     completedAt: request.completedAt,
+    receiptCheck: toReceiptCheckView(request.receiptCheck, viewer),
   };
 }
 
@@ -197,6 +212,7 @@ export function toRequestSummary(
     completedAt: request.completedAt,
     cancelledAt: request.cancelledAt,
     cancellationFee: request.cancellationFee,
+    receiptStatus: request.receiptCheck?.status ?? null, // Day 5
   };
 }
 

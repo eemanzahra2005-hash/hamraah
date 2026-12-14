@@ -132,10 +132,15 @@ export enum PaymentType {
   SERVICE = 'SERVICE',
 }
 
+// Day 5: PENDING = waiting (cash not collected yet, or the gateway is still
+// answering); FAILED = declined by the gateway, or cash never collected
+// because the request was cancelled. REFUNDED = the money went back to the
+// customer's wallet.
 export enum PaymentStatus {
   PENDING = 'PENDING',
   PAID = 'PAID',
   REFUNDED = 'REFUNDED',
+  FAILED = 'FAILED',
 }
 
 export enum WalletTransactionType {
@@ -168,4 +173,27 @@ export enum SettingKey {
   NIGHT_END_HOUR = 'NIGHT_END_HOUR',
   // Day 4: charged when a customer cancels after a provider accepted
   CANCELLATION_FEE = 'CANCELLATION_FEE',
+  // Day 5: the platform's share of the SERVICE part of every paid job (10)
+  PLATFORM_COMMISSION_PERCENT = 'PLATFORM_COMMISSION_PERCENT',
+}
+
+// ---------- Day 5 ----------
+
+// What a notification is about (the app shows a different icon for each)
+export enum NotificationType {
+  REQUEST_STATUS = 'REQUEST_STATUS', // accepted, on the way, arrived, completed...
+  NEW_OFFER = 'NEW_OFFER', // a provider has 45 s to accept a job
+  PAYMENT = 'PAYMENT', // paid, failed, refunded, cash to collect
+  WALLET = 'WALLET', // top-up
+  REVIEW = 'REVIEW', // a provider received a rating
+  RECEIPT_MISMATCH = 'RECEIPT_MISMATCH', // fuel receipt does not match the order
+  RECEIPT_UNREADABLE = 'RECEIPT_UNREADABLE', // OCR could not read it: admin checks
+  PROVIDER_FLAGGED = 'PROVIDER_FLAGGED', // rating fell below 3.0
+}
+
+// Result of comparing a fuel receipt (OCR) with the order
+export enum ReceiptCheckStatus {
+  MATCH = 'MATCH', // litres and amount within 5%
+  MISMATCH = 'MISMATCH', // at least one is more than 5% off
+  UNREADABLE = 'UNREADABLE', // OCR could not read both numbers
 }

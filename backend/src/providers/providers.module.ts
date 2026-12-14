@@ -2,6 +2,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { GeoModule } from '../geo/geo.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { PartnersModule } from '../partners/partners.module';
 import { ServiceRequest } from '../requests/entities/service-request.entity';
 import { ServiceTypesModule } from '../service-types/service-types.module';
@@ -19,6 +20,7 @@ import { ProvidersService } from './providers.service';
     ServiceTypesModule, // ServiceTypesService: service codes -> rows
     GeoModule, // GeoService: Haversine distance for /nearby
     UploadsModule, // UploadsService: save the CNIC / licence
+    NotificationsModule, // Day 5: LiveUpdatesService (location broadcast)
   ],
   controllers: [ProvidersController],
   providers: [ProvidersService],

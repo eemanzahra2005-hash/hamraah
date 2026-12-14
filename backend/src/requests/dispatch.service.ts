@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, LessThan, MoreThan, Repository } from 'typeorm';
 import { OfferStatus, RequestStatus, ServiceCode } from '../common/enums';
 import { GeoPoint, GeoService } from '../geo/geo.service';
+import { LiveUpdatesService } from '../notifications/live-updates.service';
 import { PRICING_STRATEGY } from '../pricing/pricing.constants';
 import type { PricingStrategy } from '../pricing/pricing-strategy.interface';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
@@ -90,6 +91,8 @@ export class DispatchService {
     private readonly schedulerRegistry: SchedulerRegistry,
     private readonly providersService: ProvidersService,
     private readonly geoService: GeoService,
+    // Day 5: "new offer" to the provider, "no provider" to the customer
+    private readonly liveUpdates: LiveUpdatesService,
     // Interfaces injected through their tokens (custom providers)
     @Inject(ROUTING_SERVICE) private readonly routing: RoutingService,
     @Inject(PRICING_STRATEGY) private readonly pricing: PricingStrategy,
@@ -294,12 +297,14 @@ export class DispatchService {
         `Request ${requestId} offered to ${best.provider.user.name} ` +
           `(round ${offer.round}, ETA ${offer.etaMinutes} min, ${OFFER_TIMEOUT_SECONDS} s to answer)`,
       );
+      // Day 5: pushed live to the provider's app (offer:new)
+      await this.liveUpdates.offerCreated(offer.id);
     }
   }
 
   // The search gives up for now; the request STAYS SEARCHING
   private async markNoProvider(requestId: string, message: string) {
-    await this.dataSource.transaction(async (manager) => {
+    const marked = await this.dataSource.transaction(async (manager) => {
       const locked = await manager.findOne(ServiceRequest, {
         where: { id: requestId },
         lock: { mode: 'pessimistic_write' },
@@ -309,7 +314,7 @@ export class DispatchService {
         locked.status !== RequestStatus.SEARCHING ||
         locked.noProviderAvailable
       ) {
-        return;
+        return false;
       }
       const stillOpen = await manager.exists(RequestOffer, {
         where: {
@@ -318,7 +323,7 @@ export class DispatchService {
           expiresAt: MoreThan(new Date()),
         },
       });
-      if (stillOpen) return;
+      if (stillOpen) return false;
 
       locked.noProviderAvailable = true;
       await manager.save(locked);
@@ -329,8 +334,12 @@ export class DispatchService {
         null,
         message,
       );
+      return true;
     });
+    if (!marked) return;
     this.logger.log(`Request ${requestId}: no provider available`);
+    // Day 5: the customer is told at once (retry or cancel)
+    await this.liveUpdates.requestStatusChanged(requestId, message);
   }
 
   // ---------- Timers ----------

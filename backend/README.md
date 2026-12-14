@@ -35,6 +35,7 @@ This folder is the **NestJS backend**. The React frontend will live in `../front
 - **Node `fs`** for seed data files, request logs and uploaded documents
 - **@nestjs/schedule** for the 45-second offer timers and the dispatch sweep, and the built-in **`fetch`** to call the **OSRM** road-routing service (Day 4)
 - **`node:crypto`** for the job OTP and the share-link token (Day 4)
+- **@nestjs/websockets** + **@nestjs/platform-socket.io** (Socket.io 4) for live updates, **pdfkit** for PDF invoices, and **tesseract.js** with the offline English model (`@tesseract.js-data/eng`) to read fuel receipts (Day 5)
 
 ## Prerequisites
 
@@ -308,6 +309,156 @@ The customer gets the link as `trackUrl` when booking. The token is 32 random ch
 | GET | `/api/admin/requests?status=&service=&from=&to=&page=&limit=` | ADMIN | All requests. `from`/`to` are dates (`2026-12-01`, Pakistan time; `to` includes the whole day) or full ISO times. |
 | GET | `/api/admin/requests/:id` | ADMIN | One request with its full history and **every offer** (who was asked, when, and what they answered) |
 
+### Payments: the flow (Day 5)
+
+```
+FUEL:   rider accepts ─▶ customer pays the FUEL (FUEL_PREPAY) or chooses CASH ─▶ rider may go ON_THE_WAY
+        ... ─▶ COMPLETED ─▶ customer pays the SERVICE part ─▶ review, invoice, earnings
+Others: ... ─▶ COMPLETED ─▶ customer pays the whole price (SERVICE) ─▶ review, invoice, earnings
+```
+
+- The rider buys the fuel at the pump before setting off, so for FUEL the **fuel cost** (litres x price) is paid first. `ON_THE_WAY` returns **409** until the fuel is PAID or a PENDING cash payment exists (cash on delivery). The rest (base fee, distance, delivery fee, night surcharge) is the **service part**, paid after COMPLETED.
+- Other services pay everything after COMPLETED, nothing before.
+- The body has **no amount**. The server works out what is due now (pure functions in `payment-rules.ts`), so a customer cannot pay PKR 1 for a PKR 1,000 job.
+- Payment statuses: `PENDING` (cash not collected yet), `PAID`, `FAILED` (card declined, or cash never collected) and `REFUNDED`.
+
+### Payments (Day 5)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| POST | `/api/payments/requests/:id/pay` | CUSTOMER (owner), 20/min | Body `{ method, cardNumber?, mobileNumber? }`. Pays what is due now and returns **201** with the payment and the summary. **409** if nothing is due yet, it is already paid, the request is cancelled or a payment is still processing. |
+| POST | `/api/payments/requests/:id/cash-received` | PROVIDER (assigned), approved | The provider got the cash: every PENDING cash payment becomes PAID. **409** if no cash is waiting. |
+| GET | `/api/payments/requests/:id` | owner, its provider, their partner, ADMIN | Every payment of the request, newest first, and what is still due |
+
+| `method` | What happens |
+|---|---|
+| `CASH` | Saved as **PENDING**. It becomes PAID when the provider calls `cash-received`. |
+| `WALLET` | The wallet debit and the PAID payment are saved in **one transaction**. Too little balance returns **402** and nothing is saved. |
+| `CARD` | Needs `cardNumber` (Luhn check, `@IsCreditCard`). Charged through the `PAYMENT_GATEWAY` token. The test card **`4000 0000 0000 0002`** is declined: the attempt is saved as FAILED and the answer is **402**. Any other valid card number (e.g. `4242 4242 4242 4242`) succeeds. The card number is never stored; the payment keeps only a reference such as `SIM-CARD-9F2C61A0B3`. |
+| `JAZZCASH` / `EASYPAISA` | Needs `mobileNumber` (`03XXXXXXXXX`) and goes through the same gateway |
+
+`cardNumber` is only checked for CARD and `mobileNumber` only for JazzCash and Easypaisa (`@ValidateIf`). The gateway is called **outside** the database transaction, so no row stays locked while the outside company answers.
+
+Refunds go to the customer's **wallet**:
+
+- **Cancel** after paying: every PAID payment is refunded in the cancel transaction (`REFUNDED`, with `refundedAmount`). A cash payment that was never collected becomes FAILED. The Day 4 cancellation fee is recorded on the request but is not taken from the refund.
+- **Fewer litres delivered** (`litresDelivered` at COMPLETED): a prepaid fuel payment gets the difference back. A pending cash payment is lowered instead.
+
+### Wallet (Day 5, CUSTOMER only)
+
+| Method | URL | Description |
+|---|---|---|
+| GET | `/api/wallet/me?page=&limit=` | My balance and my transactions, newest first. Each transaction has `type` (CREDIT/DEBIT), `amount`, `reason`, `balanceAfter` and the linked payment. |
+| POST | `/api/wallet/top-up` | 10/min. Body `{ amount, method: CARD \| JAZZCASH \| EASYPAISA, cardNumber? \| mobileNumber? }`. From PKR 100 to **PKR 20,000** per top-up (more returns **400**). The declined test card returns **402**. |
+
+Every credit and debit (top-up, wallet payment, refund) goes through **one method**, `WalletService.post()`, inside the caller's transaction. It locks the wallet row (`SELECT ... FOR UPDATE`), works in **paisa** (whole numbers, so 0.1 + 0.2 is exactly 0.3), saves the transaction with its `balanceAfter`, and refuses to go below 0 (**402**). A CHECK constraint (`balance >= 0`) protects the table too.
+
+### Earnings (Day 5)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| GET | `/api/providers/me/earnings?period=today\|week\|month` | PROVIDER, approved | Totals (jobs, service amount, commission, **net earnings**, fuel collected for the pump), a line per service and my latest jobs. `today` starts at midnight **Pakistan time**; `week` and `month` are the last 7 and 30 days. Default `today`. |
+| GET | `/api/partners/me/earnings?period=` | PARTNER, approved | One line per rider or mechanic, plus the **fuel sold** through my riders (that money belongs to the pump) |
+| GET | `/api/admin/stats` | ADMIN | Now also has `revenue` (all time and last 30 days), `flaggedProviders` and the fuel receipt counts |
+
+- The setting **`PLATFORM_COMMISSION_PERCENT` = 10** is taken from the **service part only**. The fuel is passed through to the pump without commission.
+- An `Earning` row (gross, fuel, service, commission %, commission, provider amount) is created once a request is **COMPLETED and fully paid**. It is an `INSERT ... ON CONFLICT DO NOTHING` on a unique `requestId`, so two payments finishing at the same moment still create one row.
+- Example: the seeded 3 L fuel job paid PKR 1,190.35 = 796.35 fuel (to the pump) + 394.00 service. Commission 39.40, provider 354.60.
+
+### Reviews (Day 5)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| POST | `/api/requests/:id/review` | CUSTOMER (owner) | Body `{ rating: 1-5, comment? }` (whole stars, comment at most 500 characters). Only when **COMPLETED and fully paid** (**409** otherwise), and **once** per request (**409** the second time). |
+| GET | `/api/providers/:id/reviews?page=&limit=` | **Public** | A provider's reviews, newest first: rating, comment, date and the customer's **first name only**. Unknown provider returns **404**. |
+| GET | `/api/admin/providers?flagged=true` | ADMIN | Providers with a low rating, lowest average first |
+
+- The review and the new `ratingAvg` / `ratingCount` are saved in **one transaction** with the provider row locked, so two reviews at once cannot lose an update. The average is a running average rounded to 2 decimals.
+- A provider is **flagged** (`isFlagged`, `flaggedAt`) when they have **at least 5 reviews** and the average drops **below 3.0**. The admins get a `PROVIDER_FLAGGED` notification. The flag is removed when the average recovers.
+
+### Leaderboard and badges (Day 5)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| GET | `/api/leaderboard?period=week\|month&service=` | **Public** | Top 10 providers with rank, score (0 to 100) and its three `parts`, completed jobs, rating, average ETA vs average real arrival time, and their badges. `service` is optional (e.g. `FUEL`). Default `week`. |
+| GET | `/api/providers/me/badges` | PROVIDER, approved | My badges this week, my rank this week, and every badge winner |
+
+```
+score = 100 x ( 0.4 x jobs / most jobs of anyone in the period
+              + 0.4 x rating / 5                     (no reviews yet: a neutral 3 stars)
+              + 0.2 x punctuality )                  (ETA / real trip time, at most 1; not measured: 0.5)
+```
+
+The real trip time is from `ON_THE_WAY` (or `ACCEPTED`) to `ARRIVED`, read from the status history with one SQL query (`LATERAL` joins). Ties go to more jobs, then the higher rating, then the name.
+
+| Badge (last 7 days, all services, one winner each) | Rule |
+|---|---|
+| **Fastest Rescuer** | Lowest average arrival time |
+| **5★ Hero** | Highest average rating, at least 4.5 from 5 or more reviews |
+| **Most Jobs this Week** | Most completed jobs |
+
+### Invoices (Day 5)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| GET | `/api/requests/:id/invoice` | the customer (owner), the assigned provider, ADMIN | A **PDF** (`application/pdf`, shown inline) made with pdfkit. Only for COMPLETED requests (**409** otherwise). Partners get **403**. |
+
+- The invoice number is `HMR-<completion date in Pakistan>-<first 8 characters of the request id>`, e.g. `HMR-20261215-1B9D6BCD`.
+- It shows the customer, vehicle, provider and partner, the service details, the price breakdown, every payment with its method and reference (failed attempts are left out), refunds, the totals and the balance due. Times are in Pakistan time.
+- A copy is saved to `backend/invoices/` (git-ignored, made at startup) with `fs.promises.writeFile`. In Swagger, use the **Download file** link under the response.
+
+### Fuel receipt check (Day 5)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| POST | `/api/requests/:id/fuel-receipt` | PROVIDER (assigned), approved, 10/min | `multipart/form-data`, field **`receipt`**: a JPG, PNG or WEBP photo of the pump receipt, at most **5 MB** (`ParseFilePipe`). Only for **FUEL** requests (**400** otherwise) that are **COMPLETED** (**409** before). |
+| PATCH | `/api/admin/requests/:id/receipt-check` | ADMIN | Decide an **UNREADABLE** receipt by hand. Body `{ status: MATCH \| MISMATCH, note, litresRead?, amountRead? }`. **409** if the receipt is not UNREADABLE. |
+| GET | `/api/admin/requests?receipt=MISMATCH` | ADMIN | Requests whose receipt did not match (also `MATCH` or `UNREADABLE`) |
+
+1. The photo is read by **OCR** through the `OCR_SERVICE` token (`TesseractOcrService`, tesseract.js with the English model shipped in `node_modules`, so no internet is needed). One worker is started on the first upload and stopped when the app shuts down. Reading times out after 30 s.
+2. `receipt-parser.ts` finds the **litres** and the **amount** in the text (labels such as `Volume`, `Qty`, `Litres`, `Amount`, `Total`, `Rs`). It ignores the date, the time and the price per litre.
+3. They are compared with what the receipt **should** say: the litres delivered (or ordered) and the fuel line of the final bill. The tolerance is **5%**.
+
+| Result | When | Who is told |
+|---|---|---|
+| `MATCH` | Both values were read and both are within 5% | Nobody |
+| `MISMATCH` | A value that was read is more than 5% off | The partner (pump owner) and every admin (`RECEIPT_MISMATCH` notification) |
+| `UNREADABLE` | Nothing was read, or only one value could be read and it was fine | The admins, who decide by hand. The provider may also upload a clearer photo. |
+
+The result is stored on the request as `receiptCheck`: `status`, `litresRead`, `amountRead`, `expectedLitres`, `expectedAmount`, `tolerancePercent`, `notes` (why), `imageUrl`, `ocrConfidence`, `checkedAt` and, after an admin decision, `review` (who, when, note). The raw OCR text is shown to admins only. A new photo is accepted only while the check is UNREADABLE (**409** after MATCH or MISMATCH). `postman/sample-fuel-receipt.png` is a test receipt: **3.00 L, Rs 796.35**.
+
+### Notifications and live updates (Day 5)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| GET | `/api/notifications/me?unread=true&page=&limit=` | Logged in | My notifications, newest first, with `unreadCount`. This is also the **polling fallback** when the socket is not connected. |
+| PATCH | `/api/notifications/:id/read` | Logged in | Mark one as read. Someone else's notification returns **404**. |
+| PATCH | `/api/notifications/me/read-all` | Logged in | Mark all mine as read |
+| PATCH | `/api/providers/me/location` | PROVIDER, approved, online | (Day 3 route) Now also sends the new position to the customer's live map |
+
+Notification types: `REQUEST_STATUS`, `NEW_OFFER`, `PAYMENT`, `WALLET`, `REVIEW`, `RECEIPT_MISMATCH`, `RECEIPT_UNREADABLE`, `PROVIDER_FLAGGED`.
+
+**Socket.io** runs on the same port as the API (`http://localhost:4000`, default path `/socket.io`, not under `/api`):
+
+```js
+const socket = io('http://localhost:4000', { auth: { token: accessToken } });
+socket.on('request:status', (event) => console.log(event));
+socket.emitWithAck('request:join', { requestId }); // follow one request
+```
+
+- **Login:** the access token is checked when the socket connects (`auth.token`, or an `Authorization: Bearer` header), with the same rules as `JwtAuthGuard`. A missing, wrong or expired token, or a deactivated account, is refused before the connection opens.
+- **Rooms:** every socket joins `user:<id>` and the `request:<id>` rooms of its active requests. `request:join` adds another request, but only if the user may see it (same rule as `GET /api/requests/:id`).
+- Events are sent **after** the database transaction has committed, so nobody is told about a change that was rolled back.
+
+| Event (server to browser) | Room | When |
+|---|---|---|
+| `connected` | the socket | After login: my user id and my rooms |
+| `request:status` | `request:<id>`, the customer, the provider | ACCEPTED, ON_THE_WAY, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED, searching again |
+| `offer:new` | `user:<provider>` | A job to accept within 45 s |
+| `provider:location` | `request:<id>` | The assigned provider moved (live map) |
+| `payment:updated` | `request:<id>`, the customer, the provider | Paid, failed, cash confirmed, refunded |
+| `notification:new` | `user:<id>` | A new row in `GET /api/notifications/me` |
+
 ### Error format
 
 Every error has the same JSON shape, made by the global `AllExceptionsFilter`:
@@ -364,6 +515,22 @@ Access tokens are **stateless**: after logout, the access token keeps working un
 | Rate limiting | Quote 20/min and booking 10/min per IP. |
 | Job steps | Only the assigned provider can move a job, one step at a time (state machine); IN_PROGRESS needs the verified OTP. |
 
+## Security (Day 5)
+
+| What | How |
+|---|---|
+| Amounts | The pay route has **no amount field**: the server decides what is due from the locked request row. Money is added and compared in **paisa** (whole numbers), so rounding can never create or lose a rupee. |
+| Double payment | `pay` locks the request row, so a double click waits for the first payment. A **partial unique index** (`requestId`, `type`) `WHERE status IN ('PENDING', 'PAID')` also stops two live payments of the same kind at the database level. |
+| Wallet | One method (`WalletService.post()`) for every credit and debit, a row lock on the wallet, `balanceAfter` on every row, and a CHECK constraint `balance >= 0` |
+| Cards | Card numbers are Luhn-checked, used for one gateway call and never stored or logged. The payment keeps only the gateway reference; a top-up's wallet line shows the last 4 digits ("Top-up via Card ending 4242"). |
+| Outside calls | The payment gateway and the OCR run **outside** database transactions, so a slow outside answer never keeps a row locked. If the customer cancels while a card is being charged, the money goes straight back to the wallet. |
+| Reviews | Only the owner, only after COMPLETED and fully paid, only once (a unique `requestId` too), whole stars 1 to 5 (also a CHECK constraint). The public list shows only the customer's first name. |
+| Invoices | Only the customer, the assigned provider or an admin. Partners and other customers get **403**. |
+| Receipts | Only the provider who delivered the fuel can upload. The photo is checked by `ParseFilePipe` (size and real type) **before** it is written to disk; a new photo is only accepted while the check is UNREADABLE; the raw OCR text is shown to admins only. |
+| Socket.io | The access token is checked **before** the connection opens (same checks as `JwtAuthGuard`). A user can only join `request:<id>` rooms they may see. The 4 global HTTP guards skip WebSocket messages (`context.getType() !== 'http'`), because the gateway has its own login check. |
+| Notifications | Every route works on the caller's own rows only, so someone else's notification returns **404**, not 403 (no hint that it exists). |
+| Rate limiting | Pay 20/min, top-up 10/min, receipt upload 10/min |
+
 ## Demo data and logins
 
 `npm run seed` reads `data/*.json` with Node `fs` and prints the full login table at the end.
@@ -376,6 +543,7 @@ Access tokens are **stateless**: after logout, the access token keeps working un
 | CUSTOMER | `ali@hamraah.pk` | Honda CG 125 (RIM-4521), Rawalpindi, 1 emergency contact |
 | PARTNER | `tariq@hamraah.pk` | PSO Blue Area Service Station (and 7 more pumps and workshops) |
 | PROVIDER | `usman@hamraah.pk` | Fuel rider at PSO Blue Area, online (and 19 more approved providers) |
+| PROVIDER | `nasir@hamraah.pk` | Day 5: independent tyre provider, offline, **flagged** (2.64 from 12 reviews) |
 | PARTNER | `asad@hamraah.pk` | Go Petroleum I-10 Markaz: **PENDING** (Day 3, for the admin demo) |
 | PROVIDER | `danish@hamraah.pk` | Fuel rider at Shell F-8: **PENDING** |
 | PROVIDER | `owais@hamraah.pk` | Independent tyre and battery provider: **PENDING** |
@@ -388,11 +556,11 @@ Running the seed again **repairs the login of every demo account**: the password
 |---|---|
 | `vehicle-catalogue.json` | 13 common Pakistani cars and bikes, with engine cc, fuel type, tank capacity and tyre size |
 | `petrol-pumps.json` | 6 partner petrol pumps and 2 workshops, each with an owner account, plus 1 PENDING pump (Day 3) |
-| `providers.json` | 22 providers across 12 areas: 20 approved (10 online) and 2 PENDING. Fuel riders are linked to their pump. A row is APPROVED unless it says `"verificationStatus": "PENDING"`. |
+| `providers.json` | 23 providers across 13 areas: 21 approved (10 online) and 2 PENDING. Fuel riders are linked to their pump. A row is APPROVED unless it says `"verificationStatus": "PENDING"`. Day 5 added Nasir Mehmood, a low-rated tyre provider in Westridge. |
 | `service-types.json` | Fuel, Tyre, Battery, Mechanic and Towing, with base fee and per-km rate |
-| `settings.json` | Fuel prices, delivery fee per km, night surcharge settings and (Day 4) the cancellation fee |
+| `settings.json` | Fuel prices, delivery fee per km, night surcharge settings, (Day 4) the cancellation fee and (Day 5) `PLATFORM_COMMISSION_PERCENT` = 10 |
 | `demo-users.json` | Admin and 2 customers, each with a vehicle and emergency contacts |
-| `service-requests.json` | Day 4: 4 finished requests, priced with the real pricing strategy, each with its offer and full status history |
+| `service-requests.json` | Day 4: finished requests, priced with the real pricing strategy, each with its offer and full status history. Day 5: 8 requests in all, with their payments, reviews and (optional) real arrival time |
 
 The fuel prices in `settings.json` are demo values. Update them to the current rates if needed.
 
@@ -406,6 +574,23 @@ The fuel prices in `settings.json` are demo values. Update them to the current r
 | Ali | Mechanic (yesterday) | Mudassar | CANCELLED while ON_THE_WAY, with the PKR 200 cancellation fee |
 
 Their share tokens are `seed-<name>`, for example `GET /api/track/seed-ayesha-fuel`, which shows the **410** "link expired" answer. Running the seed again does not duplicate them.
+
+**Day 5 demo requests** (added to the 4 above; all COMPLETED, paid and reviewed):
+
+| Customer | Service | Provider | Payments | Review |
+|---|---|---|---|---|
+| Ayesha | Fuel, 3 L (2 days ago) | Usman | Fuel from the WALLET, service by JazzCash | 5★ |
+| Ayesha | Mechanic (4 days ago) | Imran | CASH, confirmed by the provider | 5★ |
+| Ali | Fuel, 3 L (yesterday) | Arshad | Fuel by CARD, service from the WALLET | 5★ |
+| Ali | Tyre (5 days ago), arrived in 19 min against an ETA of 6 | Nasir | Easypaisa | 2★, which makes Nasir **flagged** |
+
+The 3 Day 4 requests that were completed also got payments (cash, wallet, card) and a review. So after `npm run seed`:
+
+- **Wallets:** Ayesha and Ali start with a demo top-up (PKR 5,000 and 3,000), then their wallet payments are taken from it: Ayesha has **PKR 3,850.45** and Ali **PKR 2,606.00**, each line with its `balanceAfter`.
+- **Earnings:** 7 rows with the 10% commission on the service part only. `GET /api/admin/stats` shows the revenue.
+- **Leaderboard:** the seeded dates are relative to the day you seed, so right after seeding the last 7 days have jobs for Usman (2), Arshad, Imran, Nasir and Tahir. `GET /api/leaderboard` and the 3 badges have data straight away.
+- **Flagged:** `GET /api/admin/providers?flagged=true` lists Nasir.
+- Running the seed again adds no second payment, earning, review or wallet line.
 
 ## Scripts
 
@@ -421,7 +606,7 @@ Their share tokens are `seed-<name>`, for example `GET /api/track/seed-ayesha-fu
 
 ## Tests
 
-`npm test` runs 124 unit tests with jest mocks (61 up to Day 3, 63 from Day 4). No database and no internet are needed.
+`npm test` runs **200** unit tests in 25 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5). No database and no internet are needed.
 
 | File | What it checks |
 |---|---|
@@ -441,10 +626,22 @@ Their share tokens are `seed-<name>`, for example `GET /api/track/seed-ayesha-fu
 | `src/requests/request-view.spec.ts` | Day 4: who may open a request (owner, assigned provider, their partner, admin); the OTP and link only for the customer; the phone only for provider and admin; location only while the job runs. Also the dispatch order: preferred first, then ETA, rating, distance. |
 | `src/requests/request-rules.spec.ts` | Day 4: fuel must match the vehicle and fit the tank; bike vs car tyre positions; OTP is 4 digits; share tokens are random and URL-safe; `otpMatches` |
 | `src/requests/dto/quote-request.dto.spec.ts` | Day 4 polymorphic `details`, run through the same `ValidationPipe` options as `main.ts`: FUEL becomes `FuelDetailsDto`; 11 litres, a field from another service, missing mechanic notes, a bad battery value, a drop-off in Lahore, an unknown service and missing details are refused |
+| `src/payments/wallet-math.spec.ts` | Day 5 **wallet maths**: a credit adds and a debit subtracts; paisa maths (no `0.30000000000000004`); spending the whole balance leaves exactly 0; a debit bigger than the balance returns 402; a zero, negative or broken amount returns 400; a series of entries equals one sum (ledger check) |
+| `src/payments/commission.spec.ts` | Day 5 **commission**: 10% of the service part only (the fuel goes to the pump); a job without fuel; commission + provider always equals the service part; rounding to the paisa; fuel can never be more than the price; a broken setting returns 500; totals of many earnings |
+| `src/leaderboard/leaderboard-score.spec.ts` | Day 5 **leaderboard score**: punctuality (1 when on time, ETA / actual when late, neutral when not measured); 100 for the best provider; each part from the numbers; no reviews counts as 3 stars; ranking, tie-breaks and top N; each badge to the right provider; the 5★ Hero minimum; no badges in an empty week |
+| `src/receipts/receipt-check.spec.ts` | Day 5 **receipt comparison**: MATCH when exact and at exactly 5%; MISMATCH just over 5%, when less fuel was given, and when only one value was read but it is wrong; UNREADABLE when nothing, or only one good value, was read; another tolerance; the percent difference; expected values from the litres delivered and the fuel line |
+| `src/receipts/receipt-parser.spec.ts` | Day 5: reads the exact OCR text of `postman/sample-fuel-receipt.png` (3 L, Rs 796.35) and other common labels; never takes the date, the time or the price per litre; `null` for unreadable text and impossible values (300 L) |
+| `src/payments/payment-rules.spec.ts` | Day 5: what is due at each status (fuel after accept, the rest after COMPLETED, nothing when cancelled; a FAILED card does not count); when a fuel rider may set off; when a request is fully paid (pending cash is not); fewer litres delivered lowers the cash or refunds the difference |
+| `src/payments/gateway/simulated.gateway.spec.ts` | Day 5: a normal card is accepted and only its last 4 digits are shown; `4000 0000 0000 0002` is declined, with or without spaces; JazzCash and Easypaisa hide the middle of the number |
+| `src/reviews/rating-math.spec.ts` | Day 5: running average (`(4.8 x 126 + 5) / 127`) equals averaging all ratings; ratings outside 1-5 or with decimals are refused; flagged only from 5 reviews and below 3.0; first name only |
+| `src/invoices/invoice-pdf.spec.ts` | Day 5: invoice number with the Pakistan date (21:30 UTC is already the next day); Pakistan time; characters the PDF font cannot draw are replaced; the output is a real PDF (`%PDF` ... `%%EOF`) |
+| `src/common/period.spec.ts` | Day 5: `today` starts at midnight in Pakistan, not UTC; `week` and `month` are the last 7 and 30 days |
+| `src/auth/guards/jwt-auth.guard.spec.ts` (Day 5 part) | Socket.io messages are not checked by the HTTP guard (the gateway checks the token itself) |
+| `src/admin/admin.service.spec.ts` (Day 5 part) | Stats also count flagged providers, fuel receipts by result, and the revenue |
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` into Postman. It has 119 requests in 8 folders: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, and from Day 4 **Requests**.
+Import `postman/Hamraah.postman_collection.json` into Postman. It has 189 requests in 14 folders: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, and from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**.
 
 - The `{{baseUrl}}` collection variable defaults to `http://localhost:4000/api`.
 - The **Login** request saves the access token into `{{token}}` with a test script. All other requests use it automatically (collection-level Bearer auth). **Login as admin** saves `{{adminToken}}`.
@@ -454,6 +651,13 @@ Import `postman/Hamraah.postman_collection.json` into Postman. It has 119 reques
 - Run the folders in order with **Run collection**. A full run calls login exactly 5 times, the limit per minute, so wait one minute between full runs.
 - A full run leaves test accounts behind (emails ending in `@example.com`), including one approved test pump that then appears on the map.
 - Day 4, **Requests** folder (38 requests): it registers a fresh customer and adds a car, puts Usman online, then runs quote → book (Usman preferred) → Usman accepts → ON_THE_WAY → public tracking link → ARRIVED → wrong OTP → OTP → IN_PROGRESS → COMPLETED with 2.5 L delivered → the customer's view and history → partner and admin lists → a second booking that Usman rejects and the customer cancels. It saves `{{reqCustomerToken}}`, `{{reqVehicleId}}`, `{{usmanProviderId}}`, `{{requestId}}`, `{{otp}}`, `{{shareToken}}` and `{{request2Id}}`, and checks the error cases (409 double booking, double accept and skipped steps, 400 wrong fuel and wrong OTP, 403 for other users). It needs the tokens from the earlier folders and must run in one go, because an offer expires after 45 seconds. It makes no extra login calls.
+- Day 5: the Requests folder now pays for its fuel by CARD after the accept (and first checks that `ON_THE_WAY` is refused with **409** before that). Then, using the same customer and job:
+  - **Wallet** (6): balance, top-up of PKR 3,000, and the 400 (over 20,000, wrong mobile number), 402 (declined card) and 403 (provider) cases.
+  - **Payments** (34): pay the service from the wallet; Usman's and Tariq's earnings; a second fuel job paid with cash on delivery after a declined card (402), driven to COMPLETED, cash confirmed by Usman, service paid by JazzCash, then the **receipt upload** (a text file is refused with 400, the sample receipt gives **MATCH**, a second upload 409); a third job paid from the wallet and cancelled, which shows the **refund**; admin stats with revenue.
+  - **Reviews** (8), **Leaderboard** (6), **Invoices** (6, checks the `application/pdf` type and the `HMR-...pdf` file name) and **Notifications** (8, read one, read all, 404 for someone else's).
+  - It saves `{{walletBefore}}`, `{{payRequestId}}`, `{{payOtp}}`, `{{cancelRequestId}}`, `{{prepaidFuel}}` and `{{notificationId}}`.
+- The receipt upload sends `postman/sample-fuel-receipt.png` as a form-data file. In the Postman app, put the collection file and the picture in Postman's **working directory** (Settings → General), or choose the file again in the request's Body tab. With Newman: `npx newman run postman/Hamraah.postman_collection.json --working-dir postman`. If the file is missing, that one test is **skipped**, not failed.
+- Socket.io cannot run inside a collection run. To watch the live events, open **New → Socket.IO** in Postman, URL `http://localhost:4000`, header `Authorization: Bearer <token>`, and listen to `request:status`, `offer:new`, `payment:updated`, `provider:location` and `notification:new` while the folders run.
 
 ## Project structure
 
@@ -461,8 +665,9 @@ Import `postman/Hamraah.postman_collection.json` into Postman. It has 119 reques
 backend/
 ├── data/                     # Seed data (JSON), read with Node fs
 ├── logs/app.log              # Request log written by LoggerMiddleware (git-ignored)
-├── uploads/                  # Day 3: uploaded documents (git-ignored), served at /uploads
-├── postman/                  # Hamraah.postman_collection.json
+├── uploads/                  # Day 3: uploaded documents and (Day 5) receipt photos (git-ignored), served at /uploads
+├── invoices/                 # Day 5: a copy of every PDF invoice (git-ignored)
+├── postman/                  # Hamraah.postman_collection.json and (Day 5) sample-fuel-receipt.png
 └── src/
     ├── main.ts               # Bootstrap: /api prefix, ValidationPipe, CORS, Swagger, port
     ├── app.module.ts         # Root module: ConfigModule, TypeORM, Throttler, global guards/filter
@@ -473,6 +678,8 @@ backend/
     │   ├── middleware/       # LoggerMiddleware
     │   ├── validation.ts     # Shared regexes (phone, password, plate, CNIC) and @Transform helpers
     │   ├── verification.ts   # Day 3: approve / reject / re-apply rules for partners and providers
+    │   ├── money.ts          # Day 5: PKR <-> paisa, add and subtract money exactly
+    │   ├── period.ts         # Day 5: today / week / month in Pakistan time
     │   └── ...               # Base entities (AppBaseEntity, VerifiableEntity), enums, decimal transformer
     ├── auth/                 # Register, login, refresh, logout, me
     │   ├── decorators/       # @Public(), @Roles(), @CurrentUser(), @RequireApproved()
@@ -500,8 +707,18 @@ backend/
     │   ├── request-state-machine.ts  # allowed transitions (+ unit tests)
     │   ├── request-view.ts           # who sees what
     │   └── *.controller.ts           # requests, tracking, partners/me/requests, admin/requests
-    ├── payments/             # Payment, WalletTransaction
-    ├── reviews/              # Review
+    ├── payments/             # Day 5: Payment, Wallet, WalletTransaction, Earning
+    │   ├── gateway/                  # PAYMENT_GATEWAY token, PaymentGateway interface, SimulatedGateway
+    │   ├── payments.service.ts       # pay, cash received, refunds (+ payment-rules.ts, pure)
+    │   ├── wallet.service.ts         # post(): the ONE place money enters or leaves a wallet (+ wallet-math.ts)
+    │   ├── earnings.service.ts       # commission split, provider / partner earnings, revenue (+ commission.ts)
+    │   ├── payment-required.exception.ts  # custom 402 exception
+    │   └── *.controller.ts           # payments, wallet, earnings
+    ├── reviews/              # Day 5: Review, POST /requests/:id/review, public list, flag (+ rating-math.ts)
+    ├── leaderboard/          # Day 5: score and badges (pure, leaderboard-score.ts) + SQL stats
+    ├── invoices/             # Day 5: pdfkit invoice (invoice-pdf.ts) and GET /requests/:id/invoice
+    ├── receipts/             # Day 5: OCR_SERVICE token, TesseractOcrService, receipt parser and check, upload + admin review
+    ├── notifications/        # Day 5: Notification entity and routes, Socket.io RealtimeGateway, LiveUpdatesService
     └── settings/             # Setting (key/value)
 ```
 
@@ -521,10 +738,15 @@ Every table has a UUID `id`, `createdAt` and `updatedAt`, which come from `AppBa
 | `ServiceRequest` (`service_requests`) | Many-to-one with customer, vehicle, service type, provider, partner and (Day 4) preferred provider, each also exposed as an id column (`customerId`, `providerId`...); one-to-many with history and offers; `details` and `priceBreakdown` are JSONB; `@VersionColumn`; **indexes on `status` and `city`**; Day 4: `otpCode` and `shareToken` hidden (`select: false`), `otpAttempts`, `otpVerifiedAt`, `dispatchRound`, `noProviderAvailable`, cancellation reason/fee/time, `completedAt`, and the **partial unique index** "one active request per customer" |
 | `RequestStatusHistory` | Many-to-one with `ServiceRequest` (CASCADE) and with `User` (changedBy, `SET NULL`; `null` = the dispatcher); `status` + `note` |
 | `RequestOffer` (`request_offers`) | Day 4: many-to-one with `ServiceRequest` and `ProviderProfile` (both CASCADE); status `OFFERED`/`ACCEPTED`/`REJECTED`/`EXPIRED`, `expiresAt`, `respondedAt`, `round`, distance and ETA; index on (`providerId`, `status`) |
-| `Payment` (`payments`) | Many-to-one with `ServiceRequest` and with `User` (payer) |
-| `WalletTransaction` | Many-to-one with `User`; stores a running `balanceAfter` |
-| `Review` (`reviews`) | One-to-one with `ServiceRequest`; a CHECK constraint keeps the rating between 1 and 5 |
+| `Payment` (`payments`) | Many-to-one with `ServiceRequest` (CASCADE), with `User` (payer) and (Day 5) with `User` (`confirmedBy`, the provider who took the cash, `SET NULL`); Day 5: `method`, `type` (`FUEL_PREPAY` / `SERVICE`), `status` (`PENDING` / `PAID` / `REFUNDED` / `FAILED`), `amount`, `refundedAmount`, `reference`, `failureReason`, `paidAt`, `refundedAt`; **partial unique index** (`requestId`, `type`) `WHERE status IN ('PENDING', 'PAID')` |
+| `Wallet` (`wallets`) | Day 5: one-to-one with `User` (CASCADE); `balance` with a CHECK constraint `balance >= 0` |
+| `WalletTransaction` (`wallet_transactions`) | Many-to-one with `User` and (Day 5) with `Payment` (`SET NULL`); `type` CREDIT/DEBIT, `amount`, `reason` and a running `balanceAfter`; index on (`userId`, `createdAt`) |
+| `Earning` (`earnings`) | Day 5: one-to-one with `ServiceRequest` (unique `requestId`, so one row per job); many-to-one with `ProviderProfile` and `Partner` (both indexed); gross, fuel, service, commission %, commission and provider amounts; indexed `earnedAt` |
+| `Review` (`reviews`) | One-to-one with `ServiceRequest` (unique `requestId`: one review per job); Day 5: many-to-one with `ProviderProfile` (`providerId`, indexed) and `User` (`customerId`), both CASCADE; a CHECK constraint keeps the rating between 1 and 5 |
+| `Notification` (`notifications`) | Day 5: many-to-one with `User` (CASCADE); `type` enum, `title`, `body`, `data` (JSONB, e.g. the request id), `readAt`; index on (`userId`, `createdAt`) |
 | `Setting` (`settings`) | Unique key with a value |
+
+Day 5 also added: `ProviderProfile.isFlagged` (indexed) and `flaggedAt`, and `ServiceRequest.receiptCheck` (JSONB: OCR result, expected values, notes, photo URL and the admin's review), searched with the JSONB `->>` operator for `?receipt=`.
 
 Day 3: `Partner` and `ProviderProfile` extend the abstract **`VerifiableEntity`**, so both tables get the same approval columns: `verificationStatus`, `documentUrl`, `verifiedBy` (many-to-one with `User`, the admin who decided, `SET NULL`), `verifiedAt` and `rejectionReason`.
 
@@ -606,6 +828,28 @@ Day 3: `Partner` and `ProviderProfile` extend the abstract **`VerifiableEntity`*
 | Unit testing | 63 new tests: pure functions (pricing maths, state machine, ranking, view rules), the token-based strategy through `Test.createTestingModule`, a mocked global `fetch`, `overrideProvider(ConfigService)` to test `useFactory`, and DTO validation through a real `ValidationPipe` |
 | API documentation | Swagger tags Requests and Tracking; `@ApiExtraModels` + `oneOf` for the 5 details DTOs; a body example per service; response DTOs for the quote and the tracking link; 409/423/410 responses documented |
 | API testing | Postman folder Requests: the whole flow, ids, OTP and share token saved in variables, 52 tests |
+
+## Course outline coverage (Day 5)
+
+| Course topic | Where it is used |
+|---|---|
+| Dependency injection: custom providers and **injection tokens** | `PAYMENT_GATEWAY` with **`useClass: SimulatedGateway`**, injected as the `PaymentGateway` interface into `PaymentsService` and `WalletService` with `@Inject(PAYMENT_GATEWAY)`. `OCR_SERVICE` with **`useClass: TesseractOcrService`**, injected as the `OcrService` interface into `FuelReceiptsService`. A real card gateway or a cloud OCR replaces either one by changing one line in its module. |
+| NestJS modules | New `NotificationsModule` (exports `NotificationsService` and `LiveUpdatesService`), `LeaderboardModule`, `InvoicesModule` and `ReceiptsModule`; `ReviewsModule` and `PaymentsModule` (3 controllers, 3 services) now have routes. `PaymentsModule` is imported by Requests, Reviews, Invoices and Admin. |
+| Services | `PaymentsService`, `WalletService` (the one place money moves), `EarningsService`, `ReviewsService`, `LeaderboardService`, `InvoicesService`, `FuelReceiptsService`, `NotificationsService`, `LiveUpdatesService` (status, offers, location and payments to sockets and notifications) |
+| **WebSockets** | `RealtimeGateway` with `@WebSocketGateway({ cors })`, `@WebSocketServer()`, `OnGatewayInit` (a Socket.io middleware that checks the JWT before connecting), `OnGatewayConnection` (joins the `user:<id>` and `request:<id>` **rooms**), `@SubscribeMessage('request:join')` with `@MessageBody()` / `@ConnectedSocket()` and an acknowledgement, and `WsException`. Events are emitted only after a transaction commits. |
+| DTOs and ValidationPipe | `PayDto` and `TopUpDto` (both extend `PaymentMethodDetailsDto`), `CreateReviewDto`, `QueryLeaderboardDto`, `QueryEarningsDto`, `QueryNotificationsDto`, `ReviewReceiptDto`, and `?flagged=` / `?receipt=` added to the admin query DTOs. They use **`@ValidateIf`** (card number only for CARD, mobile number only for JazzCash/Easypaisa), `@IsCreditCard` (Luhn), `@IsInt` + `@Min`/`@Max` (stars), `@IsNumber({ maxDecimalPlaces: 2 })` + `@Max(20000)`, `@IsIn`, `@IsEnum` and `@Transform` (upper case, trim, `"true"` to `true`). |
+| Guards | `@Roles(CUSTOMER)` on pay, wallet and review; `@Roles(PROVIDER)` + `@RequireApproved()` on cash, earnings, badges and receipt upload; `@Roles(CUSTOMER, PROVIDER, ADMIN)` on the invoice; `@Public()` on the leaderboard and the review list. The 4 global guards now check `context.getType()` and leave WebSocket messages to the gateway. |
+| Pipes | `ParseFilePipe` with `MaxFileSizeValidator` and `FileTypeValidator` for the receipt photo (reused from Day 3); `ParseUUIDPipe` on every `:id` |
+| File upload and Node `fs` | `FileInterceptor('receipt')` with memory storage; the photo is written only after validation; `fs.mkdirSync` and `fs.promises.writeFile` for the invoice copies |
+| Streaming a file | `StreamableFile` returns the PDF with `Content-Type: application/pdf`, `Content-Disposition` and `Content-Length`; `@ApiProduces('application/pdf')` in Swagger |
+| TypeORM relations | New `Wallet` (one-to-one `User`), `Earning` (one-to-one `ServiceRequest`, many-to-one provider and partner), `Notification`; `Payment` gets `confirmedBy`; `WalletTransaction` links to `Payment`; JSONB `receiptCheck` searched with `->>`; a **partial unique index** on payments; **CHECK** constraints on the wallet balance and the rating |
+| TypeORM **transactions** and locks | `dataSource.transaction()` with **`pessimistic_write`** locks for paying (request row), every wallet entry (wallet row), reviews (request + provider rows) and receipt saving. Refunds run inside the cancel and completion transactions. `INSERT ... ON CONFLICT DO NOTHING` (`orIgnore()`) creates each earning once. |
+| QueryBuilder and raw SQL | `SUM` / `COUNT` with `getRawOne()` for revenue; `GROUP BY` on a JSONB field for the receipt stats; one raw SQL query with `LATERAL` joins and parameters (`$1`) for the leaderboard (jobs, rating, ETA vs real arrival) |
+| Lifecycle hooks | `OnModuleDestroy` stops the Tesseract worker; the OCR worker starts lazily on the first upload |
+| Exception handling | A **custom exception**, `PaymentRequiredException` (402, extends `HttpException`), for a declined card or a low balance; 409 (nothing due, reviewed twice, receipt already checked), 400, 403 and 404, all through the global `AllExceptionsFilter` |
+| Unit testing | 76 new tests, mostly **pure functions**: wallet maths, commission, leaderboard score and badges, receipt parsing and comparison, payment rules, rating maths, Pakistan-time periods, the simulated gateway and a real generated PDF |
+| API documentation | Swagger tags Payments, Wallet, Earnings, Reviews, Leaderboard, Invoices, Fuel receipts and Notifications; body examples (wallet, card, declined card, JazzCash, cash); `@ApiConsumes('multipart/form-data')` for the receipt; `@ApiProduces` for the PDF; 402 responses documented; the Socket.io events described in the Swagger header |
+| API testing | 6 new Postman folders (68 requests) and 2 new requests in Requests: payments, refunds, receipt upload with a real file, reviews, leaderboard, invoices and notifications. A full run: 189 requests, 269 assertions, 0 failures. |
 
 ## Notes
 

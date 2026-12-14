@@ -13,6 +13,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, MoreThan, Repository } from 'typeorm';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { OfferStatus, RequestStatus, ServiceCode } from '../common/enums';
+import { LiveUpdatesService } from '../notifications/live-updates.service';
+import type { Payment } from '../payments/entities/payment.entity';
+import { PaymentsService } from '../payments/payments.service';
 import { PRICING_STRATEGY } from '../pricing/pricing.constants';
 import type { PricingStrategy } from '../pricing/pricing-strategy.interface';
 import { ProvidersService } from '../providers/providers.service';
@@ -38,6 +41,10 @@ export class ProviderJobsService {
     private readonly providersService: ProvidersService,
     private readonly dispatch: DispatchService,
     private readonly requestsService: RequestsService, // the views
+    // Day 5: fuel paid before leaving the pump, refunds at completion,
+    // live updates after every step
+    private readonly paymentsService: PaymentsService,
+    private readonly liveUpdates: LiveUpdatesService,
     @Inject(PRICING_STRATEGY) private readonly pricing: PricingStrategy,
   ) {}
 
@@ -160,6 +167,7 @@ export class ProviderJobsService {
     });
 
     this.dispatch.cancelExpiry(offerId); // the 45 s timer is no longer needed
+    await this.liveUpdates.requestStatusChanged(id);
     return this.requestsService.findOneFor(user, id);
   }
 
@@ -209,83 +217,122 @@ export class ProviderJobsService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateRequestStatusDto) {
     const provider = await this.onlineProvider(user.id);
 
-    await this.dataSource.transaction(async (manager) => {
-      const request = await manager.findOne(ServiceRequest, {
-        where: { id },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!request) throw new NotFoundException('Request not found');
-      if (request.providerId !== provider.id) {
-        throw new ForbiddenException('This job is not assigned to you');
-      }
+    const { note, changedPayment } = await this.dataSource.transaction(
+      async (manager) => {
+        const request = await manager.findOne(ServiceRequest, {
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!request) throw new NotFoundException('Request not found');
+        if (request.providerId !== provider.id) {
+          throw new ForbiddenException('This job is not assigned to you');
+        }
 
-      const next = nextProviderStatus(request.status);
-      if (!next) {
-        throw new ConflictException(
-          request.status === RequestStatus.CANCELLED
-            ? 'The customer cancelled this job'
-            : `This job is ${request.status}: there is no next step`,
-        );
-      }
-      if (dto.status !== next) {
-        throw new ConflictException(
-          `This job is ${request.status}, so the next status must be ${next} (not ${dto.status})`,
-        );
-      }
-      if (next === RequestStatus.IN_PROGRESS && !request.otpVerifiedAt) {
-        throw new ConflictException(
-          `Verify the customer's OTP first: POST /api/requests/${id}/verify-otp`,
-        );
-      }
+        const next = nextProviderStatus(request.status);
+        if (!next) {
+          throw new ConflictException(
+            request.status === RequestStatus.CANCELLED
+              ? 'The customer cancelled this job'
+              : `This job is ${request.status}: there is no next step`,
+          );
+        }
+        if (dto.status !== next) {
+          throw new ConflictException(
+            `This job is ${request.status}, so the next status must be ${next} (not ${dto.status})`,
+          );
+        }
+        if (next === RequestStatus.IN_PROGRESS && !request.otpVerifiedAt) {
+          throw new ConflictException(
+            `Verify the customer's OTP first: POST /api/requests/${id}/verify-otp`,
+          );
+        }
 
-      // The service type is needed for COMPLETED (fuel price) and the checks
-      const { serviceType, details } = (await manager.findOne(ServiceRequest, {
-        where: { id },
-        relations: { serviceType: true },
-      })) as ServiceRequest;
-      const isFuel = serviceType.code === ServiceCode.FUEL;
-      if (
-        dto.litresDelivered !== undefined &&
-        (next !== RequestStatus.COMPLETED || !isFuel)
-      ) {
-        throw new BadRequestException(
-          'litresDelivered is only sent when completing a FUEL job',
-        );
-      }
-
-      let note: string | null = null;
-      if (next === RequestStatus.COMPLETED) {
-        request.completedAt = new Date();
-        request.finalPrice = request.priceEstimate;
-        const litres = dto.litresDelivered;
+        // The service type is needed for COMPLETED (fuel price) and the checks
+        const { serviceType, details } = (await manager.findOne(
+          ServiceRequest,
+          {
+            where: { id },
+            relations: { serviceType: true },
+          },
+        )) as ServiceRequest;
+        const isFuel = serviceType.code === ServiceCode.FUEL;
+        if (
+          dto.litresDelivered !== undefined &&
+          (next !== RequestStatus.COMPLETED || !isFuel)
+        ) {
+          throw new BadRequestException(
+            'litresDelivered is only sent when completing a FUEL job',
+          );
+        }
+        // Day 5: the fuel is bought at the pump BEFORE the rider sets off, so
+        // the customer must have paid for it (or chosen cash on delivery)
         if (
           isFuel &&
-          litres !== undefined &&
-          request.priceBreakdown &&
-          request.priceEstimate !== null
+          next === RequestStatus.ON_THE_WAY &&
+          !(await this.paymentsService.isFuelPrepayReady(manager, id))
         ) {
-          if (litres > (details.litres ?? 0)) {
-            throw new BadRequestException(
-              `litresDelivered cannot be more than the ${details.litres} L ordered`,
-            );
-          }
-          // Same price per litre as quoted, for the litres really delivered
-          const final = this.pricing.withDeliveredLitres(
-            { breakdown: request.priceBreakdown, total: request.priceEstimate },
-            litres,
+          throw new ConflictException(
+            `The customer has not paid for the fuel yet. Leave the pump once they pay (POST /api/payments/requests/${id}/pay) or choose cash on delivery.`,
           );
-          request.priceBreakdown = final.breakdown;
-          request.finalPrice = final.total;
-          request.details = { ...details, litresDelivered: litres };
         }
-        note =
-          `Job completed. Final price PKR ${request.finalPrice}` +
-          (litres !== undefined ? ` (${litres} L delivered)` : '');
-      }
 
-      await changeStatus(manager, request, next, user.id, note);
-    });
+        let note: string | null = null;
+        let changedPayment: Payment | null = null;
+        if (next === RequestStatus.COMPLETED) {
+          request.completedAt = new Date();
+          request.finalPrice = request.priceEstimate;
+          const litres = dto.litresDelivered;
+          if (
+            isFuel &&
+            litres !== undefined &&
+            request.priceBreakdown &&
+            request.priceEstimate !== null
+          ) {
+            if (litres > (details.litres ?? 0)) {
+              throw new BadRequestException(
+                `litresDelivered cannot be more than the ${details.litres} L ordered`,
+              );
+            }
+            // Same price per litre as quoted, for the litres really delivered
+            const final = this.pricing.withDeliveredLitres(
+              {
+                breakdown: request.priceBreakdown,
+                total: request.priceEstimate,
+              },
+              litres,
+            );
+            request.priceBreakdown = final.breakdown;
+            request.finalPrice = final.total;
+            request.details = { ...details, litresDelivered: litres };
+          }
+          note =
+            `Job completed. Final price PKR ${request.finalPrice}` +
+            (litres !== undefined ? ` (${litres} L delivered)` : '') +
+            '.';
+          // Day 5: fewer litres than prepaid -> lower the cash or refund the
+          // difference to the wallet, in this same transaction
+          if (isFuel) {
+            const settled = await this.paymentsService.settleFuelAtCompletion(
+              manager,
+              request,
+            );
+            if (settled) {
+              note += ` ${settled.note}`;
+              changedPayment = settled.payment;
+            }
+          }
+        }
 
+        await changeStatus(manager, request, next, user.id, note);
+        return { note, changedPayment };
+      },
+    );
+
+    // After the commit: the customer's screen and notifications
+    if (changedPayment) {
+      await this.paymentsService.announce(id, [changedPayment]);
+    }
+    await this.liveUpdates.requestStatusChanged(id, note);
     return this.requestsService.findOneFor(user, id);
   }
 

@@ -1,6 +1,7 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-// Unit tests for the admin approval logic. The three TypeORM repositories are
+// Unit tests for the admin approval logic. The TypeORM repositories are
 // replaced by jest mocks (getRepositoryToken), so no database is needed.
+// Day 5: EarningsService and the service_requests repository are mocked too.
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -12,7 +13,9 @@ import {
   VerificationStatus,
 } from '../common/enums';
 import { Partner } from '../partners/entities/partner.entity';
+import { EarningsService } from '../payments/earnings.service';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
+import { ServiceRequest } from '../requests/entities/service-request.entity';
 import { User } from '../users/entities/user.entity';
 import { AdminService } from './admin.service';
 
@@ -32,6 +35,8 @@ describe('AdminService (approval logic)', () => {
     countBy: jest.fn(),
   };
   const usersRepo = { createQueryBuilder: jest.fn() };
+  const requestsRepo = { createQueryBuilder: jest.fn() };
+  const earningsService = { revenue: jest.fn() };
 
   const admin: AuthUser = {
     id: 'admin-1',
@@ -76,6 +81,11 @@ describe('AdminService (approval logic)', () => {
           provide: getRepositoryToken(ProviderProfile),
           useValue: providersRepo,
         },
+        {
+          provide: getRepositoryToken(ServiceRequest),
+          useValue: requestsRepo,
+        },
+        { provide: EarningsService, useValue: earningsService },
       ],
     }).compile();
     service = moduleRef.get(AdminService);
@@ -180,29 +190,50 @@ describe('AdminService (approval logic)', () => {
   });
 
   describe('getStats', () => {
-    it('counts users per role (0 for missing roles), pending approvals and online providers', async () => {
-      // Fake query builder: every method returns itself, getRawMany gives rows
-      const qb = {
-        select: jest.fn().mockReturnThis(),
-        addSelect: jest.fn().mockReturnThis(),
-        groupBy: jest.fn().mockReturnThis(),
-        getRawMany: jest.fn().mockResolvedValue([
+    // Fake query builder: every method returns itself, getRawMany gives rows
+    const fakeQueryBuilder = (rows: object[]) => ({
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue(rows),
+    });
+
+    it('counts users per role, approvals, online and flagged providers, receipts and revenue', async () => {
+      usersRepo.createQueryBuilder.mockReturnValue(
+        fakeQueryBuilder([
           { role: Role.CUSTOMER, count: '3' },
           { role: Role.PROVIDER, count: '22' },
           { role: Role.ADMIN, count: '1' },
         ]),
+      );
+      requestsRepo.createQueryBuilder.mockReturnValue(
+        fakeQueryBuilder([
+          { status: 'MATCH', count: '4' },
+          { status: 'MISMATCH', count: '1' },
+        ]),
+      );
+      const revenue = {
+        commissionPercent: 10,
+        allTime: { paidJobs: 5, platformRevenue: 120 },
+        last30Days: { paidJobs: 2, platformRevenue: 50 },
       };
-      usersRepo.createQueryBuilder.mockReturnValue(qb);
+      earningsService.revenue.mockResolvedValue(revenue);
       partnersRepo.countBy.mockResolvedValue(1); // pending partners
       providersRepo.countBy
         .mockResolvedValueOnce(2) // pending providers
-        .mockResolvedValueOnce(10); // online providers
+        .mockResolvedValueOnce(10) // online providers
+        .mockResolvedValueOnce(1); // flagged providers
 
       await expect(service.getStats()).resolves.toEqual({
         usersByRole: { CUSTOMER: 3, PROVIDER: 22, PARTNER: 0, ADMIN: 1 },
         totalUsers: 26,
         pendingApprovals: { partners: 1, providers: 2, total: 3 },
         providersOnline: 10,
+        flaggedProviders: 1,
+        // UNREADABLE is listed with 0 even though no row came back
+        fuelReceipts: { MATCH: 4, MISMATCH: 1, UNREADABLE: 0 },
+        revenue,
       });
     });
   });

@@ -3,7 +3,11 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsDateString, IsEnum, IsOptional } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
-import { RequestStatus, ServiceCode } from '../../common/enums';
+import {
+  ReceiptCheckStatus,
+  RequestStatus,
+  ServiceCode,
+} from '../../common/enums';
 import { toUpperCase } from '../../common/validation';
 
 // GET /api/requests/my?status=&page=&limit= (also /partners/me/requests).
@@ -18,7 +22,7 @@ export class QueryRequestsDto extends PaginationQueryDto {
   status?: RequestStatus;
 }
 
-// GET /api/admin/requests?status=&service=&from=&to=&page=&limit=
+// GET /api/admin/requests?status=&service=&from=&to=&receipt=&page=&limit=
 export class QueryAdminRequestsDto extends QueryRequestsDto {
   @ApiPropertyOptional({ enum: ServiceCode })
   @IsOptional()
@@ -45,4 +49,16 @@ export class QueryAdminRequestsDto extends QueryRequestsDto {
   @IsOptional()
   @IsDateString({}, { message: 'to must be a date like 2026-12-31' })
   to?: string;
+
+  // Day 5: fuel receipt check result (MISMATCH = needs a look)
+  @ApiPropertyOptional({
+    enum: ReceiptCheckStatus,
+    description: 'FUEL requests whose receipt check has this result',
+  })
+  @IsOptional()
+  @Transform(toUpperCase)
+  @IsEnum(ReceiptCheckStatus, {
+    message: `receipt must be one of: ${Object.values(ReceiptCheckStatus).join(', ')}`,
+  })
+  receipt?: ReceiptCheckStatus;
 }

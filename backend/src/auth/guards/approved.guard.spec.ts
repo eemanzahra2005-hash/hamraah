@@ -23,6 +23,7 @@ function contextFor(
   handler: () => void = TestController.prototype.workRoute,
 ): ExecutionContext {
   return {
+    getType: () => 'http',
     getHandler: () => handler,
     getClass: () => TestController,
     switchToHttp: () => ({ getRequest: () => ({ user }) }),

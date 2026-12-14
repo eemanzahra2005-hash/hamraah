@@ -1,0 +1,80 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// Day 5 tests: the platform commission and the provider's earning.
+import { InternalServerErrorException } from '@nestjs/common';
+import { splitEarning, totalEarnings } from './commission';
+
+describe('splitEarning (commission)', () => {
+  it('takes 10% of the SERVICE part only; the fuel goes to the pump', () => {
+    expect(splitEarning(1149.55, 796.35, 10)).toEqual({
+      grossAmount: 1149.55,
+      fuelAmount: 796.35,
+      serviceAmount: 353.2,
+      commissionPercent: 10,
+      commissionAmount: 35.32,
+      providerAmount: 317.88,
+    });
+  });
+
+  it('a job without fuel: the whole price is the service part', () => {
+    const split = splitEarning(548, 0, 10);
+    expect(split.serviceAmount).toBe(548);
+    expect(split.commissionAmount).toBe(54.8);
+    expect(split.providerAmount).toBe(493.2);
+  });
+
+  it('commission + provider ALWAYS equals the service part (rounding)', () => {
+    for (const gross of [100.01, 333.33, 1031.5, 1576, 99999.99]) {
+      for (const percent of [0, 7.5, 10, 12.5, 33.33, 100]) {
+        const s = splitEarning(gross, 0, percent);
+        expect(
+          Math.round(s.commissionAmount * 100) +
+            Math.round(s.providerAmount * 100),
+        ).toBe(Math.round(s.serviceAmount * 100));
+      }
+    }
+  });
+
+  it('rounds the commission to the nearest paisa', () => {
+    // 10% of 623.45 = 62.345 -> 62.35 (provider gets 561.10)
+    const split = splitEarning(623.45, 0, 10);
+    expect(split.commissionAmount).toBe(62.35);
+    expect(split.providerAmount).toBe(561.1);
+  });
+
+  it('never lets the fuel be more than the price (service would go negative)', () => {
+    const split = splitEarning(500, 800, 10);
+    expect(split.fuelAmount).toBe(500);
+    expect(split.serviceAmount).toBe(0);
+    expect(split.providerAmount).toBe(0);
+  });
+
+  it('refuses a broken commission setting (500, not a silent wrong split)', () => {
+    for (const percent of [-1, 101, Number.NaN]) {
+      expect(() => splitEarning(100, 0, percent)).toThrow(
+        InternalServerErrorException,
+      );
+    }
+  });
+});
+
+describe('totalEarnings', () => {
+  it('adds many earnings in paisa', () => {
+    const rows = [
+      splitEarning(1149.55, 796.35, 10),
+      splitEarning(548, 0, 10),
+      splitEarning(0.1, 0, 10),
+    ];
+    expect(totalEarnings(rows)).toEqual({
+      jobs: 3,
+      grossAmount: 1697.65,
+      fuelAmount: 796.35,
+      serviceAmount: 901.3,
+      commissionAmount: 90.13,
+      providerAmount: 811.17,
+    });
+  });
+
+  it('is all zeros for no jobs', () => {
+    expect(totalEarnings([]).providerAmount).toBe(0);
+  });
+});

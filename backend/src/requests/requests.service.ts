@@ -24,8 +24,11 @@ import {
   ServiceCode,
   SettingKey,
 } from '../common/enums';
+import { formatPkr } from '../common/money';
 import { GeoPoint } from '../geo/geo.service';
+import { LiveUpdatesService } from '../notifications/live-updates.service';
 import { PartnersService } from '../partners/partners.service';
+import { PaymentsService } from '../payments/payments.service';
 import { PRICING_STRATEGY } from '../pricing/pricing.constants';
 import type { PricingStrategy } from '../pricing/pricing-strategy.interface';
 import { ProvidersService } from '../providers/providers.service';
@@ -124,6 +127,9 @@ export class RequestsService {
     private readonly providersService: ProvidersService,
     private readonly partnersService: PartnersService,
     private readonly settingsService: SettingsService,
+    // Day 5: refunds when cancelling, and live updates after each change
+    private readonly paymentsService: PaymentsService,
+    private readonly liveUpdates: LiveUpdatesService,
     // Custom providers, injected by token (see PricingModule / RoutingModule)
     @Inject(PRICING_STRATEGY) private readonly pricing: PricingStrategy,
     @Inject(ROUTING_SERVICE) private readonly routing: RoutingService,
@@ -278,6 +284,7 @@ export class RequestsService {
 
     // After the commit, so the offer can see the saved request
     await this.dispatch.offerNext(requestId, candidates);
+    await this.liveUpdates.requestStatusChanged(requestId, searchNote);
     return this.findOneFor(user, requestId);
   }
 
@@ -319,9 +326,11 @@ export class RequestsService {
   // ---------- Customer actions ----------
 
   // POST /api/requests/:id/cancel: until the work starts (IN_PROGRESS)
+  // Day 5: money already paid (the fuel) goes back to the wallet in the
+  // SAME transaction as the cancel: both happen, or neither.
   async cancel(user: AuthUser, id: string, reason: string) {
-    const withdrawnOfferIds = await this.dataSource.transaction(
-      async (manager) => {
+    const { withdrawnOfferIds, refund, note } =
+      await this.dataSource.transaction(async (manager) => {
         // Locked, so a provider cannot accept while we are cancelling
         const request = await manager.findOne(ServiceRequest, {
           where: { id },
@@ -361,22 +370,42 @@ export class RequestsService {
           );
         }
 
+        // Day 5: PAID -> REFUNDED to the wallet; uncollected cash -> FAILED
+        const refund = await this.paymentsService.refundForCancellation(
+          manager,
+          id,
+        );
+
         request.cancellationReason = reason;
         request.cancellationFee = fee;
         request.cancelledAt = new Date();
+        const note =
+          (fee > 0 ? `${reason} (cancellation fee PKR ${fee})` : reason) +
+          (refund.refunded > 0
+            ? `. ${formatPkr(refund.refunded)} refunded to the wallet.`
+            : '');
         await changeStatus(
           manager,
           request,
           RequestStatus.CANCELLED,
           user.id,
-          fee > 0 ? `${reason} (cancellation fee PKR ${fee})` : reason,
+          note,
         );
-        return open.map((offer) => offer.id);
-      },
-    );
+        return {
+          withdrawnOfferIds: open.map((offer) => offer.id),
+          refund,
+          note,
+        };
+      });
 
     withdrawnOfferIds.forEach((offerId) => this.dispatch.cancelExpiry(offerId));
-    return this.findOneFor(user, id);
+    // After the commit: tell the provider, the customer's other screens...
+    await this.paymentsService.announce(id, refund.changed);
+    await this.liveUpdates.requestStatusChanged(id, note);
+    return {
+      ...(await this.findOneFor(user, id)),
+      refundedToWallet: refund.refunded,
+    };
   }
 
   // POST /api/requests/:id/retry: after "no provider available"
@@ -442,6 +471,13 @@ export class RequestsService {
     }
     if (from) qb.andWhere('request.createdAt >= :from', { from });
     if (to) qb.andWhere('request.createdAt < :to', { to });
+    // Day 5: ?receipt=MISMATCH. ->> reads one field of the JSONB column as
+    // text (PostgreSQL), so no extra column is needed for the filter.
+    if (query.receipt) {
+      qb.andWhere(`request.receiptCheck ->> 'status' = :receipt`, {
+        receipt: query.receipt,
+      });
+    }
     return this.paginate(qb, query, 'ADMIN');
   }
 

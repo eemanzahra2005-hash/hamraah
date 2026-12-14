@@ -31,6 +31,7 @@ describe('JwtAuthGuard', () => {
   function contextWith(authorization?: string) {
     const request = { headers: { authorization } } as AuthRequest;
     const context = {
+      getType: () => 'http',
       getHandler: () => () => undefined,
       getClass: () => class {},
       switchToHttp: () => ({ getRequest: () => request }),
@@ -41,6 +42,15 @@ describe('JwtAuthGuard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     reflector.getAllAndOverride.mockReturnValue(false); // not @Public()
+  });
+
+  // Day 5: Socket.io messages are authenticated by RealtimeGateway on connect
+  it('does not check Socket.io messages (no HTTP headers there)', async () => {
+    const wsContext = {
+      getType: () => 'ws',
+    } as unknown as ExecutionContext;
+    await expect(guard.canActivate(wsContext)).resolves.toBe(true);
+    expect(jwtService.verifyAsync).not.toHaveBeenCalled();
   });
 
   it('lets @Public() routes through without a token', async () => {

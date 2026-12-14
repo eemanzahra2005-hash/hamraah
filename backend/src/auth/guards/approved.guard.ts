@@ -25,6 +25,10 @@ export class ApprovedGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    // Day 5: HTTP only (Socket.io access is checked in RealtimeGateway)
+    if (context.getType() !== 'http') {
+      return true;
+    }
     const requiresApproval = this.reflector.getAllAndOverride<
       boolean | undefined
     >(REQUIRE_APPROVED_KEY, [context.getHandler(), context.getClass()]);

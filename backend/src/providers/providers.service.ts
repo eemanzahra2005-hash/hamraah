@@ -12,6 +12,7 @@ import { ServiceCode, VerificationStatus } from '../common/enums';
 import { reopenIfRejected } from '../common/verification';
 import { GeoPoint, GeoService } from '../geo/geo.service';
 import { LocationDto } from '../geo/location.dto';
+import { LiveUpdatesService } from '../notifications/live-updates.service';
 import { PartnersService } from '../partners/partners.service';
 import { ServiceRequest } from '../requests/entities/service-request.entity';
 import { JOB_STATUSES } from '../requests/request-state-machine';
@@ -52,6 +53,8 @@ export class ProvidersService {
     private readonly serviceTypesService: ServiceTypesService,
     private readonly geoService: GeoService,
     private readonly uploadsService: UploadsService,
+    // Day 5: share the rider's position with the customer on the live map
+    private readonly liveUpdates: LiveUpdatesService,
   ) {}
 
   // ---------- Used by ApprovedGuard ----------
@@ -191,7 +194,21 @@ export class ProvidersService {
       currentLat: lat,
       currentLng: lng,
     });
-    return { isOnline: true, currentLat: lat, currentLng: lng };
+    // Day 5: if I am on a job, everyone watching it (room request:<id>) gets
+    // a "provider:location" event, so the customer's map moves in real time.
+    // Saved first and broadcast second: a broken socket never loses the
+    // position, and the frontend can still poll GET /api/requests/:id.
+    const activeRequestId = await this.liveUpdates.providerMoved(
+      provider.id,
+      lat,
+      lng,
+    );
+    return {
+      isOnline: true,
+      currentLat: lat,
+      currentLng: lng,
+      activeRequestId, // null when no job is running (nothing broadcast)
+    };
   }
 
   // POST /api/providers/me/documents (allowed while PENDING or REJECTED)

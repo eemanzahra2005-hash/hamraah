@@ -14,7 +14,9 @@
     "details": { "litres": 5, "fuelType": "PETROL" },
     "litresDelivered": 4.5,
     "distanceKm": 1.72,
-    "etaMinutes": 4
+    "etaMinutes": 4,
+    "payments": { "fuel": "CASH", "service": "WALLET" },
+    "review": { "rating": 5, "comment": "Usman reached Blue Area in a few minutes and was very polite." }
   },
   {
     "key": "ayesha-tyre-night",
@@ -30,7 +32,9 @@
     "lng": 73.042,
     "details": { "tyrePosition": "REAR_LEFT", "tubeType": "TUBELESS", "problem": "PUNCTURE" },
     "distanceKm": 0.65,
-    "etaMinutes": 3
+    "etaMinutes": 3,
+    "payments": { "service": "CARD" },
+    "review": { "rating": 4, "comment": "Fixed the puncture at night, a bit expensive but worth it." }
   },
   {
     "key": "ali-battery",
@@ -46,7 +50,9 @@
     "lng": 73.056,
     "details": { "batteryService": "JUMP_START" },
     "distanceKm": 0.9,
-    "etaMinutes": 4
+    "etaMinutes": 4,
+    "payments": { "service": "CASH" },
+    "review": { "rating": 4, "comment": "Jump-start worked first time." }
   },
   {
     "key": "ali-mechanic-cancelled",
@@ -65,5 +71,81 @@
     "details": { "problem": "ENGINE_WONT_START", "notes": "Bike will not start after the rain, plug may be wet" },
     "distanceKm": 2.1,
     "etaMinutes": 7
+  },
+  {
+    "key": "ali-fuel-arshad",
+    "customer": "ali@hamraah.pk",
+    "plateNumber": "RIM-4521",
+    "service": "FUEL",
+    "provider": "arshad@hamraah.pk",
+    "status": "COMPLETED",
+    "daysAgo": 1,
+    "time": "11:15",
+    "address": "GT Road, near Faizabad Interchange, Rawalpindi",
+    "lat": 33.6655,
+    "lng": 73.0809,
+    "details": { "litres": 3, "fuelType": "PETROL" },
+    "distanceKm": 2.4,
+    "etaMinutes": 6,
+    "arrivalMinutes": 5,
+    "payments": { "fuel": "CARD", "service": "WALLET" },
+    "review": { "rating": 5, "comment": "Arrived before the ETA with exactly 3 litres." }
+  },
+  {
+    "key": "ayesha-fuel-usman-2",
+    "customer": "ayesha@hamraah.pk",
+    "plateNumber": "ICT-AQB-482",
+    "service": "FUEL",
+    "provider": "usman@hamraah.pk",
+    "status": "COMPLETED",
+    "daysAgo": 2,
+    "time": "08:45",
+    "address": "Fazal-e-Haq Road, Blue Area, Islamabad",
+    "lat": 33.7152,
+    "lng": 73.0602,
+    "details": { "litres": 3, "fuelType": "PETROL" },
+    "distanceKm": 1.3,
+    "etaMinutes": 4,
+    "arrivalMinutes": 4,
+    "payments": { "fuel": "WALLET", "service": "JAZZCASH" },
+    "review": { "rating": 5, "comment": "Second time this week, on time again." }
+  },
+  {
+    "key": "ayesha-mechanic-imran",
+    "customer": "ayesha@hamraah.pk",
+    "plateNumber": "ICT-AQB-482",
+    "service": "MECHANIC",
+    "provider": "imran@hamraah.pk",
+    "status": "COMPLETED",
+    "daysAgo": 4,
+    "time": "17:30",
+    "address": "Street 5, I-8/2, Islamabad",
+    "lat": 33.6702,
+    "lng": 73.0751,
+    "details": { "problem": "OVERHEATING", "notes": "Temperature needle goes to red in traffic" },
+    "distanceKm": 1.9,
+    "etaMinutes": 8,
+    "arrivalMinutes": 7,
+    "payments": { "service": "CASH" },
+    "review": { "rating": 5, "comment": "Found the radiator fan fuse in ten minutes." }
+  },
+  {
+    "key": "ali-tyre-nasir",
+    "customer": "ali@hamraah.pk",
+    "plateNumber": "RIM-4521",
+    "service": "TYRE",
+    "provider": "nasir@hamraah.pk",
+    "status": "COMPLETED",
+    "daysAgo": 5,
+    "time": "20:10",
+    "address": "Peshawar Road, near Westridge, Rawalpindi",
+    "lat": 33.6021,
+    "lng": 73.0302,
+    "details": { "tyrePosition": "REAR", "tubeType": "TUBE", "problem": "PUNCTURE" },
+    "distanceKm": 1.6,
+    "etaMinutes": 6,
+    "arrivalMinutes": 19,
+    "payments": { "service": "EASYPAISA" },
+    "review": { "rating": 2, "comment": "Came 13 minutes late and the tube leaked again the next morning." }
   }
 ]

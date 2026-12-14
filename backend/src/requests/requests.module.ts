@@ -2,7 +2,9 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { GeoModule } from '../geo/geo.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { PartnersModule } from '../partners/partners.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { PricingModule } from '../pricing/pricing.module';
 import { ProvidersModule } from '../providers/providers.module';
 import { RoutingModule } from '../routing/routing.module';
@@ -40,6 +42,8 @@ import { TrackingService } from './tracking.service';
     ServiceTypesModule, // fees of the service
     UsersModule, // the customer's city
     SettingsModule, // CANCELLATION_FEE
+    PaymentsModule, // Day 5: refunds on cancel, fuel paid before leaving the pump
+    NotificationsModule, // Day 5: live updates and notifications
   ],
   controllers: [
     RequestsController, // /api/requests/...

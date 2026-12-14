@@ -20,9 +20,13 @@ import { RolesGuard } from './auth/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
 import { EmergencyContactsModule } from './emergency-contacts/emergency-contacts.module';
+import { InvoicesModule } from './invoices/invoices.module';
+import { LeaderboardModule } from './leaderboard/leaderboard.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PartnersModule } from './partners/partners.module';
 import { PaymentsModule } from './payments/payments.module';
 import { ProvidersModule } from './providers/providers.module';
+import { ReceiptsModule } from './receipts/receipts.module';
 import { RequestsModule } from './requests/requests.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { ServiceTypesModule } from './service-types/service-types.module';
@@ -60,6 +64,9 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: 60_000, limit: 100 }],
       errorMessage: 'Too many requests. Please wait a minute and try again.',
+      // Day 5: count HTTP requests only. Socket.io messages have no HTTP
+      // request (and no IP in the usual place) for the guard to read.
+      skipIf: (context) => context.getType() !== 'http',
     }),
 
     // Day 4: timers and repeating jobs. DispatchService uses SchedulerRegistry
@@ -75,8 +82,13 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     ServiceTypesModule,
     ProvidersModule,
     RequestsModule, // Day 4: quote, booking, dispatch, jobs, tracking
-    PaymentsModule,
-    ReviewsModule,
+    // Day 5: money, ratings, rankings, documents and live updates
+    PaymentsModule, // payments, wallet, earnings and commission
+    ReviewsModule, // reviews, rating average, low-rating flag
+    LeaderboardModule, // weekly / monthly ranking and badges
+    InvoicesModule, // PDF invoices (pdfkit)
+    ReceiptsModule, // fuel receipt OCR (tesseract.js)
+    NotificationsModule, // notifications + Socket.io gateway
     SettingsModule,
     AdminModule, // Day 3: approvals and dashboard stats
   ],

@@ -4,11 +4,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { Paginated } from '../common/dto/pagination-query.dto';
-import { Role, VerificationStatus } from '../common/enums';
+import { ReceiptCheckStatus, Role, VerificationStatus } from '../common/enums';
 import { applyVerificationDecision } from '../common/verification';
 import { Partner } from '../partners/entities/partner.entity';
+import { EarningsService } from '../payments/earnings.service';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
 import { assertProviderCanWork } from '../providers/provider-rules';
+import { ServiceRequest } from '../requests/entities/service-request.entity';
 import { User } from '../users/entities/user.entity';
 import {
   QueryAdminPartnersDto,
@@ -22,6 +24,10 @@ export interface AdminStats {
   totalUsers: number;
   pendingApprovals: { partners: number; providers: number; total: number };
   providersOnline: number;
+  // Day 5
+  flaggedProviders: number;
+  fuelReceipts: Record<ReceiptCheckStatus, number>;
+  revenue: Awaited<ReturnType<EarningsService['revenue']>>;
 }
 
 // Everything the admin dashboard needs: approval lists, decisions, stats
@@ -33,6 +39,10 @@ export class AdminService {
     private readonly partnersRepo: Repository<Partner>,
     @InjectRepository(ProviderProfile)
     private readonly providersRepo: Repository<ProviderProfile>,
+    // Day 5: fuel receipt counts and platform revenue on the dashboard
+    @InjectRepository(ServiceRequest)
+    private readonly requestsRepo: Repository<ServiceRequest>,
+    private readonly earningsService: EarningsService,
   ) {}
 
   // ---------- Lists ----------
@@ -76,7 +86,7 @@ export class AdminService {
   async findProviders(
     query: QueryAdminProvidersDto,
   ): Promise<Paginated<ProviderProfile>> {
-    const { page, limit, status, service } = query;
+    const { page, limit, status, service, flagged } = query;
     const qb = this.providersRepo
       .createQueryBuilder('provider')
       .leftJoin('provider.user', 'user')
@@ -103,6 +113,11 @@ export class AdminService {
       .take(limit);
     if (status) {
       qb.andWhere('provider.verificationStatus = :status', { status });
+    }
+    if (flagged !== undefined) {
+      // Day 5: ?flagged=true -> low-rated providers, worst rating first
+      qb.andWhere('provider.isFlagged = :flagged', { flagged });
+      if (flagged) qb.orderBy('provider.ratingAvg', 'ASC');
     }
     if (service) {
       // Filter on a second join, so each provider still shows ALL its services
@@ -185,20 +200,29 @@ export class AdminService {
       usersByRole[row.role] = Number(row.count);
     }
 
-    // Three independent counts, run at the same time
-    const [pendingPartners, pendingProviders, providersOnline] =
-      await Promise.all([
-        this.partnersRepo.countBy({
-          verificationStatus: VerificationStatus.PENDING,
-        }),
-        this.providersRepo.countBy({
-          verificationStatus: VerificationStatus.PENDING,
-        }),
-        this.providersRepo.countBy({
-          isOnline: true,
-          verificationStatus: VerificationStatus.APPROVED,
-        }),
-      ]);
+    // Independent counts, run at the same time
+    const [
+      pendingPartners,
+      pendingProviders,
+      providersOnline,
+      flaggedProviders,
+      fuelReceipts,
+      revenue,
+    ] = await Promise.all([
+      this.partnersRepo.countBy({
+        verificationStatus: VerificationStatus.PENDING,
+      }),
+      this.providersRepo.countBy({
+        verificationStatus: VerificationStatus.PENDING,
+      }),
+      this.providersRepo.countBy({
+        isOnline: true,
+        verificationStatus: VerificationStatus.APPROVED,
+      }),
+      this.providersRepo.countBy({ isFlagged: true }),
+      this.countFuelReceipts(),
+      this.earningsService.revenue(),
+    ]);
 
     return {
       usersByRole,
@@ -209,6 +233,26 @@ export class AdminService {
         total: pendingPartners + pendingProviders,
       },
       providersOnline,
+      flaggedProviders,
+      fuelReceipts,
+      revenue,
     };
+  }
+
+  // Day 5: { MATCH: 12, MISMATCH: 1, UNREADABLE: 2 }. ->> reads one field
+  // of the JSONB column as text, so PostgreSQL can group by it.
+  private async countFuelReceipts() {
+    const rows = await this.requestsRepo
+      .createQueryBuilder('request')
+      .select(`request.receiptCheck ->> 'status'`, 'status')
+      .addSelect('COUNT(*)', 'count')
+      .where('request.receiptCheck IS NOT NULL')
+      .groupBy(`request.receiptCheck ->> 'status'`)
+      .getRawMany<{ status: ReceiptCheckStatus; count: string }>();
+    const counts = Object.fromEntries(
+      Object.values(ReceiptCheckStatus).map((status) => [status, 0]),
+    ) as Record<ReceiptCheckStatus, number>;
+    for (const row of rows) counts[row.status] = Number(row.count);
+    return counts;
   }
 }

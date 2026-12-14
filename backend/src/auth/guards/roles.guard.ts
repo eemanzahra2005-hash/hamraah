@@ -17,6 +17,10 @@ export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
+    // Day 5: HTTP only (Socket.io access is checked in RealtimeGateway)
+    if (context.getType() !== 'http') {
+      return true;
+    }
     // Roles from @Roles(...) on the method, or else on the controller class
     const requiredRoles = this.reflector.getAllAndOverride<Role[] | undefined>(
       ROLES_KEY,

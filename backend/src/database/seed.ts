@@ -13,6 +13,10 @@
 // Day 4: a few FINISHED service requests (3 completed, 1 cancelled) with
 // their offer and full status history, so "my requests", the partner list
 // and the admin list are not empty. Priced by the real PRICING_STRATEGY.
+// Day 5: the commission setting, a flagged low-rated provider, recent jobs
+// for the leaderboard, and for every completed demo request its payments,
+// wallet ledger (through the real WalletService.post), earning and review.
+// Each is created once: a request that already has payments is skipped.
 import { NestFactory } from '@nestjs/core';
 import * as bcrypt from 'bcryptjs';
 import * as fs from 'node:fs';
@@ -32,6 +36,9 @@ import {
   FuelType,
   OfferStatus,
   PartnerType,
+  PaymentMethod,
+  PaymentStatus,
+  PaymentType,
   ProviderVehicleType,
   RequestStatus,
   Role,
@@ -40,9 +47,17 @@ import {
   Transmission,
   VehicleType,
   VerificationStatus,
+  WalletTransactionType,
 } from '../common/enums';
+import { subtractMoney } from '../common/money';
 import { EmergencyContact } from '../emergency-contacts/entities/emergency-contact.entity';
 import { Partner } from '../partners/entities/partner.entity';
+import { EarningsService } from '../payments/earnings.service';
+import { Payment } from '../payments/entities/payment.entity';
+import { isGatewayMethod } from '../payments/gateway/payment-gateway.interface';
+import { fuelCostOf } from '../payments/payment-rules';
+import { WalletTransaction } from '../payments/entities/wallet-transaction.entity';
+import { WalletEntry, WalletService } from '../payments/wallet.service';
 import { PRICING_STRATEGY } from '../pricing/pricing.constants';
 import type { PricingStrategy } from '../pricing/pricing-strategy.interface';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
@@ -54,6 +69,8 @@ import {
 } from '../requests/entities/service-request.entity';
 import { cancellationFeeApplies } from '../requests/request-state-machine';
 import { buildPriceInput, generateOtp } from '../requests/request-utils';
+import { Review } from '../reviews/entities/review.entity';
+import { addRating, shouldFlag } from '../reviews/rating-math';
 import { ServiceType } from '../service-types/entities/service-type.entity';
 import { Setting } from '../settings/entities/setting.entity';
 import { SettingsService } from '../settings/settings.service';
@@ -159,6 +176,10 @@ interface ServiceRequestRow {
   litresDelivered?: number; // FUEL
   distanceKm: number;
   etaMinutes: number;
+  // Day 5
+  arrivalMinutes?: number; // how long the trip really took (default: the ETA)
+  payments?: { fuel?: PaymentMethod; service: PaymentMethod };
+  review?: { rating: number; comment: string };
 }
 
 // One line of the "demo logins" table printed at the end
@@ -515,6 +536,9 @@ async function seedProviders(
         currentLng: row.lng,
         ratingAvg: row.ratingAvg,
         ratingCount: row.ratingCount,
+        // Day 5: e.g. Nasir (2.7 from 11 reviews) starts flagged
+        isFlagged: shouldFlag(row),
+        flaggedAt: shouldFlag(row) ? new Date() : null,
       },
     );
     await repairVerification(
@@ -607,6 +631,8 @@ async function seedServiceRequests(
 
     // The timeline: [status, minutes after booking, done by, note]
     const eta = row.etaMinutes;
+    // Day 5: the real trip time (the leaderboard compares it with the ETA)
+    const trip = row.arrivalMinutes ?? eta;
     const byCustomer = customer;
     const byProvider = provider.user;
     const steps: [RequestStatus, number, User | null, string | null][] = [
@@ -624,17 +650,17 @@ async function seedServiceRequests(
         `Accepted by ${byProvider.name} (ETA ${eta} min)`,
       ],
       [RequestStatus.ON_THE_WAY, 2, byProvider, null],
-      [RequestStatus.ARRIVED, 2 + eta, byProvider, null],
+      [RequestStatus.ARRIVED, 2 + trip, byProvider, null],
       [
         RequestStatus.ARRIVED,
-        3 + eta,
+        3 + trip,
         byProvider,
         'OTP verified: the customer confirmed the provider',
       ],
-      [RequestStatus.IN_PROGRESS, 4 + eta, byProvider, null],
+      [RequestStatus.IN_PROGRESS, 4 + trip, byProvider, null],
       [
         RequestStatus.COMPLETED,
-        16 + eta,
+        16 + trip,
         byProvider,
         `Job completed. Final price PKR ${final.total}` +
           (row.litresDelivered !== undefined
@@ -685,7 +711,7 @@ async function seedServiceRequests(
         distanceKm: row.distanceKm,
         etaMinutes: eta,
         otpCode: generateOtp(),
-        otpVerifiedAt: completed ? at(3 + eta) : null,
+        otpVerifiedAt: completed ? at(3 + trip) : null,
         shareToken,
         cancellationReason: completed ? null : (row.cancellationReason ?? null),
         cancellationFee: completed ? null : fee,
@@ -722,6 +748,202 @@ async function seedServiceRequests(
       );
     }
     summary[label].created++;
+  }
+}
+
+// ---------- Day 5: payments, wallet, earnings and reviews ----------
+
+// Opening wallet balance of each demo customer (a simulated card top-up
+// 12 days ago), so the demo wallet payments below have money to spend
+const SEED_TOP_UPS = [
+  { email: 'ayesha@hamraah.pk', amount: 5000 },
+  { email: 'ali@hamraah.pk', amount: 3000 },
+];
+const TOP_UP_REASON = 'Opening balance: demo top-up via CARD (seed)';
+
+const shortId = (id: string) => id.slice(0, 8).toUpperCase();
+
+// What a real payment of each method would carry as its reference
+function referenceFor(method: PaymentMethod, paymentId: string) {
+  if (isGatewayMethod(method)) {
+    return `SIM-${method}-${paymentId.replace(/-/g, '').slice(0, 10).toUpperCase()}`;
+  }
+  return `${method}-${shortId(paymentId)}`; // WALLET-xxxx / CASH-xxxx
+}
+
+// For every COMPLETED demo request with "payments" in the JSON:
+// 1. the PAID payments (fuel prepay + service), back-dated to the job
+// 2. the wallet ledger rows, posted through WalletService.post() (the same
+//    method the API uses) in TIME ORDER, so every balanceAfter is right
+// 3. the earning + commission (EarningsService, the same code as the API)
+// 4. the review, which updates the provider's rating like the API does
+async function seedPaymentsAndReviews(
+  manager: EntityManager,
+  wallet: WalletService,
+  earnings: EarningsService,
+) {
+  for (const label of ['Payments', 'Wallet entries', 'Earnings', 'Reviews']) {
+    summary[label] ??= { created: 0, existing: 0, repaired: 0 };
+  }
+  const walletEntries: (WalletEntry & { at: Date })[] = [];
+  const paidRequests: { id: string; at: Date }[] = [];
+
+  for (const row of readJson<ServiceRequestRow[]>('service-requests.json')) {
+    if (row.status !== RequestStatus.COMPLETED || !row.payments) continue;
+    const request = await manager.findOne(ServiceRequest, {
+      where: { shareToken: `seed-${row.key}` },
+      relations: { serviceType: true, provider: { user: true } },
+    });
+    if (!request?.completedAt || !request.provider || !request.finalPrice) {
+      throw new Error(
+        `service-requests.json: "${row.key}" is not a completed demo request`,
+      );
+    }
+    const completedAt = request.completedAt;
+    const minutesAfter = (date: Date, minutes: number) =>
+      new Date(date.getTime() + minutes * 60_000);
+
+    // ----- 1. Payments (once per request) -----
+    if (await manager.existsBy(Payment, { requestId: request.id })) {
+      summary['Payments'].existing++;
+    } else {
+      const fuelCost = fuelCostOf(request.priceBreakdown);
+      const planned: {
+        type: PaymentType;
+        method: PaymentMethod;
+        amount: number;
+        paidAt: Date;
+      }[] = [];
+      if (row.payments.fuel) {
+        // A partly delivered order paid in advance would need a refund;
+        // the demo keeps it simple: cash is counted for what was delivered.
+        if (
+          row.payments.fuel !== PaymentMethod.CASH &&
+          row.litresDelivered !== undefined &&
+          row.litresDelivered < (row.details.litres ?? 0)
+        ) {
+          throw new Error(
+            `service-requests.json: "${row.key}" delivered fewer litres; use CASH for its fuel`,
+          );
+        }
+        planned.push({
+          type: PaymentType.FUEL_PREPAY,
+          method: row.payments.fuel,
+          amount: fuelCost,
+          // Prepaid half a minute after the rider accepted; cash is counted
+          // when the fuel is handed over at the end
+          paidAt:
+            row.payments.fuel === PaymentMethod.CASH
+              ? completedAt
+              : minutesAfter(request.createdAt, 1.5),
+        });
+      }
+      planned.push({
+        type: PaymentType.SERVICE,
+        method: row.payments.service,
+        amount: subtractMoney(request.finalPrice, fuelCost),
+        paidAt: minutesAfter(completedAt, 2),
+      });
+
+      for (const p of planned) {
+        const payment = await manager.save(
+          manager.create(Payment, {
+            requestId: request.id,
+            payerId: request.customerId,
+            type: p.type,
+            method: p.method,
+            amount: p.amount,
+            status: PaymentStatus.PAID,
+            paidAt: p.paidAt,
+            // Cash is confirmed by the provider who received it
+            confirmedById:
+              p.method === PaymentMethod.CASH ? request.provider.user.id : null,
+            createdAt: p.paidAt,
+            updatedAt: p.paidAt,
+          }),
+        );
+        payment.reference = referenceFor(p.method, payment.id);
+        await manager.save(payment);
+        summary['Payments'].created++;
+
+        if (p.method === PaymentMethod.WALLET) {
+          walletEntries.push({
+            userId: request.customerId,
+            type: WalletTransactionType.DEBIT,
+            amount: p.amount,
+            reason: `${p.type === PaymentType.FUEL_PREPAY ? 'Fuel' : 'Service'} for request ${shortId(request.id)}`,
+            paymentId: payment.id,
+            at: p.paidAt,
+          });
+        }
+      }
+      paidRequests.push({
+        id: request.id,
+        at: planned[planned.length - 1].paidAt,
+      });
+    }
+
+    // ----- 4. Review (once per request), after the payments above -----
+    if (row.review) {
+      if (await manager.existsBy(Review, { requestId: request.id })) {
+        summary['Reviews'].existing++;
+      } else {
+        await manager.save(
+          manager.create(Review, {
+            requestId: request.id,
+            providerId: request.provider.id,
+            customerId: request.customerId,
+            rating: row.review.rating,
+            comment: row.review.comment,
+            createdAt: minutesAfter(completedAt, 10),
+          }),
+        );
+        // Same maths as POST /api/requests/:id/review
+        const provider = await manager.findOneByOrFail(ProviderProfile, {
+          id: request.provider.id,
+        });
+        const rating = addRating(provider, row.review.rating);
+        const flagged = shouldFlag(rating);
+        await manager.update(ProviderProfile, provider.id, {
+          ...rating,
+          isFlagged: flagged,
+          flaggedAt: flagged ? (provider.flaggedAt ?? new Date()) : null,
+        });
+        summary['Reviews'].created++;
+      }
+    }
+  }
+
+  // ----- 2. Wallet: opening top-ups first, then everything in time order -----
+  const firstDay = new Date(Date.now() - 12 * 24 * 60 * 60 * 1000);
+  for (const topUp of SEED_TOP_UPS) {
+    const user = await manager.findOneByOrFail(User, { email: topUp.email });
+    const alreadyTopped = await manager.existsBy(WalletTransaction, {
+      userId: user.id,
+      reason: TOP_UP_REASON,
+    });
+    if (alreadyTopped) {
+      summary['Wallet entries'].existing++;
+      continue;
+    }
+    walletEntries.push({
+      userId: user.id,
+      type: WalletTransactionType.CREDIT,
+      amount: topUp.amount,
+      reason: TOP_UP_REASON,
+      at: firstDay,
+    });
+  }
+  walletEntries.sort((a, b) => a.at.getTime() - b.at.getTime());
+  for (const entry of walletEntries) {
+    await wallet.post(entry, manager); // inside THIS seed transaction
+    summary['Wallet entries'].created++;
+  }
+
+  // ----- 3. Earnings + commission (once per request) -----
+  for (const paid of paidRequests) {
+    const created = await earnings.recordIfFullyPaid(manager, paid.id, paid.at);
+    summary['Earnings'][created ? 'created' : 'existing']++;
   }
 }
 
@@ -768,6 +990,16 @@ async function seed() {
       .getNumber(SettingKey.CANCELLATION_FEE);
     await dataSource.transaction((manager) =>
       seedServiceRequests(manager, pricing, cancellationFee),
+    );
+
+    // Day 5: a THIRD transaction, for the same reason: EarningsService reads
+    // the commission percent through SettingsService (committed above).
+    await dataSource.transaction((manager) =>
+      seedPaymentsAndReviews(
+        manager,
+        app.get(WalletService),
+        app.get(EarningsService),
+      ),
     );
 
     console.log(

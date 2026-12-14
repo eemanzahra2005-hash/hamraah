@@ -24,6 +24,7 @@ function contextFor(
   handler: () => void = TestController.prototype.openToAll,
 ): ExecutionContext {
   return {
+    getType: () => 'http',
     getHandler: () => handler,
     getClass: () => TestController,
     switchToHttp: () => ({ getRequest: () => ({ user }) }),

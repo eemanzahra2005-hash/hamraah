@@ -27,6 +27,13 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    // Day 5: global guards also run on Socket.io messages. Sockets are
+    // checked once, on connect, by RealtimeGateway (JWT in the handshake),
+    // and a message has no HTTP headers, so this guard is for HTTP only.
+    if (context.getType() !== 'http') {
+      return true;
+    }
+
     // 1. Routes marked @Public() (login, register, health...) need no token.
     //    getAllAndOverride checks the method first, then the controller class.
     const isPublic = this.reflector.getAllAndOverride<boolean | undefined>(

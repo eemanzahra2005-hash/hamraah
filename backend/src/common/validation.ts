@@ -72,6 +72,19 @@ export const capitalise = ({ value }: TransformFnParams): unknown =>
 export const toUpperCase = ({ value }: TransformFnParams): unknown =>
   typeof value === 'string' ? value.trim().toUpperCase() : value;
 
+// Day 5: "WEEK" -> "week" (the period query strings are lower case)
+export const toLowerCase = ({ value }: TransformFnParams): unknown =>
+  typeof value === 'string' ? value.trim().toLowerCase() : value;
+
+// Day 5: query strings are text, so ?flagged=true arrives as "true".
+// "true" / "false" become real booleans; anything else is left for
+// @IsBoolean() to refuse with 400.
+export const toBoolean = ({ value }: TransformFnParams): unknown => {
+  if (value === 'true' || value === true) return true;
+  if (value === 'false' || value === false) return false;
+  return value;
+};
+
 // ["fuel", "Tyre"] -> ["FUEL", "TYRE"] (enum lists such as a provider's services)
 export const toUpperCaseEach = ({ value }: TransformFnParams): unknown =>
   Array.isArray(value)

@@ -1,0 +1,294 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { formatPkr } from '../common/money';
+import {
+  NotificationType,
+  PaymentMethod,
+  PaymentStatus,
+  PaymentType,
+  RequestStatus,
+  ServiceCode,
+} from '../common/enums';
+import { RequestOffer } from '../requests/entities/request-offer.entity';
+import { ServiceRequest } from '../requests/entities/service-request.entity';
+import { JOB_STATUSES } from '../requests/request-state-machine';
+import { NotificationsService } from './notifications.service';
+import { RealtimeGateway } from './realtime.gateway';
+import { requestRoom, userRoom, WS_EVENTS } from './realtime.constants';
+
+// The fields of a payment that the live event and the messages need
+export interface PaymentEvent {
+  id: string;
+  type: PaymentType;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount: number;
+  refundedAmount?: number;
+  failureReason?: string | null;
+}
+
+const PAYMENT_FOR: Record<PaymentType, string> = {
+  [PaymentType.FUEL_PREPAY]: 'the fuel',
+  [PaymentType.SERVICE]: 'the service',
+};
+
+// Day 5: "something happened, tell everyone who cares".
+// Other services call these methods AFTER their transaction committed.
+// Each method:
+//   1. emits a Socket.io event to the right rooms (live screens), and
+//   2. saves a Notification (bell icon, and the polling fallback).
+// None of them ever throws: the job step or payment already succeeded, so
+// a problem here is only logged.
+@Injectable()
+export class LiveUpdatesService {
+  private readonly logger = new Logger(LiveUpdatesService.name);
+
+  constructor(
+    private readonly gateway: RealtimeGateway,
+    private readonly notifications: NotificationsService,
+    @InjectRepository(ServiceRequest)
+    private readonly requestsRepo: Repository<ServiceRequest>,
+    @InjectRepository(RequestOffer)
+    private readonly offersRepo: Repository<RequestOffer>,
+  ) {}
+
+  // ---------- Request status ----------
+
+  // ACCEPTED, ON_THE_WAY, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED, and the
+  // "no provider available" moment of SEARCHING
+  async requestStatusChanged(requestId: string, note?: string | null) {
+    try {
+      const request = await this.requestsRepo.findOne({
+        where: { id: requestId },
+        relations: { serviceType: true, provider: { user: true } },
+      });
+      if (!request) return;
+      const providerUserId = request.provider?.user.id;
+
+      this.gateway.emit(
+        [
+          requestRoom(request.id),
+          userRoom(request.customerId),
+          ...(providerUserId ? [userRoom(providerUserId)] : []),
+        ],
+        WS_EVENTS.REQUEST_STATUS,
+        {
+          requestId: request.id,
+          status: request.status,
+          note: note ?? null,
+          noProviderAvailable: request.noProviderAvailable,
+          etaMinutes: request.etaMinutes,
+          finalPrice: request.finalPrice,
+          at: new Date(),
+        },
+      );
+
+      const message = this.customerMessage(request, note ?? null);
+      if (message) {
+        await this.notifications.notify([request.customerId], {
+          type: NotificationType.REQUEST_STATUS,
+          ...message,
+          data: { requestId: request.id, status: request.status },
+        });
+      }
+      // The provider must stop driving to a customer who cancelled
+      if (request.status === RequestStatus.CANCELLED && providerUserId) {
+        await this.notifications.notify([providerUserId], {
+          type: NotificationType.REQUEST_STATUS,
+          title: 'The customer cancelled the job',
+          body: note ?? 'The request was cancelled.',
+          data: { requestId: request.id, status: request.status },
+        });
+      }
+    } catch (error) {
+      this.logError('request status', error);
+    }
+  }
+
+  // What the customer reads; null = nothing worth a notification
+  private customerMessage(
+    request: ServiceRequest,
+    note: string | null,
+  ): { title: string; body: string } | null {
+    const name = request.provider?.user.name ?? 'Your provider';
+    const isFuel = request.serviceType.code === ServiceCode.FUEL;
+    switch (request.status) {
+      case RequestStatus.SEARCHING:
+        return request.noProviderAvailable
+          ? { title: 'No provider available', body: note ?? '' }
+          : null; // the customer just booked: no need for a message
+      case RequestStatus.ACCEPTED:
+        return {
+          title: `${name} accepted your request`,
+          body:
+            `ETA ${request.etaMinutes ?? '?'} min.` +
+            (isFuel
+              ? ' Pay for the fuel now (wallet, card, JazzCash, Easypaisa or cash on delivery) so the rider can leave the pump.'
+              : ''),
+        };
+      case RequestStatus.ON_THE_WAY:
+        return { title: `${name} is on the way`, body: 'Follow them live.' };
+      case RequestStatus.ARRIVED:
+        return {
+          title: `${name} has arrived`,
+          body: 'Tell them your 4-digit OTP code to start the work.',
+        };
+      case RequestStatus.IN_PROGRESS:
+        return { title: 'Work has started', body: `${name} is working on it.` };
+      case RequestStatus.COMPLETED:
+        return {
+          title: 'Job completed',
+          body: `${note ?? ''} Please pay and rate ${name}.`.trim(),
+        };
+      case RequestStatus.CANCELLED:
+        return { title: 'Request cancelled', body: note ?? '' };
+      default:
+        return null;
+    }
+  }
+
+  // ---------- New offer (to one provider) ----------
+
+  async offerCreated(offerId: string) {
+    try {
+      const offer = await this.offersRepo.findOne({
+        where: { id: offerId },
+        relations: { provider: { user: true }, request: { serviceType: true } },
+      });
+      if (!offer) return;
+      const service = offer.request.serviceType.name;
+      const providerUserId = offer.provider.user.id;
+
+      this.gateway.emit([userRoom(providerUserId)], WS_EVENTS.OFFER_NEW, {
+        offerId: offer.id,
+        requestId: offer.requestId,
+        service: { code: offer.request.serviceType.code, name: service },
+        distanceKm: offer.distanceKm,
+        etaMinutes: offer.etaMinutes,
+        priceEstimate: offer.request.priceEstimate,
+        expiresAt: offer.expiresAt,
+      });
+      await this.notifications.notify([providerUserId], {
+        type: NotificationType.NEW_OFFER,
+        title: `New ${service} job`,
+        body: `${offer.distanceKm} km away (${offer.etaMinutes} min). Accept within 45 seconds.`,
+        data: { requestId: offer.requestId, offerId: offer.id },
+      });
+    } catch (error) {
+      this.logError('new offer', error);
+    }
+  }
+
+  // ---------- Payments ----------
+
+  async paymentChanged(requestId: string, payment: PaymentEvent) {
+    try {
+      const request = await this.requestsRepo.findOne({
+        where: { id: requestId },
+        relations: { provider: { user: true } },
+      });
+      if (!request) return;
+      const providerUserId = request.provider?.user.id;
+
+      this.gateway.emit(
+        [
+          requestRoom(requestId),
+          userRoom(request.customerId),
+          ...(providerUserId ? [userRoom(providerUserId)] : []),
+        ],
+        WS_EVENTS.PAYMENT_UPDATED,
+        { requestId, ...payment, at: new Date() },
+      );
+
+      const what = PAYMENT_FOR[payment.type];
+      const amount = formatPkr(payment.amount);
+      const data = { requestId, paymentId: payment.id };
+      const type = NotificationType.PAYMENT;
+
+      if (payment.status === PaymentStatus.PAID) {
+        await this.notifications.notify([request.customerId], {
+          type,
+          title: 'Payment received',
+          body: `${amount} for ${what} (${payment.method}). Thank you!`,
+          data,
+        });
+        if (providerUserId) {
+          await this.notifications.notify([providerUserId], {
+            type,
+            title:
+              payment.type === PaymentType.FUEL_PREPAY
+                ? 'Fuel is paid: you can leave the pump'
+                : 'The customer has paid',
+            body: `${amount} for ${what} (${payment.method}).`,
+            data,
+          });
+        }
+      } else if (
+        payment.status === PaymentStatus.PENDING &&
+        payment.method === PaymentMethod.CASH &&
+        providerUserId
+      ) {
+        await this.notifications.notify([providerUserId], {
+          type,
+          title: 'Cash to collect',
+          body: `Collect ${amount} in cash for ${what}, then confirm with POST /api/payments/requests/${requestId}/cash-received.`,
+          data,
+        });
+      } else if (payment.status === PaymentStatus.FAILED) {
+        await this.notifications.notify([request.customerId], {
+          type,
+          title: 'Payment failed',
+          body: `${amount} for ${what} could not be paid: ${payment.failureReason ?? 'declined'}.`,
+          data,
+        });
+      } else if (payment.status === PaymentStatus.REFUNDED) {
+        await this.notifications.notify([request.customerId], {
+          type,
+          title: 'Refund to your wallet',
+          body: `${formatPkr(payment.refundedAmount ?? payment.amount)} for ${what} was refunded to your Hamraah wallet.`,
+          data,
+        });
+      }
+    } catch (error) {
+      this.logError('payment', error);
+    }
+  }
+
+  // ---------- Provider location (live map) ----------
+
+  // PATCH /providers/me/location: if the provider has a running job, the
+  // new position goes to that request's room (the customer's map).
+  // Returns the request id it was sent to, or null.
+  async providerMoved(
+    providerId: string,
+    lat: number,
+    lng: number,
+  ): Promise<string | null> {
+    try {
+      const job = await this.requestsRepo.findOne({
+        where: { providerId, status: In([...JOB_STATUSES]) },
+        select: { id: true },
+      });
+      if (!job) return null;
+      this.gateway.emit([requestRoom(job.id)], WS_EVENTS.PROVIDER_LOCATION, {
+        requestId: job.id,
+        providerId,
+        lat,
+        lng,
+        at: new Date(),
+      });
+      return job.id;
+    } catch (error) {
+      this.logError('provider location', error);
+      return null;
+    }
+  }
+
+  private logError(what: string, error: unknown) {
+    this.logger.error(
+      `Live update (${what}) failed: ${(error as Error).message}`,
+    );
+  }
+}

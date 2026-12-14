@@ -14,3 +14,6 @@ logs
 
 # Uploaded documents (Day 3): personal data, never committed
 uploads
+
+# Day 5: invoice PDFs (customer names and phones), never committed
+invoices

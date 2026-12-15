@@ -33,6 +33,7 @@ import { ServiceTypesModule } from './service-types/service-types.module';
 import { SettingsModule } from './settings/settings.module';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
+import { WeatherModule } from './weather/weather.module';
 
 // Root module: connects configuration, the database and all feature modules
 @Module({
@@ -89,6 +90,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     InvoicesModule, // PDF invoices (pdfkit)
     ReceiptsModule, // fuel receipt OCR (tesseract.js)
     NotificationsModule, // notifications + Socket.io gateway
+    WeatherModule, // Day 6: fog / smog / rain / wind alerts (Open-Meteo)
     SettingsModule,
     AdminModule, // Day 3: approvals and dashboard stats
   ],

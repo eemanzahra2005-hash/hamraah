@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Hamraah API (Day 5)",
-    "description": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C\n\nAuth, Users, Vehicles, Emergency Contacts, (Day 3) Partners, Providers and Admin, (Day 4) Requests, and (Day 5) Wallet, Payments, Reviews, Leaderboard, Invoices and Notifications.\n\n1. Start the API (npm run start:dev) and run the seed (npm run seed).\n2. Check the collection variable baseUrl (default http://localhost:4000/api).\n3. Run the folders in order (Auth first): the login requests save the tokens into {{token}}, {{adminToken}}, {{partnerToken}} and {{providerToken}}. The Admin folder needs the Users, Partners and Providers folders to have run first; the Requests folder needs all of them.\n\nEvery request has a status-code test. Login and register are limited to 5 requests per minute, so wait one minute before running the whole collection again.\n\nDay 5: run the new folders after Requests (they reuse its customer, its finished fuel job and Usman). The receipt OCR request uploads postman/sample-fuel-receipt.png: set Postman's working directory to the backend/postman folder (Settings -> General), or pick the file by hand; with newman add --working-dir postman. Run npm run seed first (commission setting, flagged provider Nasir).",
+    "name": "Hamraah API (Day 6)",
+    "description": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C\n\nAuth, Users, Vehicles, Emergency Contacts, (Day 3) Partners, Providers and Admin, (Day 4) Requests, and (Day 5) Wallet, Payments, Reviews, Leaderboard, Invoices and Notifications, and (Day 6) Weather.\n\n1. Start the API (npm run start:dev) and run the seed (npm run seed).\n2. Check the collection variable baseUrl (default http://localhost:4000/api).\n3. Run the folders in order (Auth first): the login requests save the tokens into {{token}}, {{adminToken}}, {{partnerToken}} and {{providerToken}}. The Admin folder needs the Users, Partners and Providers folders to have run first; the Requests folder needs all of them.\n\nEvery request has a status-code test. Login and register are limited to 5 requests per minute, so wait one minute before running the whole collection again.\n\nDay 5: run the new folders after Requests (they reuse its customer, its finished fuel job and Usman). The receipt OCR request uploads postman/sample-fuel-receipt.png: set Postman's working directory to the backend/postman folder (Settings -> General), or pick the file by hand; with newman add --working-dir postman. Run npm run seed first (commission setting, flagged provider Nasir).\n\nDay 6: the Weather folder needs no token and no earlier folder (it calls Open-Meteo; without internet it still answers 200 with source \"unavailable\").",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -9694,6 +9694,219 @@
               "path": [
                 "notifications",
                 "me"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Weather",
+      "description": "Day 6: fog / smog / rain / wind alerts from Open-Meteo (public, no token). The real weather changes, so the tests check the SHAPE of the answer, not which alerts come back. Without internet the answer is still 200 with source \"unavailable\".",
+      "item": [
+        {
+          "name": "Public: alerts at Blue Area",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.test('source and alerts (empty when unavailable)', function () {",
+                  "    pm.expect(r.source).to.be.oneOf(['open-meteo', 'unavailable']);",
+                  "    pm.expect(r.alerts).to.be.an('array');",
+                  "    if (r.source === 'unavailable') { pm.expect(r.alerts).to.eql([]); }",
+                  "});",
+                  "pm.test('Each alert has a level and both messages', function () {",
+                  "    r.alerts.forEach(function (a) {",
+                  "        pm.expect(a.type).to.be.oneOf(['FOG', 'RAIN', 'WIND', 'SMOG']);",
+                  "        pm.expect(a.level).to.be.oneOf(['INFO', 'WARNING', 'DANGER']);",
+                  "        pm.expect(a.message).to.be.a('string').and.not.empty;",
+                  "        pm.expect(a.messageUrdu).to.be.a('string').and.not.empty;",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/weather/alerts?lat=33.7108&lng=73.0612",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "weather",
+                "alerts"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "33.7108"
+                },
+                {
+                  "key": "lng",
+                  "value": "73.0612"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Alerts in Lahore (400, outside the service area)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Service area message', function () {",
+                  "    pm.expect(pm.response.json().message).to.include('Islamabad/Rawalpindi');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/weather/alerts?lat=31.5204&lng=74.3587",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "weather",
+                "alerts"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "31.5204"
+                },
+                {
+                  "key": "lng",
+                  "value": "74.3587"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Public: route alerts (Blue Area -> Faizabad -> Saddar)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.test('One result per point and an overall level', function () {",
+                  "    pm.expect(r.points).to.have.lengthOf(3);",
+                  "    pm.expect(r.source).to.be.oneOf(['open-meteo', 'partial', 'unavailable']);",
+                  "    pm.expect(r.overallLevel).to.be.oneOf([null, 'INFO', 'WARNING', 'DANGER']);",
+                  "    pm.expect(r.points[0]).to.have.keys(['lat', 'lng', 'source', 'alert']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"points\": [\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.6518,\n      \"lng\": 73.0826\n    },\n    {\n      \"lat\": 33.5972,\n      \"lng\": 73.0538\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/weather/route-alerts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "weather",
+                "route-alerts"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Route alerts with 11 points (400, at most 10)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Max 10 points message', function () {",
+                  "    pm.expect(pm.response.json().message).to.include('points can contain at most 10 points');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"points\": [\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    },\n    {\n      \"lat\": 33.7108,\n      \"lng\": 73.0612\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/weather/route-alerts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "weather",
+                "route-alerts"
               ]
             },
             "auth": {

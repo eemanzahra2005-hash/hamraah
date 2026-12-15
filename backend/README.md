@@ -36,6 +36,7 @@ This folder is the **NestJS backend**. The React frontend will live in `../front
 - **@nestjs/schedule** for the 45-second offer timers and the dispatch sweep, and the built-in **`fetch`** to call the **OSRM** road-routing service (Day 4)
 - **`node:crypto`** for the job OTP and the share-link token (Day 4)
 - **@nestjs/websockets** + **@nestjs/platform-socket.io** (Socket.io 4) for live updates, **pdfkit** for PDF invoices, and **tesseract.js** with the offline English model (`@tesseract.js-data/eng`) to read fuel receipts (Day 5)
+- **Open-Meteo** (free, no API key) for weather and air quality, called with the built-in `fetch` and cached in memory (Day 6)
 
 ## Prerequisites
 
@@ -459,6 +460,24 @@ socket.emitWithAck('request:join', { requestId }); // follow one request
 | `payment:updated` | `request:<id>`, the customer, the provider | Paid, failed, cash confirmed, refunded |
 | `notification:new` | `user:<id>` | A new row in `GET /api/notifications/me` |
 
+### Weather alerts (Day 6)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| GET | `/api/weather/alerts?lat=&lng=` | **Public** | Fog, rain, wind and smog alerts at one point, now and in the next 12 hours, worst first. `lat` / `lng` go through `ParseCoordinatePipe` (numbers inside Islamabad/Rawalpindi). |
+| POST | `/api/weather/route-alerts` | **Public** | Body `{ "points": [{ "lat": 33.7108, "lng": 73.0612 }, ...] }`, 1 to 10 points. The worst alert at each point and the `overallLevel` of the route (`null` = all clear). Answers 200. |
+
+The data comes from **Open-Meteo**: the forecast API (visibility, precipitation, weather code, wind speed; now and the next 12 hours) and the air-quality API (PM2.5, US AQI). Each call has a 5-second timeout. Answers are cached in memory for 15 minutes per point rounded to 2 decimals (about 1 km), so nearby route points share one call. If Open-Meteo fails, the answer is still **200**: `{ "alerts": [], "source": "unavailable" }`. If only the air-quality server fails, the fog, rain and wind alerts still work.
+
+| Alert | WARNING (now) | DANGER (now) |
+|---|---|---|
+| `FOG` | visibility < 1000 m, or weather code 45 / 48 | visibility < 200 m |
+| `RAIN` | > 5 mm/h, or a thunderstorm (code 95 / 96 / 99) | > 15 mm/h, or hail (code 96 / 99) |
+| `WIND` | > 50 km/h | > 75 km/h |
+| `SMOG` | US AQI > 150 or PM2.5 > 55 µg/m³ | US AQI > 300 or PM2.5 > 225 µg/m³ |
+
+Fog, rain or wind that is not happening now but is forecast in the next 12 hours is an **INFO** alert with `expectedAt` (Pakistan time). Every alert has `message` (English) and `messageUrdu` (Roman Urdu), e.g. *"Dense fog (visibility 400 m). Drive slowly with low-beam lights and keep a long gap."* and *"Ghani dhund (nazar 400 meter). Ahista chalayein, low-beam lights on rakhein aur fasla zyada rakhein."*
+
 ### Error format
 
 Every error has the same JSON shape, made by the global `AllExceptionsFilter`:
@@ -606,7 +625,7 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 
 ## Tests
 
-`npm test` runs **200** unit tests in 25 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5). No database and no internet are needed.
+`npm test` runs **234** unit tests in 27 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 34 from Day 6). No database and no internet are needed.
 
 | File | What it checks |
 |---|---|
@@ -638,10 +657,12 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `src/common/period.spec.ts` | Day 5: `today` starts at midnight in Pakistan, not UTC; `week` and `month` are the last 7 and 30 days |
 | `src/auth/guards/jwt-auth.guard.spec.ts` (Day 5 part) | Socket.io messages are not checked by the HTTP guard (the gateway checks the token itself) |
 | `src/admin/admin.service.spec.ts` (Day 5 part) | Stats also count flagged providers, fuel receipts by result, and the revenue |
+| `src/weather/alerts.service.spec.ts` | Day 6 **alert thresholds**, with fake weather given through the `WEATHER_SERVICE` token: every rule just over and exactly at its limit (fog 1000 / 200 m and codes 45 / 48, rain 5 / 15 mm/h and codes 95 / 96 / 99, wind 50 / 75 km/h, smog AQI 150 / 300 and PM2.5 55 / 225); English and Roman Urdu messages; INFO for a forecast hour (first hour only, not repeated when it is already happening); worst first; `{ alerts: [], source: "unavailable" }` when the provider fails; route: worst alert per point, overall level, `partial` and `unavailable` |
+| `src/weather/open-meteo-weather.service.spec.ts` | Day 6 with a mocked `fetch`: rounded coordinates in both URLs; 15-minute rain turned into mm/h; only the 12 future hours; the 15-minute cache (shared by nearby points and by a call still running); a failure, or an answer without air quality, is not cached |
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` into Postman. It has 189 requests in 14 folders: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, and from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**.
+Import `postman/Hamraah.postman_collection.json` into Postman. It has 193 requests in 15 folders: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, and from Day 6 **Weather**.
 
 - The `{{baseUrl}}` collection variable defaults to `http://localhost:4000/api`.
 - The **Login** request saves the access token into `{{token}}` with a test script. All other requests use it automatically (collection-level Bearer auth). **Login as admin** saves `{{adminToken}}`.
@@ -658,6 +679,7 @@ Import `postman/Hamraah.postman_collection.json` into Postman. It has 189 reques
   - It saves `{{walletBefore}}`, `{{payRequestId}}`, `{{payOtp}}`, `{{cancelRequestId}}`, `{{prepaidFuel}}` and `{{notificationId}}`.
 - The receipt upload sends `postman/sample-fuel-receipt.png` as a form-data file. In the Postman app, put the collection file and the picture in Postman's **working directory** (Settings → General), or choose the file again in the request's Body tab. With Newman: `npx newman run postman/Hamraah.postman_collection.json --working-dir postman`. If the file is missing, that one test is **skipped**, not failed.
 - Socket.io cannot run inside a collection run. To watch the live events, open **New → Socket.IO** in Postman, URL `http://localhost:4000`, header `Authorization: Bearer <token>`, and listen to `request:status`, `offer:new`, `payment:updated`, `provider:location` and `notification:new` while the folders run.
+- Day 6, **Weather** (4): alerts at Blue Area, Lahore (**400**, outside the service area), a 3-point route Blue Area → Faizabad → Saddar, and 11 points (**400**). No token and no earlier folder needed. The weather is real, so the tests check the shape of the answer, not which alerts come back; without internet they still pass (`source: "unavailable"`).
 
 ## Project structure
 
@@ -719,6 +741,7 @@ backend/
     ├── invoices/             # Day 5: pdfkit invoice (invoice-pdf.ts) and GET /requests/:id/invoice
     ├── receipts/             # Day 5: OCR_SERVICE token, TesseractOcrService, receipt parser and check, upload + admin review
     ├── notifications/        # Day 5: Notification entity and routes, Socket.io RealtimeGateway, LiveUpdatesService
+    ├── weather/              # Day 6: WEATHER_SERVICE token, OpenMeteoWeatherService (15-min cache), AlertsService (thresholds), /weather routes
     └── settings/             # Setting (key/value)
 ```
 
@@ -850,6 +873,17 @@ Day 3: `Partner` and `ProviderProfile` extend the abstract **`VerifiableEntity`*
 | Unit testing | 76 new tests, mostly **pure functions**: wallet maths, commission, leaderboard score and badges, receipt parsing and comparison, payment rules, rating maths, Pakistan-time periods, the simulated gateway and a real generated PDF |
 | API documentation | Swagger tags Payments, Wallet, Earnings, Reviews, Leaderboard, Invoices, Fuel receipts and Notifications; body examples (wallet, card, declined card, JazzCash, cash); `@ApiConsumes('multipart/form-data')` for the receipt; `@ApiProduces` for the PDF; 402 responses documented; the Socket.io events described in the Swagger header |
 | API testing | 6 new Postman folders (68 requests) and 2 new requests in Requests: payments, refunds, receipt upload with a real file, reviews, leaderboard, invoices and notifications. A full run: 189 requests, 269 assertions, 0 failures. |
+
+## Course outline coverage (Day 6, part 1)
+
+| Course topic | Where it is used |
+|---|---|
+| Dependency injection: custom provider and **injection token** | `WEATHER_SERVICE` with **`useClass: OpenMeteoWeatherService`**, injected as the `WeatherProvider` interface into `AlertsService` with `@Inject(WEATHER_SERVICE)`. The unit tests register a fake under the same token with `useValue`. New `WeatherModule` (no database) exports `AlertsService`. The provider is a singleton, so all requests share one in-memory cache. |
+| DTOs and ValidationPipe | `RouteAlertsDto`: `@IsArray`, `@ArrayMinSize(1)`, `@ArrayMaxSize(10)`, `@ValidateNested({ each: true })` + `@Type(() => LocationDto)`, reusing Day 3's `LocationDto` and `@IsInServiceArea`. Response DTO classes for Swagger. |
+| Pipes and guards | `ParseCoordinatePipe` (Day 3) on `?lat=&lng=`; `@Public()` on the whole controller (class-level metadata, read by `JwtAuthGuard` with `getAllAndOverride`) |
+| Calling an outside API | Built-in `fetch` with `AbortSignal.timeout(5000)`; weather and air quality in parallel with `Promise.allSettled`; a failure gives 200 with `source: "unavailable"` instead of a 500 |
+| Unit testing | 34 tests: thresholds with fake data and `it.each` tables, a mocked `fetch`, and `jest.spyOn(Date, 'now')` for the 15-minute cache |
+| API documentation and testing | Swagger tag **Weather** with query examples and response schemas; Postman folder **Weather** (4 requests, 9 assertions) |
 
 ## Notes
 

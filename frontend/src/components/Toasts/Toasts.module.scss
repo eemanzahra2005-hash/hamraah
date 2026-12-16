@@ -1,0 +1,89 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.region {
+  position: fixed;
+  right: var(--hm-space-3);
+  bottom: var(--hm-space-3);
+  z-index: 1090; // above modals' backdrop
+  display: flex; // flexbox column: newest at the bottom, 8px apart
+  flex-direction: column;
+  gap: var(--hm-space-1);
+  width: min(380px, calc(100vw - 2rem));
+  pointer-events: none; // clicks pass through the empty area
+
+  @media (max-width: 575.98px) {
+    right: 1rem;
+    left: 1rem;
+    bottom: 1rem;
+    width: auto;
+  }
+}
+
+.toast {
+  pointer-events: auto;
+  width: 100%;
+  border: 1px solid var(--hm-border);
+  overflow: hidden;
+  position: relative;
+  animation: slide-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  backdrop-filter: blur(10px);
+
+  // Pseudo-element: coloured strip on the left, in the toast's colour
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--tone);
+  }
+}
+
+.success {
+  --tone: var(--bs-success);
+}
+.danger {
+  --tone: var(--bs-danger);
+}
+.warning {
+  --tone: var(--bs-warning);
+}
+.info {
+  --tone: var(--bs-primary);
+}
+
+.inner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 0.875rem 0.875rem 1.125rem;
+}
+
+.icon {
+  color: var(--tone);
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+.text {
+  flex: 1; // takes all the space between the icon and the close button
+  min-width: 0;
+}
+
+.title {
+  display: block;
+  color: var(--hm-heading);
+  font-size: 0.875rem;
+}
+
+.message {
+  color: var(--hm-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}

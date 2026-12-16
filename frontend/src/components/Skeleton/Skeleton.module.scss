@@ -1,0 +1,33 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.skeleton {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--hm-skeleton-base);
+
+  // Pseudo-element: the light band that sweeps across the grey block.
+  // ::after adds a box without adding an HTML element.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, var(--hm-skeleton-shine), transparent);
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+}
+
+.stack {
+  display: flex; // flexbox column with an 8px gap between the lines
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}

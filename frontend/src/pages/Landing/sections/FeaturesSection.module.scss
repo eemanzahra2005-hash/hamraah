@@ -1,0 +1,73 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.section {
+  padding: var(--hm-space-7) 0;
+  scroll-margin-top: 72px;
+
+  @media (max-width: 767.98px) {
+    padding: var(--hm-space-5) 0;
+  }
+}
+
+.header {
+  max-width: 40rem;
+  margin: 0 auto var(--hm-space-5);
+  text-align: center;
+}
+
+.title {
+  margin: var(--hm-space-1) 0 var(--hm-space-2);
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 800;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--hm-muted);
+  font-size: 1.0625rem;
+}
+
+.card {
+  --tone: var(--bs-primary);
+  padding: var(--hm-space-3);
+
+  &:hover .icon {
+    background: var(--tone);
+    color: #fff;
+    transform: rotate(-6deg);
+  }
+}
+
+// The warning-light detector uses the yellow warning tone
+.warning {
+  --tone: var(--bs-warning);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: var(--hm-space-2);
+  border-radius: 0.75rem;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  font-size: 1.375rem;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease,
+    transform 0.25s ease;
+}
+
+.name {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+.text {
+  margin: 0;
+  color: var(--hm-muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}

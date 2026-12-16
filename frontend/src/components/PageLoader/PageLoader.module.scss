@@ -1,0 +1,44 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.loader {
+  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hm-space-2);
+}
+
+// A short "road": a track with a moving dash (pseudo-element)
+.road {
+  position: relative;
+  width: 120px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--hm-skeleton-base);
+  overflow: hidden;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -40%;
+    width: 40%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--bs-primary), var(--bs-info));
+    animation: drive 1.1s ease-in-out infinite;
+  }
+}
+
+.label {
+  color: var(--hm-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+@keyframes drive {
+  to {
+    left: 100%;
+  }
+}

@@ -1,0 +1,31 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.shell {
+  min-height: 100vh;
+}
+
+// Everything right of the fixed sidebar. Flexbox column: topbar, content
+// (grows to fill the screen), footer.
+.main {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin-left: var(--hm-sidebar-width);
+
+  // Phones and tablets: the sidebar becomes a drawer, content is full width
+  @media (max-width: 991.98px) {
+    margin-left: 0;
+  }
+}
+
+.content {
+  flex: 1;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: var(--hm-space-4) var(--hm-space-3);
+
+  @media (max-width: 575.98px) {
+    padding: var(--hm-space-3) var(--hm-space-2);
+  }
+}

@@ -1,0 +1,144 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.section {
+  padding: var(--hm-space-6) 0;
+  background: var(--hm-surface-muted);
+  border-block: 1px solid var(--hm-border);
+  scroll-margin-top: 72px;
+
+  @media (max-width: 767.98px) {
+    padding: var(--hm-space-5) 0;
+  }
+}
+
+.intro {
+  position: sticky; // the text stays in view while the steps scroll past
+  top: 104px;
+}
+
+.title {
+  margin: var(--hm-space-1) 0 var(--hm-space-2);
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 800;
+}
+
+.text {
+  color: var(--hm-muted);
+  font-size: 1.0625rem;
+}
+
+.safety {
+  display: flex;
+  gap: 0.875rem;
+  align-items: center;
+  margin-top: var(--hm-space-3);
+  padding: var(--hm-space-2);
+  border-radius: var(--hm-radius-lg);
+  border: 1px solid rgba(220, 38, 38, 0.25);
+  background: rgba(220, 38, 38, 0.06);
+
+  i {
+    font-size: 1.75rem;
+    color: var(--bs-danger);
+  }
+  strong {
+    display: block;
+    color: var(--hm-heading);
+  }
+  span {
+    font-size: 0.875rem;
+    color: var(--hm-muted);
+  }
+}
+
+// ---------- The timeline ----------
+// counter-reset / counter-increment: CSS counts the steps for us (1, 2, 3, 4)
+.timeline {
+  counter-reset: step;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  counter-increment: step;
+  position: relative;
+  padding-left: 4rem;
+  padding-bottom: var(--hm-space-3);
+
+  // ::before = the numbered DOT on the left (its text is the counter)
+  &::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 0.75rem;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--bs-primary), var(--bs-info));
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.9375rem;
+    box-shadow:
+      0 0 0 6px var(--hm-surface-muted),
+      0 8px 20px -6px rgba(37, 99, 235, 0.6);
+  }
+
+  // ::after = the vertical LINE from this dot down to the next one
+  &:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: calc(1.25rem - 1px);
+    top: 3.25rem;
+    bottom: -0.75rem;
+    width: 2px;
+    background: linear-gradient(180deg, var(--bs-primary), color-mix(in srgb, var(--bs-info) 30%, transparent));
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  @media (max-width: 575.98px) {
+    padding-left: 3.25rem;
+    &::before {
+      width: 2.25rem;
+      height: 2.25rem;
+    }
+    &:not(:last-child)::after {
+      left: calc(1.125rem - 1px);
+    }
+  }
+}
+
+.card {
+  display: flex;
+  gap: var(--hm-space-2);
+  align-items: flex-start;
+  padding: var(--hm-space-3);
+
+  &:hover {
+    transform: translateX(4px);
+    border-color: rgba(37, 99, 235, 0.35);
+  }
+
+  @media (max-width: 575.98px) {
+    flex-direction: column;
+    padding: var(--hm-space-2);
+  }
+}
+
+.stepTitle {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  margin-bottom: 0.375rem;
+}
+
+.stepText {
+  margin: 0;
+  color: var(--hm-muted);
+  font-size: 0.9375rem;
+}

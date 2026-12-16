@@ -1,0 +1,89 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+  display: flex; // flexbox: menu button, titles (grow), actions
+  align-items: center;
+  gap: var(--hm-space-2);
+  height: var(--hm-topbar-height);
+  padding: 0 var(--hm-space-3);
+  background: var(--hm-topbar-bg);
+  border-bottom: 1px solid var(--hm-border);
+  // Glass: content scrolling under the bar is blurred
+  backdrop-filter: blur(12px) saturate(160%);
+
+  @media (max-width: 575.98px) {
+    padding: 0 var(--hm-space-2);
+  }
+}
+
+.menuButton {
+  display: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--hm-radius);
+  border: 1px solid var(--hm-border);
+  background: var(--hm-surface);
+  color: var(--hm-heading);
+  font-size: 1.25rem;
+
+  @media (max-width: 991.98px) {
+    display: inline-grid;
+  }
+}
+
+.titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--hm-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  @media (max-width: 575.98px) {
+    display: none;
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--hm-space-1);
+}
+
+.iconButton {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--hm-radius);
+  border: 1px solid var(--hm-border);
+  background: var(--hm-surface);
+  color: var(--hm-muted);
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  @media (max-width: 575.98px) {
+    display: none;
+  }
+}

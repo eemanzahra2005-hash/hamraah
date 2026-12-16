@@ -1,0 +1,147 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1030;
+  border-bottom: 1px solid transparent;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+// Glass effect: semi-transparent navy + backdrop-filter blurs the page behind
+.scrolled {
+  background: rgba(11, 31, 58, 0.82);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 8px 24px -12px rgba(2, 6, 23, 0.5);
+}
+
+.inner {
+  display: flex; // flexbox: logo left, menu right
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+  gap: var(--hm-space-3);
+}
+
+.burger {
+  display: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--hm-radius);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: transparent;
+  color: #fff;
+  font-size: 1.25rem;
+}
+
+.menu {
+  display: flex;
+  align-items: center;
+  gap: var(--hm-space-4);
+}
+
+.links {
+  display: flex;
+  gap: var(--hm-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  position: relative;
+  display: block;
+  padding: 0.5rem 0.75rem;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+
+  // Pseudo-element: an underline that grows from the centre on hover
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 0.25rem;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--bs-info);
+    transform: scaleX(0);
+    transition: transform 0.2s ease;
+  }
+
+  &:hover {
+    color: #fff;
+    text-decoration: none;
+    &::after {
+      transform: scaleX(1);
+    }
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--hm-space-1);
+}
+
+.ghost {
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+
+  &:hover {
+    color: var(--hm-navy);
+    background: #fff;
+  }
+}
+
+// ---------- Phones and small tablets: the menu folds down ----------
+@media (max-width: 991.98px) {
+  .burger {
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .menu {
+    position: absolute;
+    top: 72px;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--hm-space-2);
+    padding: var(--hm-space-2) var(--hm-space-3) var(--hm-space-3);
+    background: rgba(11, 31, 58, 0.97);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    // hidden until opened: slide + fade
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition:
+      opacity 0.2s ease,
+      transform 0.2s ease,
+      visibility 0.2s;
+  }
+
+  .open {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+
+  .links {
+    flex-direction: column;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+}

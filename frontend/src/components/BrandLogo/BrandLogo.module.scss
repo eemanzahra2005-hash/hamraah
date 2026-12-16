@@ -1,0 +1,39 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// CSS Module: these class names are local to BrandLogo (made unique at build)
+
+.brand {
+  display: inline-flex; // flexbox: mark and word side by side, centred
+  align-items: center;
+  gap: 0.625rem;
+  text-decoration: none;
+  color: var(--hm-heading);
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: -0.03em;
+
+  &:hover {
+    text-decoration: none;
+    color: var(--hm-heading);
+  }
+  &:hover .mark {
+    transform: rotate(-6deg) scale(1.05);
+  }
+}
+
+.light,
+.light:hover {
+  color: #fff;
+}
+
+.mark {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+  // CSS filter: a soft blue glow that follows the rounded shape of the SVG
+  filter: drop-shadow(0 4px 10px rgba(37, 99, 235, 0.45));
+  transition: transform 0.25s ease;
+}
+
+.dot {
+  color: var(--hm-accent);
+}

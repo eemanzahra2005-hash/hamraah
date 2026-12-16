@@ -1,0 +1,64 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.empty {
+  display: flex; // flexbox column, everything centred
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: var(--hm-space-5) var(--hm-space-3);
+}
+
+.compact {
+  padding: var(--hm-space-3) var(--hm-space-2);
+}
+
+.iconWrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  margin-bottom: var(--hm-space-2);
+  border-radius: 50%;
+  font-size: 1.5rem;
+  color: var(--hm-primary);
+  background: var(--hm-icon-tile-bg);
+
+  // Pseudo-element: a dashed ring around the icon, slowly turning
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    border: 1.5px dashed currentColor;
+    opacity: 0.35;
+    animation: turn 18s linear infinite;
+  }
+}
+
+.danger {
+  color: var(--bs-danger);
+  background: rgba(220, 38, 38, 0.1);
+}
+
+.title {
+  font-size: 1.0625rem;
+  margin-bottom: 0.25rem;
+}
+
+.message {
+  max-width: 26rem;
+  margin-bottom: 0;
+  color: var(--hm-muted);
+  font-size: 0.875rem;
+}
+
+.action {
+  margin-top: var(--hm-space-2);
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}

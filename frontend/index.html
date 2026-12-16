@@ -1,0 +1,34 @@
+<!-- Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C -->
+<!doctype html>
+<html lang="en" data-bs-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Hamraah - AI road companion for Islamabad and Rawalpindi: fuel delivery, tyre, battery, mechanic and towing on demand."
+    />
+    <meta name="theme-color" content="#0B1F3A" />
+    <title>Hamraah – AI Road Companion</title>
+
+    <!--
+      Set the saved theme BEFORE React loads, so a dark-mode user never sees
+      a white flash. ThemeContext reads and writes the same localStorage key.
+    -->
+    <script>
+      try {
+        var saved = JSON.parse(localStorage.getItem('hamraah.theme'))
+        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+        var theme = saved === 'dark' || saved === 'light' ? saved : prefersDark ? 'dark' : 'light'
+        document.documentElement.setAttribute('data-bs-theme', theme)
+      } catch (e) {
+        /* private mode or invalid JSON: keep the light theme */
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

@@ -1,0 +1,75 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.top {
+  padding: var(--hm-space-2) var(--hm-space-3);
+}
+
+.main {
+  flex: 1;
+  display: flex; // flexbox: everything centred both ways
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--hm-space-4) var(--hm-space-2);
+  text-align: center;
+}
+
+.code {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: clamp(5rem, 16vw, 9rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  background: linear-gradient(135deg, var(--bs-primary), var(--bs-info));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+// The "0" is a spinning tyre icon
+.wheel {
+  display: inline-block;
+  color: var(--hm-navy-700);
+  font-size: 0.8em;
+  animation: roll 3s linear infinite;
+  -webkit-text-fill-color: currentColor;
+  // CSS filter: soft shadow that follows the round icon
+  filter: drop-shadow(0 10px 14px rgba(11, 31, 58, 0.35));
+}
+
+[data-bs-theme='dark'] .wheel {
+  color: #93c5fd;
+}
+
+.title {
+  margin: var(--hm-space-3) 0 var(--hm-space-1);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 800;
+}
+
+.text {
+  max-width: 28rem;
+  color: var(--hm-muted);
+  margin-bottom: var(--hm-space-4);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--hm-space-2);
+}
+
+@keyframes roll {
+  to {
+    transform: rotate(360deg);
+  }
+}

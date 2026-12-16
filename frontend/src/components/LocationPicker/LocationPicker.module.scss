@@ -1,0 +1,22 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.map {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--hm-radius-lg);
+  border: 1px solid var(--hm-input-border);
+}
+
+.container {
+  height: 260px;
+  width: 100%;
+  cursor: crosshair;
+  z-index: 0; // keep Leaflet's panes below the navbar and modals
+}
+
+// Dark mode for map tiles with CSS FILTERS only: invert the colours,
+// rotate the hue back so water stays blue, then soften brightness/contrast.
+// (No second, dark tile server is needed.)
+[data-bs-theme='dark'] .map :global(.leaflet-tile-pane) {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.8);
+}

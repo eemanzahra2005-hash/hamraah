@@ -1,0 +1,45 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.backdrop {
+  // CSS filter on what is BEHIND the backdrop: the page gets blurred
+  backdrop-filter: blur(4px);
+  animation: fade 0.2s ease;
+}
+
+.dialog {
+  max-width: 400px;
+  animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: var(--hm-space-2);
+  border-radius: 50%;
+  font-size: 1.5rem;
+}
+
+.primary {
+  color: var(--bs-primary);
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.danger {
+  color: var(--bs-danger);
+  background: rgba(220, 38, 38, 0.12);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}

@@ -1,0 +1,127 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.wrapper {
+  position: relative;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.25rem 0.625rem 0.25rem 0.25rem;
+  border: 1px solid var(--hm-border);
+  border-radius: 999px;
+  background: var(--hm-surface);
+  color: var(--hm-heading);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &:hover,
+  &[aria-expanded='true'] {
+    border-color: var(--hm-primary);
+    box-shadow: 0 0 0 4px var(--hm-ring);
+  }
+}
+
+// On navy backgrounds (landing navbar)
+.light {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  .role {
+    color: rgba(255, 255, 255, 0.65);
+  }
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--bs-primary), var(--bs-info));
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.avatarLg {
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 0.9375rem;
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+
+  // Phones: only the avatar, to save space
+  @media (max-width: 575.98px) {
+    display: none;
+  }
+}
+
+.name {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.role {
+  font-size: 0.6875rem;
+  color: var(--hm-muted);
+}
+
+.chevron {
+  font-size: 0.75rem;
+  transition: transform 0.2s ease;
+}
+
+.rotated {
+  transform: rotate(180deg);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  min-width: 16rem;
+  animation: drop 0.16s ease-out;
+}
+
+.header {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.5rem 0.75rem;
+}
+
+.fullName {
+  font-weight: 700;
+  color: var(--hm-heading);
+  font-size: 0.9375rem;
+}
+
+.email {
+  color: var(--hm-muted);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 11rem;
+}
+
+.badge {
+  font-size: 0.6875rem;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}

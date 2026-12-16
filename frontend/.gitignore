@@ -1,0 +1,24 @@
+# Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+# Dependencies and build output
+node_modules
+dist
+dist-ssr
+*.local
+
+# Secrets and local settings: copy .env.example to .env instead
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Editor and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db

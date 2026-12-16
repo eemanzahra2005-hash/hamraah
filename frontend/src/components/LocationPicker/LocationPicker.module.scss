@@ -8,10 +8,44 @@
 }
 
 .container {
-  height: 260px;
+  height: 260px; // the height prop overrides this
   width: 100%;
   cursor: crosshair;
   z-index: 0; // keep Leaflet's panes below the navbar and modals
+}
+
+// The pin (L.divIcon): a rotated rounded square makes the teardrop shape,
+// and the white dot in the middle is the inner <span>.
+.pin {
+  background: none;
+  border: 0;
+
+  span {
+    position: absolute;
+    left: 3px;
+    top: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50% 50% 50% 0;
+    background: var(--bs-primary);
+    border: 3px solid #fff;
+    box-shadow: 0 4px 10px rgba(11, 31, 58, 0.35);
+    transform: rotate(-45deg);
+    cursor: grab;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      background: #fff;
+    }
+  }
+}
+
+// The tow drop-off pin is navy, so the two pins can be told apart
+.pinDrop span {
+  background: var(--hm-navy);
 }
 
 // Dark mode for map tiles with CSS FILTERS only: invert the colours,

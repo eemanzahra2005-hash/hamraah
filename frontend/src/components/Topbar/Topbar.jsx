@@ -1,4 +1,5 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { NotificationBell } from '../NotificationBell/NotificationBell'
 import { ProfileDropdown } from '../ProfileDropdown/ProfileDropdown'
 import { ThemeToggle } from '../ThemeToggle/ThemeToggle'
 import styles from './Topbar.module.scss'
@@ -19,16 +20,8 @@ export function Topbar({ title, subtitle, onMenuClick }) {
 
       <div className={styles.actions}>
         <ThemeToggle />
-        {/* Notifications arrive with the live updates (Socket.io) screen */}
-        <button
-          type="button"
-          className={styles.iconButton}
-          aria-label="Notifications (coming soon)"
-          title="Notifications (coming soon)"
-          disabled
-        >
-          <i className="bi bi-bell" aria-hidden="true" />
-        </button>
+        {/* Day 8: live notifications (Socket.io + polling fallback) */}
+        <NotificationBell />
         <ProfileDropdown />
       </div>
     </header>

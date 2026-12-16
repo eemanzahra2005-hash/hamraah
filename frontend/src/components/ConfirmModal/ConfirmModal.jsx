@@ -5,6 +5,8 @@ import { LoadingButton } from '../LoadingButton/LoadingButton'
 import styles from './ConfirmModal.module.scss'
 
 // "Are you sure?" dialog (log out, cancel a request, delete a vehicle...).
+// Day 8: optional children are shown under the message (e.g. the
+// "why are you cancelling?" box) and confirmDisabled blocks the button.
 // Built with React state + Bootstrap's modal CSS (no Bootstrap JavaScript),
 // so React stays the only owner of the DOM.
 //
@@ -19,6 +21,8 @@ export function ConfirmModal({
   variant = 'primary', // 'danger' for destructive actions
   icon = 'bi-question-circle-fill',
   loading = false,
+  confirmDisabled = false,
+  children,
   onConfirm,
   onCancel,
 }) {
@@ -61,6 +65,7 @@ export function ConfirmModal({
                 {title}
               </h2>
               {message && <p className="text-muted-hm mb-0">{message}</p>}
+              {children && <div className="text-start mt-3">{children}</div>}
             </div>
             <div className="modal-footer border-0 pt-0 px-4 pb-4 d-flex gap-2 flex-nowrap">
               <button
@@ -72,7 +77,13 @@ export function ConfirmModal({
               >
                 {cancelLabel}
               </button>
-              <LoadingButton variant={variant} className="flex-fill" loading={loading} onClick={onConfirm}>
+              <LoadingButton
+                variant={variant}
+                className="flex-fill"
+                loading={loading}
+                disabled={confirmDisabled}
+                onClick={onConfirm}
+              >
                 {confirmLabel}
               </LoadingButton>
             </div>

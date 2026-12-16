@@ -5796,6 +5796,67 @@
           }
         },
         {
+          "name": "Customer: search my requests (Day 8)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Day 8: ?search= looks in the service name, address, plate, make and model (ILIKE, any case)",
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Finds the booking by its address, whatever the case', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.meta.total).to.eql(1);",
+                  "    pm.expect(body.data[0].address).to.include('Super Market');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/my?search=super market&page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "my"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "super market",
+                  "description": "Service, address, plate, make or model (max 60 characters)"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Another customer opens it (403)",
           "event": [
             {

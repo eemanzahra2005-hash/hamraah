@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
+  Brackets,
   DataSource,
   In,
   QueryFailedError,
@@ -629,8 +630,24 @@ export class RequestsService {
     query: QueryRequestsDto,
     viewer: RequestViewer,
   ): Promise<Paginated<ReturnType<typeof toRequestSummary>>> {
-    const { page, limit, status } = query;
+    const { page, limit, status, search } = query;
     if (status) qb.andWhere('request.status = :status', { status });
+    // Day 8: one search box over five columns. ILIKE = case-insensitive
+    // LIKE in PostgreSQL; the % and _ the user types are escaped, so
+    // "50%" is searched as text and not as a wildcard.
+    if (search) {
+      const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+      qb.andWhere(
+        new Brackets((where) => {
+          where
+            .where('serviceType.name ILIKE :pattern', { pattern })
+            .orWhere('request.address ILIKE :pattern')
+            .orWhere('vehicle.plateNumber ILIKE :pattern')
+            .orWhere('spec.make ILIKE :pattern')
+            .orWhere('spec.model ILIKE :pattern');
+        }),
+      );
+    }
     const [rows, total] = await qb
       .skip((page - 1) * limit)
       .take(limit)

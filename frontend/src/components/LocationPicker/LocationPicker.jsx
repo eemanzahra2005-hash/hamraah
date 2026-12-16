@@ -1,7 +1,8 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import 'leaflet/dist/leaflet.css'
-import { useEffect } from 'react'
-import { CircleMarker, MapContainer, Rectangle, TileLayer, useMap, useMapEvents } from 'react-leaflet'
+import L from 'leaflet'
+import { useEffect, useMemo } from 'react'
+import { MapContainer, Marker, Rectangle, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { SERVICE_AREA } from '../../utils/validators'
 import styles from './LocationPicker.module.scss'
 
@@ -13,6 +14,17 @@ const AREA_BOUNDS = [
   [SERVICE_AREA.maxLat, SERVICE_AREA.maxLng],
 ]
 
+// Day 8: a DRAGGABLE pin. L.divIcon draws the pin with HTML + CSS, so no
+// marker image files are needed (Leaflet's default pin images are often
+// lost by bundlers). The HTML is a fixed string, never user text.
+const makePin = (tone) =>
+  L.divIcon({
+    className: `${styles.pin} ${tone === 'drop' ? styles.pinDrop : ''}`,
+    html: '<span></span>',
+    iconSize: [30, 40],
+    iconAnchor: [15, 38], // the tip of the pin sits on the point
+  })
+
 // Listens for clicks on the map and reports the clicked point
 function ClickHandler({ onPick }) {
   useMapEvents({
@@ -21,25 +33,33 @@ function ClickHandler({ onPick }) {
   return null
 }
 
-// Moves the map to the chosen point (e.g. after "Use my location")
+// Moves the map to the chosen point, e.g. after "Use my location".
+// It only moves when the point is off screen or the map is zoomed far out,
+// so dragging the pin a little does not make the map jump.
 function FollowValue({ value }) {
   const map = useMap()
   useEffect(() => {
-    if (value) map.setView([value.lat, value.lng], Math.max(map.getZoom(), 15), { animate: true })
+    if (!value) return
+    const point = L.latLng(value.lat, value.lng)
+    if (!map.getBounds().contains(point) || map.getZoom() < 14) {
+      map.setView(point, Math.max(map.getZoom(), 15), { animate: true })
+    }
   }, [map, value])
   return null
 }
 
-// Map to pick a business location (partner registration).
+// Map to pick a point: click anywhere, or drag the pin to adjust it.
 // react-leaflet renders Leaflet maps as React components; the tiles are
-// OpenStreetMap images. A CircleMarker is used instead of Leaflet's default
-// pin, because the pin needs image files that bundlers often lose.
+// OpenStreetMap images.
 //
-// This file is loaded lazily (React.lazy), so Leaflet (~150 kB) is only
-// downloaded when someone actually registers a business.
-export default function LocationPicker({ value, onChange }) {
+// Used by partner registration (business location) and the booking wizard
+// (where the customer is, and the tow drop-off). Loaded lazily with
+// React.lazy, so Leaflet (~150 kB) is only downloaded when a map is shown.
+export default function LocationPicker({ value, onChange, height = 260, tone = 'primary', label = 'Map' }) {
+  const pin = useMemo(() => makePin(tone), [tone])
+
   return (
-    <div className={styles.map}>
+    <div className={styles.map} role="group" aria-label={label}>
       <MapContainer
         center={value ? [value.lat, value.lng] : CENTER}
         zoom={value ? 15 : 11}
@@ -50,6 +70,7 @@ export default function LocationPicker({ value, onChange }) {
         ]}
         scrollWheelZoom={false}
         className={styles.container}
+        style={{ height }}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -62,10 +83,18 @@ export default function LocationPicker({ value, onChange }) {
         <ClickHandler onPick={onChange} />
         <FollowValue value={value} />
         {value && (
-          <CircleMarker
-            center={[value.lat, value.lng]}
-            radius={10}
-            pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#2563EB', fillOpacity: 1 }}
+          <Marker
+            position={[value.lat, value.lng]}
+            icon={pin}
+            draggable
+            autoPan
+            title="Drag to adjust"
+            eventHandlers={{
+              dragend: (event) => {
+                const { lat, lng } = event.target.getLatLng()
+                onChange({ lat, lng })
+              },
+            }}
           />
         )}
       </MapContainer>

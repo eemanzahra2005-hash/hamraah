@@ -16,6 +16,16 @@ import { RoleRoute } from './RoleRoute'
 const Login = lazy(() => import('../pages/Auth/Login'))
 const Register = lazy(() => import('../pages/Auth/Register'))
 const CustomerDashboard = lazy(() => import('../pages/dashboards/CustomerDashboard'))
+// Day 8: the customer portal
+const BookingWizard = lazy(() => import('../pages/customer/booking/BookingWizard'))
+const RequestsPage = lazy(() => import('../pages/customer/RequestsPage'))
+const RequestDetailPage = lazy(() => import('../pages/customer/RequestDetailPage'))
+const VehiclesPage = lazy(() => import('../pages/customer/VehiclesPage'))
+const ContactsPage = lazy(() => import('../pages/customer/ContactsPage'))
+const WalletPage = lazy(() => import('../pages/customer/WalletPage'))
+const ProfilePage = lazy(() => import('../pages/customer/ProfilePage'))
+const LeaderboardPage = lazy(() => import('../pages/customer/LeaderboardPage'))
+const TrackPage = lazy(() => import('../pages/Track/TrackPage'))
 const ProviderDashboard = lazy(() => import('../pages/dashboards/ProviderDashboard'))
 const PartnerDashboard = lazy(() => import('../pages/dashboards/PartnerDashboard'))
 const AdminDashboard = lazy(() => import('../pages/dashboards/AdminDashboard'))
@@ -31,6 +41,8 @@ export function AppRoutes() {
         {/* ---------- Public ---------- */}
         <Route element={<PublicLayout />}>
           <Route index element={<Landing />} />
+          {/* Day 8: the share-trip link (family members have no account) */}
+          <Route path="/track/:shareToken" element={<TrackPage />} />
         </Route>
 
         {/* ---------- Visitors only (logged-in users go to their dashboard) ---------- */}
@@ -44,6 +56,14 @@ export function AppRoutes() {
           <Route element={<RoleRoute allow={[ROLES.CUSTOMER]} />}>
             <Route path="/customer" element={<DashboardLayout />}>
               <Route index element={<CustomerDashboard />} />
+              <Route path="book" element={<BookingWizard />} />
+              <Route path="requests" element={<RequestsPage />} />
+              <Route path="requests/:id" element={<RequestDetailPage />} />
+              <Route path="vehicles" element={<VehiclesPage />} />
+              <Route path="contacts" element={<ContactsPage />} />
+              <Route path="wallet" element={<WalletPage />} />
+              <Route path="profile" element={<ProfilePage />} />
+              <Route path="leaderboard" element={<LeaderboardPage />} />
             </Route>
           </Route>
 

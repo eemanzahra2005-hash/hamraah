@@ -116,6 +116,11 @@ const authSlice = createSlice({
     clearAuthError(state) {
       state.error = null
     },
+    // Day 8: the profile page saved new details (PATCH /users/me answers
+    // with the updated user), so the topbar shows the new name at once
+    userUpdated(state, action) {
+      setUser(state, { ...state.user, ...action.payload })
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -175,7 +180,7 @@ const authSlice = createSlice({
   },
 })
 
-export const { sessionExpired, clearAuthError } = authSlice.actions
+export const { sessionExpired, clearAuthError, userUpdated } = authSlice.actions
 export default authSlice.reducer
 
 // Selectors: components read state through these, not state.auth.x directly,

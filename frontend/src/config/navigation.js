@@ -6,11 +6,14 @@
 export const NAVIGATION = {
   CUSTOMER: [
     { to: '/customer', label: 'Overview', icon: 'bi-grid-1x2-fill', end: true },
-    { label: 'Book a service', icon: 'bi-lightning-charge-fill', soon: true },
-    { label: 'My requests', icon: 'bi-clock-history', soon: true },
-    { label: 'My vehicles', icon: 'bi-car-front-fill', soon: true },
-    { label: 'Wallet', icon: 'bi-wallet2', soon: true },
-    { label: 'SOS contacts', icon: 'bi-telephone-fill', soon: true },
+    // Day 8: the customer portal is live
+    { to: '/customer/book', label: 'Book a service', icon: 'bi-lightning-charge-fill' },
+    { to: '/customer/requests', label: 'My requests', icon: 'bi-clock-history' },
+    { to: '/customer/vehicles', label: 'My vehicles', icon: 'bi-car-front-fill' },
+    { to: '/customer/wallet', label: 'Wallet', icon: 'bi-wallet2' },
+    { to: '/customer/contacts', label: 'SOS contacts', icon: 'bi-telephone-fill' },
+    { to: '/customer/leaderboard', label: 'Top providers', icon: 'bi-trophy-fill' },
+    { to: '/customer/profile', label: 'My profile', icon: 'bi-person-circle' },
   ],
   PROVIDER: [
     { to: '/provider', label: 'Overview', icon: 'bi-grid-1x2-fill', end: true },
@@ -35,4 +38,14 @@ export const NAVIGATION = {
     { label: 'SOS alerts', icon: 'bi-sign-stop-fill', soon: true },
     { label: 'Fuel receipts', icon: 'bi-receipt', soon: true },
   ],
+}
+
+// Day 8: the topbar title of a sub-page = the label of its sidebar link
+// (the longest matching path wins, so /customer/requests/:id -> "My requests").
+// null on the dashboard home: the topbar greets the user there instead.
+export function pageTitle(role, pathname) {
+  const match = (NAVIGATION[role] ?? [])
+    .filter((item) => item.to && !item.end && pathname.startsWith(item.to))
+    .sort((a, b) => b.to.length - a.to.length)[0]
+  return match?.label ?? null
 }

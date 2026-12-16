@@ -1,0 +1,72 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hm-space-1);
+}
+
+.banner {
+  --tone: var(--bs-primary);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--hm-radius-lg);
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+  border-left-width: 4px;
+  background: color-mix(in srgb, var(--tone) 9%, var(--hm-surface));
+}
+
+.danger {
+  --tone: var(--bs-danger);
+}
+.warning {
+  --tone: var(--bs-warning); // yellow #CA8A04, not orange
+}
+.info {
+  --tone: var(--bs-info);
+}
+.clear {
+  --tone: var(--bs-success);
+}
+.neutral {
+  --tone: var(--hm-muted);
+}
+
+.icon {
+  flex-shrink: 0;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--tone);
+}
+
+.text {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--hm-heading);
+}
+
+.level {
+  display: inline-block;
+  margin-right: 0.25rem;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: 999px;
+  background: var(--tone);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: 0.0625rem;
+}
+
+.when {
+  color: var(--hm-muted);
+}
+
+.urdu {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  font-style: italic;
+  color: var(--hm-muted);
+}

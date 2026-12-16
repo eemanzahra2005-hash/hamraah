@@ -2,17 +2,36 @@
 // Display helpers. Intl.NumberFormat / DateTimeFormat are built into the
 // browser and format numbers and dates the Pakistani way.
 
-const pkr = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 })
+// Money keeps its paisa (the backend works in paisa: 1,149.55 stays 1,149.55)
+const pkr = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 })
+const whole = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 })
 
-// 1500 -> "PKR 1,500"
+// 1500 -> "PKR 1,500"; 1149.55 -> "PKR 1,149.55"
 export const formatPKR = (amount) => `PKR ${pkr.format(Number(amount) || 0)}`
 
 // 1234 -> "1,234"
-export const formatNumber = (value) => pkr.format(Number(value) || 0)
+export const formatNumber = (value) => whole.format(Number(value) || 0)
 
 // ISO date -> "16 Dec 2026, 9:42 pm"
 export const formatDateTime = (iso) =>
   new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+
+// ISO date -> "9:42 pm"
+export const formatTime = (iso) => new Intl.DateTimeFormat('en-PK', { timeStyle: 'short' }).format(new Date(iso))
+
+// "5 min ago", "2 h ago", "3 days ago" (notifications)
+const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+export function timeAgo(iso, now = Date.now()) {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
+  const abs = Math.abs(seconds)
+  if (abs < 60) return 'just now'
+  if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute')
+  if (abs < 86_400) return relative.format(Math.round(seconds / 3600), 'hour')
+  return relative.format(Math.round(seconds / 86_400), 'day')
+}
+
+// "1b9d6bcd-..." -> "#1B9D6BCD" (the backend uses the same short number on invoices)
+export const shortId = (id = '') => `#${id.slice(0, 8).toUpperCase()}`
 
 // "Good morning" / "Good afternoon" / "Good evening" for the dashboard header
 export function greeting(date = new Date()) {
@@ -38,4 +57,12 @@ export const plural = (count, one, many) => `${formatNumber(count)} ${Number(cou
 export const humanize = (value = '') => {
   const text = value.replaceAll('_', ' ').toLowerCase()
   return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+// The uploads folder is served by the backend WITHOUT the /api prefix:
+// "/uploads/receipt-1.png" -> "http://localhost:4000/uploads/receipt-1.png"
+export const backendFileUrl = (path) => {
+  if (!path || /^https?:\/\//.test(path)) return path
+  const origin = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api').replace(/\/api\/?$/, '')
+  return `${origin}${path.startsWith('/') ? '' : '/'}${path}`
 }

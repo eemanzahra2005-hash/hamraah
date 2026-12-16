@@ -1,0 +1,170 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+// The big round SOS button of the dashboard
+.big {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  width: 9.5rem;
+  height: 9.5rem;
+  border-radius: 50%;
+  border: 0;
+  background: radial-gradient(circle at 35% 30%, #ef4444, var(--bs-danger) 60%, #991b1b);
+  color: #fff;
+  box-shadow:
+    0 12px 28px -8px rgba(220, 38, 38, 0.6),
+    inset 0 -6px 12px rgba(0, 0, 0, 0.18);
+  transition: transform 0.15s ease;
+
+  i {
+    font-size: 2rem;
+  }
+
+  span {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+
+  small {
+    max-width: 6.5rem;
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    opacity: 0.85;
+  }
+
+  &:hover {
+    transform: scale(1.03);
+  }
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+// The ring that pulses outwards (keyframes on a pseudo-element-like span)
+.ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 3px solid rgba(220, 38, 38, 0.55);
+  animation: ripple 2s ease-out infinite;
+  pointer-events: none;
+}
+
+// A small pill version for the request page header
+.small {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  border: 0;
+  background: var(--bs-danger);
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+
+  .ring {
+    border-width: 2px;
+  }
+
+  &:hover {
+    background: #b91c1c;
+  }
+}
+
+@keyframes ripple {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: relative;
+    padding-left: 1.75rem;
+    font-weight: 600;
+    color: var(--hm-heading);
+
+    &::before {
+      content: '•';
+      position: absolute;
+      left: 0.375rem;
+      color: var(--hm-muted);
+    }
+  }
+
+  .ok::before {
+    content: '✓';
+    left: 0.25rem;
+    color: var(--bs-success);
+  }
+}
+
+.heading {
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hm-muted);
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.5rem;
+}
+
+.number {
+  display: flex;
+  flex-direction: column;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--hm-radius);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  background: rgba(220, 38, 38, 0.06);
+  color: var(--bs-danger);
+  text-decoration: none !important;
+
+  strong {
+    font-size: 1.25rem;
+    font-weight: 800;
+  }
+
+  span {
+    font-size: 0.75rem;
+    color: var(--hm-muted);
+  }
+}
+
+.contacts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+
+    & + li {
+      border-top: 1px solid var(--hm-border);
+    }
+  }
+}

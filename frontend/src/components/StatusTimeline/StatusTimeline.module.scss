@@ -1,0 +1,119 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  position: relative;
+  padding: 0 0 1.125rem 2rem;
+
+  // ::before = the dot
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.25rem;
+    width: 0.875rem;
+    height: 0.875rem;
+    border-radius: 50%;
+    border: 2px solid var(--hm-border);
+    background: var(--hm-surface);
+    z-index: 1;
+  }
+
+  // ::after = the line down to the next dot (not after the last one)
+  &:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: calc(0.4375rem - 1px);
+    top: 1.125rem;
+    bottom: -0.125rem;
+    width: 2px;
+    background: var(--hm-border);
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--hm-space-1);
+
+  time {
+    font-size: 0.75rem;
+    color: var(--hm-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--hm-heading);
+
+  i {
+    margin-right: 0.25rem;
+    color: var(--hm-muted);
+  }
+}
+
+.note {
+  margin: 0.125rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--hm-muted);
+}
+
+// Finished step: filled blue dot, blue line below it
+.done {
+  &::before {
+    border-color: var(--bs-primary);
+    background: var(--bs-primary);
+  }
+  &::after {
+    background: var(--bs-primary) !important;
+  }
+  .label i {
+    color: var(--bs-primary);
+  }
+}
+
+// The step happening now: a ring that pulses (keyframe animation)
+.current {
+  &::before {
+    border-color: var(--bs-primary);
+    background: var(--hm-surface);
+    box-shadow: 0 0 0 4px var(--hm-ring);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .label,
+  .label i {
+    color: var(--bs-primary);
+  }
+}
+
+.cancelled::before {
+  border-color: var(--bs-danger);
+  background: var(--bs-danger);
+}
+
+// Still to come: grey, a little faded
+.todo {
+  opacity: 0.55;
+
+  .label {
+    font-weight: 500;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 8px rgba(37, 99, 235, 0.12);
+  }
+}

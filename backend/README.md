@@ -161,7 +161,7 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 |---|---|---|---|
 | POST | `/api/requests/quote` | CUSTOMER | Price and the best 5 providers within 15 km (road distance, ETA); nothing is saved |
 | POST | `/api/requests` | CUSTOMER | Book; the job is offered to the best provider, 45 s each |
-| GET | `/api/requests/my` | CUSTOMER | My requests, newest first |
+| GET | `/api/requests/my` | CUSTOMER | My requests, newest first (Day 8: `?search=`) |
 | GET | `/api/requests/:id` | Logged in (customer, provider, partner or admin of that request) | One request; each viewer sees different fields |
 | GET | `/api/requests/:id/history` | Logged in (same as above) | Timeline: every status change, who and when |
 | POST | `/api/requests/:id/cancel` | CUSTOMER (owner) | Cancel until the work starts (a fee once a provider has accepted) |
@@ -401,7 +401,7 @@ The allowed moves are written once, as a table, in `request-state-machine.ts`. E
 |---|---|---|---|
 | POST | `/api/requests/quote` | CUSTOMER, 20/min | "How much, and who can come?" Body `{ vehicleId, serviceCode, details, lat, lng }`. Returns up to **5** online, approved providers within **15 km**, ranked by road ETA, each with distance, ETA and a full price breakdown. For FUEL, each rider's partner **pump** is included. Nothing is saved. |
 | POST | `/api/requests` | CUSTOMER, 10/min | Book. Same body plus `address` and an optional `preferredProviderId` (a `providerId` from the quote). Returns **201**: status `SEARCHING`, the fixed price, the 4-digit **OTP** and the tracking link. A second active request returns **409**. |
-| GET | `/api/requests/my?status=&page=&limit=` | CUSTOMER | My requests, newest first, paginated |
+| GET | `/api/requests/my?status=&search=&page=&limit=` | CUSTOMER | My requests, newest first, paginated. **Day 8:** `search` (max 60 characters) finds a request by service name, address, plate, make or model, in any case (`ILIKE`; `%` and `_` are escaped, so they are searched as plain characters). Added for the search box of the customer portal. |
 | GET | `/api/requests/:id` | owner, its provider, that provider's partner, ADMIN | The request. While SEARCHING, the customer also sees `dispatch` ("Waiting for Usman Ghani to accept (31 s left)"). Anyone else gets **403**. |
 | GET | `/api/requests/:id/history` | same as above | The status timeline with notes and who made each change |
 | POST | `/api/requests/:id/cancel` | CUSTOMER (owner) | Body `{ reason }` (**required**, 3 to 300 characters). Allowed up to ARRIVED. After a provider has accepted, the `CANCELLATION_FEE` setting (PKR 200) is charged. |
@@ -872,7 +872,7 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `npm run seed` | Build, then seed demo data (idempotent) |
 | `npm run build` | Compile to `dist/` |
 | `npm test` | 312 unit tests (no database, no internet) |
-| `npm run test:e2e` | Day 6: 30 end-to-end tests with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL) |
+| `npm run test:e2e` | Day 6: 31 end-to-end tests (Day 8 added the `?search=` one) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL) |
 | `npm run lint` / `npm run format` | oxlint / Prettier |
 
 ## Tests
@@ -942,9 +942,9 @@ All 30 pass in about 20 seconds.
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **209 requests in 17 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, and from Day 6 **Weather**, **SOS** and **AI**.
+Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **210 requests in 17 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, and from Day 6 **Weather**, **SOS** and **AI**.
 
-**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run had **209 requests, 308 assertions, 0 failures, 0 skipped**:
+**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 8, after adding the `?search=` request) had **210 requests, 310 assertions, 0 failures, 0 skipped**:
 
 ```bash
 npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postman_environment.json --working-dir postman
@@ -980,7 +980,7 @@ backend/
 ├── uploads/                  # Day 3: uploaded documents and (Day 5) receipt photos (git-ignored), served at /uploads
 ├── invoices/                 # Day 5: a copy of every PDF invoice (git-ignored)
 ├── postman/                  # Hamraah.postman_collection.json, (Day 5) sample-fuel-receipt.png, (Day 6) Hamraah.postman_environment.json
-├── test/                     # Day 6: app.e2e-spec.ts (supertest, 30 tests) and jest-e2e.json
+├── test/                     # Day 6: app.e2e-spec.ts (supertest, 31 tests) and jest-e2e.json
 └── src/
     ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (23 tags), port
     ├── app.setup.ts          # Day 6: the /api prefix and the global ValidationPipe, shared by main.ts and the e2e test
@@ -1229,8 +1229,8 @@ The whole backend in one table: each course topic, where to find it, and the day
 | Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated | 2-6 |
 | API documentation | Swagger UI at `/api/docs`: 23 tags with descriptions, bearer login, examples and response schemas | 1-6 |
 | Unit testing | Jest: 312 tests in 32 files, no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
-| End-to-end testing | supertest: 30 tests on the real app and a separate database | 6 |
-| API testing | Postman: 209 requests in 17 folders, an environment file, 308 assertions, runnable with the Collection Runner or Newman | 2-6 |
+| End-to-end testing | supertest: 31 tests on the real app and a separate database | 6, 8 |
+| API testing | Postman: 210 requests in 17 folders, an environment file, 310 assertions, runnable with the Collection Runner or Newman | 2-6, 8 |
 
 ## Notes
 

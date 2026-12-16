@@ -227,6 +227,23 @@ describe('Hamraah API (e2e)', () => {
         .send({ ...fuelOrder(), address: 'Again' })
         .expect(409);
     });
+
+    // Day 8: the search box of the customer's request history
+    it('GET /requests/my?search= finds it by plate or address, case-insensitive', async () => {
+      const search = async (text: string) =>
+        (
+          await api()
+            .get('/api/requests/my')
+            .query({ search: text })
+            .set(bearer(state.customerToken))
+            .expect(200)
+        ).body;
+
+      expect((await search('ict-4321')).data[0].id).toBe(state.requestId);
+      expect((await search('super market')).meta.total).toBe(1);
+      // % is searched as text, not as "anything"
+      expect((await search('%')).meta.total).toBe(0);
+    });
   });
 
   describe('4. Provider accepts', () => {

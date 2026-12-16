@@ -9,6 +9,8 @@ export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? 'http://localhost:4
 export const SOCKET_EVENTS = {
   CONNECTED: 'connected',
   REQUEST_STATUS: 'request:status',
+  REQUEST_JOIN: 'request:join', // browser -> server: follow one request
+  REQUEST_LEAVE: 'request:leave', // browser -> server: stop following it
   OFFER_NEW: 'offer:new',
   PROVIDER_LOCATION: 'provider:location',
   PAYMENT_UPDATED: 'payment:updated',
@@ -17,13 +19,19 @@ export const SOCKET_EVENTS = {
   SOS_RESOLVED: 'sos:resolved',
 }
 
-// Opens a live connection for the logged-in user. The gateway reads the JWT
-// from the handshake ({ auth: { token } }) and puts the socket in the user's
-// private room. Prepared on Day 7; the live tracking map uses it next.
+// Opens a live connection for the logged-in user. The gateway checks the JWT
+// in the handshake ({ auth: { token } }) BEFORE the connection opens, then
+// puts the socket in the user's private room (user:<id>) and in the rooms
+// of their active requests.
+//
+// Viva note: `auth` is a FUNCTION, not a fixed object. socket.io calls it on
+// every (re)connection, so after the axios interceptor has refreshed the
+// 15-minute access token, a reconnect sends the NEW token, not the expired one.
 export function createSocket() {
   return io(SOCKET_URL, {
-    auth: { token: tokenStorage.getAccessToken() },
-    transports: ['websocket'],
+    auth: (callback) => callback({ token: tokenStorage.getAccessToken() }),
+    transports: ['websocket'], // skip HTTP long-polling: one connection, no CORS preflight
     autoConnect: true,
+    reconnectionDelayMax: 10_000,
   })
 }

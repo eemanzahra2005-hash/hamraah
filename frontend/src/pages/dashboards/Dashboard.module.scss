@@ -103,6 +103,26 @@
   }
 }
 
+// Day 8: the quick buttons are links into the booking wizard
+a.quick {
+  text-decoration: none;
+  transition:
+    transform 0.15s ease,
+    background-color 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    transform: translateY(-2px);
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+  }
+}
+
+// "By voice": sky-blue outline so it stands out from the services
+.quickVoice {
+  border-color: rgba(125, 211, 252, 0.6);
+}
+
 .pendingPill {
   display: inline-flex;
   align-items: center;
@@ -147,6 +167,7 @@
   padding: 0;
 
   li {
+    position: relative; // keeps a row's .stretched-link inside the row
     display: flex;
     align-items: center;
     gap: var(--hm-space-2);
@@ -189,6 +210,70 @@
   letter-spacing: 0.06em;
   color: var(--hm-heading);
   white-space: nowrap;
+}
+
+// ---------- Customer home (Day 8) ----------
+// A column of panels: each panel as tall as its content
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hm-space-3);
+
+  > .panel {
+    height: auto;
+  }
+}
+
+a.rowTitle {
+  display: block;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--hm-primary);
+  }
+}
+
+// The unfinished request, right under the banner
+.activeCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hm-space-2);
+  padding: var(--hm-space-2) var(--hm-space-3);
+  border-left: 4px solid var(--hm-primary);
+}
+
+.activeIcon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  background: var(--bs-primary-bg-subtle);
+  color: var(--hm-primary);
+  font-size: 1.25rem;
+}
+
+.activeEta {
+  text-align: center;
+
+  strong {
+    display: block;
+    color: var(--hm-heading);
+    font-size: 1.25rem;
+    line-height: 1;
+  }
+
+  span {
+    font-size: 0.6875rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--hm-muted);
+  }
+}
+
+.sosPanel {
+  border-color: var(--bs-danger-border-subtle);
 }
 
 // ---------- Getting-started checklist ----------

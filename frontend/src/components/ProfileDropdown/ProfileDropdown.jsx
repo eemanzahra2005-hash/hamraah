@@ -95,6 +95,12 @@ export function ProfileDropdown({ tone = 'auto' }) {
           <Link to={info?.home ?? '/'} className="dropdown-item" role="menuitem" onClick={() => setOpen(false)}>
             <i className="bi bi-grid-1x2" aria-hidden="true" /> My dashboard
           </Link>
+          {/* Day 8: only customers have a profile page so far */}
+          {user.role === 'CUSTOMER' && (
+            <Link to="/customer/profile" className="dropdown-item" role="menuitem" onClick={() => setOpen(false)}>
+              <i className="bi bi-person-circle" aria-hidden="true" /> My profile
+            </Link>
+          )}
           <Link to="/" className="dropdown-item" role="menuitem" onClick={() => setOpen(false)}>
             <i className="bi bi-house" aria-hidden="true" /> Home page
           </Link>

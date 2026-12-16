@@ -67,23 +67,3 @@
   align-items: center;
   gap: var(--hm-space-1);
 }
-
-.iconButton {
-  display: inline-grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--hm-radius);
-  border: 1px solid var(--hm-border);
-  background: var(--hm-surface);
-  color: var(--hm-muted);
-
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  @media (max-width: 575.98px) {
-    display: none;
-  }
-}

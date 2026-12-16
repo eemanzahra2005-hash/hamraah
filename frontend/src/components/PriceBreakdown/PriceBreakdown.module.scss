@@ -1,0 +1,52 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.lines {
+  margin: 0;
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--hm-space-2);
+  padding: 0.5rem 0;
+  font-size: 0.875rem;
+
+  & + & {
+    border-top: 1px dashed var(--hm-border);
+  }
+
+  dt {
+    font-weight: 500;
+    color: var(--hm-heading);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums; // digits line up in a column
+    white-space: nowrap;
+  }
+}
+
+.qty {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--hm-muted);
+}
+
+.total {
+  border-top: 2px solid var(--hm-heading) !important;
+  font-size: 1rem;
+
+  dt,
+  dd {
+    font-weight: 800;
+    color: var(--hm-heading);
+  }
+}
+
+.note {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  color: var(--hm-muted);
+}

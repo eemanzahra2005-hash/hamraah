@@ -1,14 +1,31 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
+import { Link } from 'react-router-dom'
+import { walletApi } from '../../api/paymentsApi'
+import { SOCKET_EVENTS } from '../../api/socket'
+import { contactsApi } from '../../api/usersApi'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
+import { SosButton } from '../../components/SosButton/SosButton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
-import { SERVICE_STYLE } from '../../config/services'
-import { fetchMyBookings, selectBookings } from '../../features/bookings/bookingsSlice'
+import { WeatherAlerts } from '../../components/WeatherAlerts/WeatherAlerts'
+import { STATUS_INFO } from '../../config/requestStatus'
+import { SERVICE_STYLE, serviceStyle } from '../../config/services'
+import { selectCurrentUser } from '../../features/auth/authSlice'
+import {
+  bookingStatusReceived,
+  fetchActiveBooking,
+  fetchMyBookings,
+  selectActiveBooking,
+  selectBookings,
+} from '../../features/bookings/bookingsSlice'
 import { fetchMyVehicles, selectVehicles } from '../../features/vehicles/vehiclesSlice'
-import { formatDateTime, formatPKR } from '../../utils/format'
+import { useGeolocation } from '../../hooks/useGeolocation'
+import { useSocketEvent } from '../../hooks/useSocket'
+import { formatDateTime, formatPKR, shortId } from '../../utils/format'
+import { CITY_CENTRES, MAX_CONTACTS, isInServiceArea } from '../../utils/validators'
 import styles from './Dashboard.module.scss'
 
 const QUICK_SERVICES = [
@@ -19,19 +36,60 @@ const QUICK_SERVICES = [
   { code: 'TOWING', label: 'Towing' },
 ]
 
-// Customer home. The vehicle and request counts are LIVE (Redux thunks
-// -> GET /vehicles/my and GET /requests/my); wallet and contacts are
-// placeholders until their screens are built.
+// Customer home (Day 8): everything the customer needs at a glance.
+// - quick "Book help" buttons open the wizard with the service chosen
+// - the active request card follows Socket.io "request:status" events
+// - weather alerts for the city centre, or the exact GPS point once allowed
+// - recent requests, wallet balance, SOS contacts and the big SOS button
 export default function CustomerDashboard() {
   const dispatch = useDispatch()
+  const user = useSelector(selectCurrentUser)
   const vehicles = useSelector(selectVehicles)
   const bookings = useSelector(selectBookings)
+  const active = useSelector(selectActiveBooking)
+  const [wallet, setWallet] = useState({ status: 'loading', balance: null })
+  const [contacts, setContacts] = useState({ status: 'loading', count: null })
 
-  // Load both lists when the page opens
+  // Load everything once when the page opens
   useEffect(() => {
     dispatch(fetchMyVehicles())
-    dispatch(fetchMyBookings({ page: 1, limit: 5 }))
+    dispatch(fetchActiveBooking())
+    const recent = dispatch(fetchMyBookings({ page: 1, limit: 5 }))
+    const controller = new AbortController()
+    walletApi
+      .mine({ page: 1, limit: 1 }, controller.signal)
+      .then((data) => setWallet({ status: 'done', balance: Number(data.balance) }))
+      .catch(() => !controller.signal.aborted && setWallet({ status: 'error', balance: null }))
+    contactsApi
+      .list(controller.signal)
+      .then((list) => setContacts({ status: 'done', count: list.length }))
+      .catch(() => !controller.signal.aborted && setContacts({ status: 'error', count: null }))
+    return () => {
+      controller.abort()
+      recent.abort()
+    }
   }, [dispatch])
+
+  // Live: a status change of any of my requests updates the cards
+  useSocketEvent(SOCKET_EVENTS.REQUEST_STATUS, (event) => {
+    dispatch(bookingStatusReceived(event))
+    dispatch(fetchActiveBooking()) // provider name, ETA... come with the full view
+  })
+
+  // ---------- Weather point ----------
+  // City centre first (no permission prompt on page load); the exact GPS
+  // point if the browser already allowed it, or after the button is clicked.
+  const { position, loading: locating, error: geoError, locate } = useGeolocation()
+  useEffect(() => {
+    navigator.permissions
+      ?.query({ name: 'geolocation' })
+      .then((permission) => permission.state === 'granted' && locate())
+      .catch(() => {}) // old browsers: keep the city centre
+  }, [locate])
+
+  const city = CITY_CENTRES[user?.city] ? user.city : 'Islamabad'
+  const useGps = position && isInServiceArea(position.lat, position.lng)
+  const weatherPoint = useGps ? position : CITY_CENTRES[city]
 
   const vehiclesLoading = vehicles.status === 'idle' || vehicles.status === 'loading'
   const bookingsLoading = bookings.status === 'idle' || bookings.status === 'loading'
@@ -41,32 +99,33 @@ export default function CustomerDashboard() {
       <section className={styles.banner} aria-label="Book a service">
         <div className={styles.bannerText}>
           <h2>Need help on the road?</h2>
-          <p>Booking with a live quote opens in the next update. In an emergency, call 1122 now.</p>
+          <p>Pick a service, or just say it in Urdu or English. In danger? Press SOS.</p>
         </div>
-        <div className={styles.bannerActions}>
+        <nav className={styles.bannerActions} aria-label="Book help">
           {QUICK_SERVICES.map((service) => (
-            <button
-              key={service.code}
-              type="button"
-              className={styles.quick}
-              disabled
-              title="Booking opens in the next update"
-            >
+            <Link key={service.code} to={`/customer/book?service=${service.code}`} className={styles.quick}>
               <i className={`bi ${SERVICE_STYLE[service.code].icon}`} aria-hidden="true" />
               {service.label}
-            </button>
+            </Link>
           ))}
-        </div>
+          <Link to="/customer/book?voice=1" className={`${styles.quick} ${styles.quickVoice}`}>
+            <i className="bi bi-mic-fill" aria-hidden="true" />
+            By voice
+          </Link>
+        </nav>
       </section>
+
+      {active && <ActiveRequestCard request={active} />}
 
       <div className="row g-3">
         <div className="col-sm-6 col-xl-3">
           <StatCard
-            icon="bi-car-front-fill"
-            label="My vehicles"
-            value={vehicles.items.length}
-            hint={vehicles.error ?? 'Cars and bikes on your account'}
-            loading={vehiclesLoading}
+            icon="bi-wallet2"
+            label="Wallet"
+            tone="success"
+            value={wallet.balance === null ? '—' : formatPKR(wallet.balance)}
+            hint={wallet.status === 'error' ? 'Could not load the balance' : 'Refunds and top-ups'}
+            loading={wallet.status === 'loading'}
           />
         </div>
         <div className="col-sm-6 col-xl-3">
@@ -80,25 +139,56 @@ export default function CustomerDashboard() {
           />
         </div>
         <div className="col-sm-6 col-xl-3">
-          <StatCard icon="bi-wallet2" label="Wallet" tone="success" value="—" hint="Top-up screen coming next" />
+          <StatCard
+            icon="bi-car-front-fill"
+            label="My vehicles"
+            value={vehicles.items.length}
+            hint={vehicles.error ?? 'Cars and bikes on your account'}
+            loading={vehiclesLoading}
+          />
         </div>
         <div className="col-sm-6 col-xl-3">
           <StatCard
             icon="bi-telephone-fill"
             label="SOS contacts"
             tone="danger"
-            value="—"
-            hint="Up to 3 people get your SOS"
+            value={contacts.count === null ? '—' : `${contacts.count}/${MAX_CONTACTS}`}
+            hint={contacts.count === 0 ? 'Add someone who gets your SOS' : 'People who get your SOS'}
+            loading={contacts.status === 'loading'}
           />
         </div>
       </div>
 
       <div className="row g-3">
-        <div className="col-lg-7">
+        <div className={`col-lg-8 ${styles.stack}`}>
+          <div className={`card ${styles.panel}`}>
+            <div className={styles.panelHeader}>
+              <h2>
+                <i className="bi bi-cloud-sun me-2 text-primary" aria-hidden="true" />
+                Road weather
+              </h2>
+              {!useGps && (
+                <button type="button" className="btn btn-sm btn-outline-primary" onClick={locate} disabled={locating}>
+                  <i className="bi bi-crosshair me-1" aria-hidden="true" />
+                  {locating ? 'Locating…' : 'Use my location'}
+                </button>
+              )}
+            </div>
+            <div className={styles.panelBody}>
+              {geoError && <p className="small text-muted-hm mb-2">{geoError}</p>}
+              {position && !useGps && (
+                <p className="small text-muted-hm mb-2">You are outside Islamabad and Rawalpindi, so we show {city}.</p>
+              )}
+              <WeatherAlerts point={weatherPoint} placeLabel={useGps ? 'your location' : `${city} (city centre)`} />
+            </div>
+          </div>
+
           <div className={`card ${styles.panel}`}>
             <div className={styles.panelHeader}>
               <h2>Recent requests</h2>
-              <span className="text-muted-hm small">Latest 5</span>
+              <Link to="/customer/requests" className="small">
+                See all
+              </Link>
             </div>
             <div className={styles.panelBody} aria-busy={bookingsLoading}>
               {bookingsLoading ? (
@@ -109,19 +199,23 @@ export default function CustomerDashboard() {
                   icon="bi-signpost-2"
                   title="No requests yet"
                   message="When you book fuel, a mechanic or a tow, it will appear here with its live status."
+                  action={
+                    <Link to="/customer/book" className="btn btn-primary btn-sm">
+                      Book help
+                    </Link>
+                  }
                 />
               ) : (
                 <ul className={styles.list}>
                   {bookings.items.map((request) => (
                     <li key={request.id}>
                       <span className="icon-tile">
-                        <i
-                          className={`bi ${SERVICE_STYLE[request.service.code]?.icon ?? 'bi-tools'}`}
-                          aria-hidden="true"
-                        />
+                        <i className={`bi ${serviceStyle(request.service.code).icon}`} aria-hidden="true" />
                       </span>
                       <div className={styles.rowMain}>
-                        <div className={styles.rowTitle}>{request.service.name}</div>
+                        <Link to={`/customer/requests/${request.id}`} className={`${styles.rowTitle} stretched-link`}>
+                          {request.service.name} <span className="text-muted-hm small">{shortId(request.id)}</span>
+                        </Link>
                         <div className={styles.rowSub}>
                           {formatDateTime(request.createdAt)} · {request.vehicle.make} {request.vehicle.model}
                         </div>
@@ -138,10 +232,26 @@ export default function CustomerDashboard() {
           </div>
         </div>
 
-        <div className="col-lg-5">
+        <div className={`col-lg-4 ${styles.stack}`}>
+          <div className={`card ${styles.panel} ${styles.sosPanel}`}>
+            <div className={styles.panelBody}>
+              {/* Centred, with room for the pulsing ring around the button */}
+              <div className="text-center py-3">
+                <SosButton requestId={active?.id} fallbackLocation={weatherPoint} />
+              </div>
+              <p className="small text-muted-hm text-center mt-2 mb-0">
+                In danger? SOS alerts the Hamraah team, shares your location and gives you ready messages for your
+                emergency contacts. <Link to="/customer/contacts">Manage contacts</Link>
+              </p>
+            </div>
+          </div>
+
           <div className={`card ${styles.panel}`}>
             <div className={styles.panelHeader}>
               <h2>My vehicles</h2>
+              <Link to="/customer/vehicles" className="small">
+                Manage
+              </Link>
             </div>
             <div className={styles.panelBody} aria-busy={vehiclesLoading}>
               {vehiclesLoading ? (
@@ -152,6 +262,11 @@ export default function CustomerDashboard() {
                   icon="bi-car-front"
                   title="No vehicles yet"
                   message="Add your car or bike so the provider brings the right fuel and tyre size."
+                  action={
+                    <Link to="/customer/vehicles" className="btn btn-outline-primary btn-sm">
+                      Add a vehicle
+                    </Link>
+                  }
                 />
               ) : (
                 <ul className={styles.list}>
@@ -181,6 +296,39 @@ export default function CustomerDashboard() {
         </div>
       </div>
     </div>
+  )
+}
+
+// The unfinished request: status, provider and ETA, one click from its page
+function ActiveRequestCard({ request }) {
+  const info = STATUS_INFO[request.status] ?? STATUS_INFO.REQUESTED
+  const showEta = ['ACCEPTED', 'ON_THE_WAY'].includes(request.status) && request.etaMinutes !== null
+  return (
+    <section className={`card ${styles.activeCard}`} aria-label="Your active request" aria-live="polite">
+      <span className={styles.activeIcon}>
+        <i className={`bi ${info.icon}`} aria-hidden="true" />
+      </span>
+      <div className={styles.rowMain}>
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <strong>{request.service.name}</strong>
+          <StatusBadge status={request.status} />
+        </div>
+        <div className={styles.rowSub}>
+          {request.provider
+            ? `${request.provider.name} · ${request.provider.phone}`
+            : (request.dispatch?.message ?? info.text)}
+        </div>
+      </div>
+      {showEta && (
+        <div className={styles.activeEta}>
+          <strong>{request.etaMinutes} min</strong>
+          <span>ETA</span>
+        </div>
+      )}
+      <Link to={`/customer/requests/${request.id}`} className="btn btn-primary">
+        Open <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
+      </Link>
+    </section>
   )
 }
 

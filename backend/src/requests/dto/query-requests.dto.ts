@@ -1,16 +1,22 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsDateString, IsEnum, IsOptional } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import {
   ReceiptCheckStatus,
   RequestStatus,
   ServiceCode,
 } from '../../common/enums';
-import { toUpperCase } from '../../common/validation';
+import { toUpperCase, trim } from '../../common/validation';
 
-// GET /api/requests/my?status=&page=&limit= (also /partners/me/requests).
+// GET /api/requests/my?status=&search=&page=&limit= (also /partners/me/requests).
 // page and limit come from PaginationQueryDto (inheritance).
 export class QueryRequestsDto extends PaginationQueryDto {
   @ApiPropertyOptional({ enum: RequestStatus })
@@ -20,6 +26,20 @@ export class QueryRequestsDto extends PaginationQueryDto {
     message: `status must be one of: ${Object.values(RequestStatus).join(', ')}`,
   })
   status?: RequestStatus;
+
+  // Day 8: the search box of the customer's request history. Matches the
+  // service name, the address, the plate number, the make or the model.
+  // Sent as a query PARAMETER (:search), never glued into the SQL.
+  @ApiPropertyOptional({
+    example: 'Blue Area',
+    maxLength: 60,
+    description: 'Part of the service, address, plate, make or model',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(60)
+  search?: string;
 }
 
 // GET /api/admin/requests?status=&service=&from=&to=&receipt=&page=&limit=

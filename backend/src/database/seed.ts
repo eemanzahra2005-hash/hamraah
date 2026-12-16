@@ -17,6 +17,7 @@
 // for the leaderboard, and for every completed demo request its payments,
 // wallet ledger (through the real WalletService.post), earning and review.
 // Each is created once: a request that already has payments is skipped.
+import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as bcrypt from 'bcryptjs';
 import * as fs from 'node:fs';
@@ -949,6 +950,56 @@ async function seedPaymentsAndReviews(
 
 // ---------- Run ----------
 
+// Day 6: the seeding itself, exported so that the e2e test fills its own
+// test database with exactly the same demo data (it passes its running app).
+export async function seedDemoData(app: INestApplicationContext) {
+  const dataSource = app.get(DataSource);
+
+  // bcrypt hash of the demo password, made once and shared by all demo accounts
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  const logins: LoginRow[] = [];
+
+  // Transaction: either everything is saved or nothing is (no half-seeded database)
+  await dataSource.transaction(async (manager) => {
+    const serviceTypes = await seedServiceTypes(manager);
+    await seedSettings(manager);
+    const specs = await seedVehicleSpecs(manager);
+    const admin = await seedDemoUsers(manager, passwordHash, specs, logins);
+    const partners = await seedPartners(manager, passwordHash, admin, logins);
+    await seedProviders(
+      manager,
+      passwordHash,
+      serviceTypes,
+      partners,
+      admin,
+      logins,
+    );
+  });
+
+  // Day 4: a SECOND transaction, after the first one is committed. The
+  // pricing strategy (taken from Nest's container with its injection token,
+  // like any service would get it) reads the settings through its own
+  // repository, which cannot see rows of a transaction that is still open.
+  const pricing = app.get<PricingStrategy>(PRICING_STRATEGY);
+  const cancellationFee = await app
+    .get(SettingsService)
+    .getNumber(SettingKey.CANCELLATION_FEE);
+  await dataSource.transaction((manager) =>
+    seedServiceRequests(manager, pricing, cancellationFee),
+  );
+
+  // Day 5: a THIRD transaction, for the same reason: EarningsService reads
+  // the commission percent through SettingsService (committed above).
+  await dataSource.transaction((manager) =>
+    seedPaymentsAndReviews(
+      manager,
+      app.get(WalletService),
+      app.get(EarningsService),
+    ),
+  );
+  return { summary, logins };
+}
+
 async function seed() {
   // Start Nest WITHOUT the HTTP server. We reuse the same .env, entities and
   // database connection as the API, and synchronize creates the tables on a first run.
@@ -957,51 +1008,7 @@ async function seed() {
   });
 
   try {
-    const dataSource = app.get(DataSource);
-
-    // bcrypt hash of the demo password, made once and shared by all demo accounts
-    const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
-    const logins: LoginRow[] = [];
-
-    // Transaction: either everything is saved or nothing is (no half-seeded database)
-    await dataSource.transaction(async (manager) => {
-      const serviceTypes = await seedServiceTypes(manager);
-      await seedSettings(manager);
-      const specs = await seedVehicleSpecs(manager);
-      const admin = await seedDemoUsers(manager, passwordHash, specs, logins);
-      const partners = await seedPartners(manager, passwordHash, admin, logins);
-      await seedProviders(
-        manager,
-        passwordHash,
-        serviceTypes,
-        partners,
-        admin,
-        logins,
-      );
-    });
-
-    // Day 4: a SECOND transaction, after the first one is committed. The
-    // pricing strategy (taken from Nest's container with its injection token,
-    // like any service would get it) reads the settings through its own
-    // repository, which cannot see rows of a transaction that is still open.
-    const pricing = app.get<PricingStrategy>(PRICING_STRATEGY);
-    const cancellationFee = await app
-      .get(SettingsService)
-      .getNumber(SettingKey.CANCELLATION_FEE);
-    await dataSource.transaction((manager) =>
-      seedServiceRequests(manager, pricing, cancellationFee),
-    );
-
-    // Day 5: a THIRD transaction, for the same reason: EarningsService reads
-    // the commission percent through SettingsService (committed above).
-    await dataSource.transaction((manager) =>
-      seedPaymentsAndReviews(
-        manager,
-        app.get(WalletService),
-        app.get(EarningsService),
-      ),
-    );
-
+    const { logins } = await seedDemoData(app);
     console.log(
       '\nSeed finished. Rows created / already in the database / demo logins repaired:',
     );
@@ -1013,7 +1020,10 @@ async function seed() {
   }
 }
 
-seed().catch((error: Error) => {
-  console.error(`Seed failed: ${error.message}`);
-  process.exitCode = 1;
-});
+// Only when started with "npm run seed", not when the e2e test imports it
+if (require.main === module) {
+  seed().catch((error: Error) => {
+    console.error(`Seed failed: ${error.message}`);
+    process.exitCode = 1;
+  });
+}

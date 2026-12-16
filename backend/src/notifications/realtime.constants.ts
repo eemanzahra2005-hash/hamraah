@@ -13,6 +13,9 @@ export const WS_EVENTS = {
   PROVIDER_LOCATION: 'provider:location', // the provider moved (live map)
   PAYMENT_UPDATED: 'payment:updated', // paid, failed, refunded, cash confirmed
   NOTIFICATION_NEW: 'notification:new', // a new row in GET /notifications/me
+  // Day 6: to the "admins" room
+  SOS_NEW: 'sos:new', // a customer pressed SOS
+  SOS_RESOLVED: 'sos:resolved', // an admin closed an SOS
 } as const;
 
 // Events the browser sends to the server
@@ -25,3 +28,6 @@ export const WS_MESSAGES = {
 // socket in it. Every user has a private room, every request has one.
 export const userRoom = (userId: string) => `user:${userId}`;
 export const requestRoom = (requestId: string) => `request:${requestId}`;
+// Day 6: every admin's socket joins this room, so an SOS reaches all
+// admins who are online with ONE emit
+export const ADMINS_ROOM = 'admins';

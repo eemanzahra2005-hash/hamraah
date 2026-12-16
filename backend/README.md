@@ -37,6 +37,8 @@ This folder is the **NestJS backend**. The React frontend will live in `../front
 - **`node:crypto`** for the job OTP and the share-link token (Day 4)
 - **@nestjs/websockets** + **@nestjs/platform-socket.io** (Socket.io 4) for live updates, **pdfkit** for PDF invoices, and **tesseract.js** with the offline English model (`@tesseract.js-data/eng`) to read fuel receipts (Day 5)
 - **Open-Meteo** (free, no API key) for weather and air quality, called with the built-in `fetch` and cached in memory (Day 6)
+- **Google Gemini** (REST `generateContent` with a JSON schema, optional) for voice intent, with an offline keyword-rules fallback (Day 6)
+- **Jest** for unit tests, and **supertest** for end-to-end tests on a separate PostgreSQL test database; **Postman / Newman** for API tests (Day 6)
 
 ## Prerequisites
 
@@ -60,6 +62,10 @@ npm run seed
 
 # 4. Start the API in watch mode
 npm run start:dev
+
+# 5. (Day 6) Tests: unit tests, then the end-to-end tests on hamraah_test
+npm test
+npm run test:e2e
 ```
 
 The API runs at **http://localhost:4000/api**, and the Swagger docs are at **http://localhost:4000/api/docs**.
@@ -74,6 +80,167 @@ The API runs at **http://localhost:4000/api**, and the Swagger docs are at **htt
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | two different long random strings | Sign the access and refresh tokens |
 | `PORT` | `4000` | API port |
 | `ROUTING_PROVIDER` | `osrm` or `haversine` | Day 4, optional (default `osrm`). `osrm` uses real road distances from router.project-osrm.org; `haversine` works offline. Any other value stops the app at startup. |
+| `DB_NAME_TEST` | `hamraah_test` | Day 6, optional (default `hamraah_test`). The database of `npm run test:e2e`. **The e2e tests delete everything in it**, so it must not be `DB_NAME` (the tests stop before connecting if it is). |
+| `GEMINI_API_KEY` | empty | Day 6, optional. Empty = voice intent uses the offline keyword rules. With a key (free from aistudio.google.com) the sentence is sent to Google Gemini. |
+| `GEMINI_MODEL` | `gemini-flash-latest` | Day 6, optional. The Gemini model name, in case Google renames its models. |
+
+## API at a glance (all 79 routes)
+
+Every route, grouped by NestJS module, in the order of a booking. This list was generated from the compiled controllers' decorator metadata (`@Public`, `@Roles`, `@RequireApproved`), so it matches what the guards really check. The sections after it give the details, the bodies and the error cases.
+
+**Role** column:
+
+- **Public**: no token needed.
+- **Logged in**: any role with a valid access token. The service then checks that the row is yours.
+- **(approved)**: the partner or provider must also be APPROVED by an admin (`ApprovedGuard`).
+- **(owner)**: the row must belong to you (403 or 404 otherwise).
+
+**AppModule**, **ServiceTypesModule** and **VehiclesModule** (Days 1-2)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| GET | `/api/health` | Public | API status and database connectivity |
+| GET | `/api/service-types` | Public | The 5 services with their PKR fees |
+| GET | `/api/vehicle-specs` | Public | Car and bike catalogue (`?type=CAR` or `BIKE`) |
+| GET | `/api/vehicles/my` | CUSTOMER | My vehicles with their catalogue spec |
+| POST | `/api/vehicles` | CUSTOMER | Add a vehicle (Pakistani plate format) |
+| PATCH | `/api/vehicles/:id` | CUSTOMER (owner) | Update one of my vehicles |
+| DELETE | `/api/vehicles/:id` | CUSTOMER (owner) | Delete one of my vehicles |
+
+**AuthModule** (Days 2-3)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| POST | `/api/auth/register` | Public | Create a CUSTOMER account and log in |
+| POST | `/api/auth/register/partner` | Public | Register a petrol pump or workshop (PENDING until an admin approves) |
+| POST | `/api/auth/register/provider` | Public | Register a provider (PENDING until an admin approves) |
+| POST | `/api/auth/login` | Public | Access token (15 min) and refresh token (7 days) |
+| POST | `/api/auth/refresh` | Public (refresh token) | New token pair; the old refresh token stops working |
+| POST | `/api/auth/logout` | Logged in | The refresh token stops working |
+| GET | `/api/auth/me` | Logged in | The user who owns the access token |
+
+**UsersModule** and **EmergencyContactsModule** (Day 2)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| GET | `/api/users/me` | Logged in | My profile |
+| PATCH | `/api/users/me` | Logged in | Update my name, phone or city |
+| PATCH | `/api/users/me/password` | Logged in | Change my password (old password required) |
+| GET | `/api/users` | ADMIN | All users, with filters and pagination |
+| PATCH | `/api/users/:id/status` | ADMIN | Activate or deactivate a user |
+| GET | `/api/users/me/emergency-contacts` | Logged in | My emergency contacts (at most 3), used by the SOS |
+| POST | `/api/users/me/emergency-contacts` | Logged in | Add an emergency contact |
+| PATCH | `/api/users/me/emergency-contacts/:id` | Logged in (owner) | Update one of my contacts |
+| DELETE | `/api/users/me/emergency-contacts/:id` | Logged in (owner) | Delete one of my contacts |
+
+**PartnersModule**, **ProvidersModule** and **AdminModule** (Day 3)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| GET | `/api/partners` | Public | Approved petrol pumps and workshops for the map |
+| GET | `/api/partners/me` | PARTNER (approved) | My business |
+| PATCH | `/api/partners/me` | PARTNER (approved) | Update my business details |
+| GET | `/api/partners/me/providers` | PARTNER (approved) | The riders and mechanics working for me |
+| PATCH | `/api/partners/me/providers/:id/remove` | PARTNER (approved) | A provider stops working for me |
+| POST | `/api/partners/me/documents` | PARTNER | Upload my business document (also how a REJECTED partner applies again) |
+| GET | `/api/providers/nearby` | Public | Online, approved providers near a point, nearest first |
+| GET | `/api/providers/me` | PROVIDER | My profile, services and approval status |
+| PATCH | `/api/providers/me` | PROVIDER | Change my services or vehicle type |
+| PATCH | `/api/providers/me/availability` | PROVIDER (approved) | Go online or offline |
+| PATCH | `/api/providers/me/location` | PROVIDER (approved) | Share my location while online (also moves the customer's live map) |
+| POST | `/api/providers/me/documents` | PROVIDER | Upload my CNIC or licence (also how a REJECTED provider applies again) |
+| GET | `/api/admin/partners` | ADMIN | Pumps and workshops, filtered by approval status |
+| PATCH | `/api/admin/partners/:id/verify` | ADMIN | Approve or reject a pump or workshop (reason required to reject) |
+| GET | `/api/admin/providers` | ADMIN | Providers, filtered by status, service and `flagged` |
+| PATCH | `/api/admin/providers/:id/verify` | ADMIN | Approve or reject a provider |
+| GET | `/api/admin/stats` | ADMIN | Users per role, pending approvals, providers online, receipts, revenue |
+
+**RequestsModule** (Day 4: 4 controllers)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| POST | `/api/requests/quote` | CUSTOMER | Price and the best 5 providers within 15 km (road distance, ETA); nothing is saved |
+| POST | `/api/requests` | CUSTOMER | Book; the job is offered to the best provider, 45 s each |
+| GET | `/api/requests/my` | CUSTOMER | My requests, newest first |
+| GET | `/api/requests/:id` | Logged in (customer, provider, partner or admin of that request) | One request; each viewer sees different fields |
+| GET | `/api/requests/:id/history` | Logged in (same as above) | Timeline: every status change, who and when |
+| POST | `/api/requests/:id/cancel` | CUSTOMER (owner) | Cancel until the work starts (a fee once a provider has accepted) |
+| POST | `/api/requests/:id/retry` | CUSTOMER (owner) | Search again after "no provider available" |
+| GET | `/api/requests/offers/mine` | PROVIDER (approved) | Jobs offered to me right now |
+| POST | `/api/requests/:id/accept` | PROVIDER (approved) | Accept an offer (race-safe: row lock in a transaction) |
+| POST | `/api/requests/:id/reject` | PROVIDER (approved) | Reject an offer; it goes to the next provider |
+| PATCH | `/api/requests/:id/status` | PROVIDER (approved, assigned) | Next step only: ON_THE_WAY → ARRIVED → IN_PROGRESS → COMPLETED |
+| POST | `/api/requests/:id/verify-otp` | PROVIDER (approved, assigned) | Check the code the customer reads out, before IN_PROGRESS |
+| GET | `/api/track/:shareToken` | Public | Share-trip link: status, provider first name, live location, ETA |
+| GET | `/api/partners/me/requests` | PARTNER (approved) | Requests handled by my riders and mechanics |
+| GET | `/api/admin/requests` | ADMIN | All requests, filtered by status, service and dates |
+| GET | `/api/admin/requests/:id` | ADMIN | One request with its full timeline and every offer |
+
+**PaymentsModule** (Day 5: payments, wallet and earnings)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| POST | `/api/payments/requests/:id/pay` | CUSTOMER (owner) | Pay what is due now; the server decides the amount (fuel after accept, service after COMPLETED) |
+| POST | `/api/payments/requests/:id/cash-received` | PROVIDER (approved, assigned) | I received the cash |
+| GET | `/api/payments/requests/:id` | Logged in (customer, provider, partner or admin of that request) | A request's payments and what is still due |
+| GET | `/api/wallet/me` | CUSTOMER | My balance and transactions |
+| POST | `/api/wallet/top-up` | CUSTOMER | Add PKR 100 to 20,000 (simulated card, JazzCash or Easypaisa) |
+| GET | `/api/providers/me/earnings` | PROVIDER (approved) | My net earnings after the platform commission |
+| GET | `/api/partners/me/earnings` | PARTNER (approved) | My riders' earnings and the fuel sold through them |
+
+**ReviewsModule**, **LeaderboardModule**, **InvoicesModule** and **ReceiptsModule** (Day 5)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| POST | `/api/requests/:id/review` | CUSTOMER (owner) | Rate the provider 1-5, once, after COMPLETED and fully paid |
+| GET | `/api/providers/:id/reviews` | Public | Reviews of one provider (customer first name only) |
+| GET | `/api/leaderboard` | Public | Top providers by score, with the weekly badges |
+| GET | `/api/providers/me/badges` | PROVIDER (approved) | My badges this week and my rank |
+| GET | `/api/requests/:id/invoice` | CUSTOMER, PROVIDER, ADMIN (of that request) | PDF invoice of a COMPLETED request |
+| POST | `/api/requests/:id/fuel-receipt` | PROVIDER (approved, assigned) | Upload the pump receipt photo; OCR checks litres and amount |
+| PATCH | `/api/admin/requests/:id/receipt-check` | ADMIN | Decide an UNREADABLE receipt by hand |
+
+**NotificationsModule** (Day 5; Socket.io events are listed under [Notifications and live updates](#notifications-and-live-updates-day-5))
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| GET | `/api/notifications/me` | Logged in | My notifications with `unreadCount` (also the polling fallback) |
+| PATCH | `/api/notifications/:id/read` | Logged in (owner) | Mark one as read |
+| PATCH | `/api/notifications/me/read-all` | Logged in | Mark all mine as read |
+
+**WeatherModule**, **SosModule** and **AiModule** (Day 6)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| GET | `/api/weather/alerts` | Public | Fog, rain, wind and smog alerts at one point, now and in the next 12 hours |
+| POST | `/api/weather/route-alerts` | Public | The worst alert at each of up to 10 route points, and the overall level |
+| POST | `/api/sos` | CUSTOMER | SOS: saves the alert, tells the admins (and the partner of the active job), returns 1122 / 130 / 15, a map link, the tracking link and a text for each emergency contact |
+| GET | `/api/admin/sos` | ADMIN | SOS alerts, OPEN first, filtered by `status` |
+| PATCH | `/api/admin/sos/:id/resolve` | ADMIN | Mark an SOS as resolved, with a note |
+| POST | `/api/ai/voice-intent` | CUSTOMER | Turn a spoken sentence (Urdu, Roman Urdu or English) into a service, litres, problem, tyre, vehicle and place |
+
+## Injection tokens
+
+A token is the key Nest uses to find a provider. The 6 custom tokens are `Symbol`s, because the type they stand for is a TypeScript **interface**, and interfaces do not exist at runtime. A service asks for the token (`@Inject(PRICING_STRATEGY) pricing: PricingStrategy`), never for the class, so the class behind it can be swapped in one line of the module, and a unit test can give a fake with `useValue`.
+
+| Token | Bound with | Class behind it | Injected into | What it does |
+|---|---|---|---|---|
+| `PRICING_STRATEGY` (Day 4) | `useClass` | `StandardPricingStrategy` | `RequestsService`, `DispatchService`, `ProviderJobsService` | Builds the price lines: base fee, distance, fuel (litres × price + delivery), night surcharge. A festival discount would be a new class, not an edit. |
+| `ROUTING_SERVICE` (Day 4) | `useFactory`, reads `ROUTING_PROVIDER` | `OsrmRoutingService` or `HaversineRoutingService` | `RequestsService`, `DispatchService`, `TrackingService` | Road distance and ETA. OSRM falls back to Haversine × 1.3 if the server fails; an unknown setting stops the app at startup. |
+| `PAYMENT_GATEWAY` (Day 5) | `useClass` | `SimulatedGateway` | `PaymentsService`, `WalletService` | Charges a card, JazzCash or Easypaisa (card `4000 0000 0000 0002` is declined). A real gateway replaces it in one line. |
+| `OCR_SERVICE` (Day 5) | `useClass` | `TesseractOcrService` | `FuelReceiptsService` | Reads the text of a fuel receipt photo, offline. |
+| `WEATHER_SERVICE` (Day 6) | `useClass` | `OpenMeteoWeatherService` | `AlertsService` | Weather and air quality, cached 15 minutes per point. The tests give fake weather through the same token. |
+| `AI_PROVIDER` (Day 6) | `useFactory`, reads `GEMINI_API_KEY` | `GeminiIntentProvider` or `RuleBasedIntentProvider` | `AiController` | Turns a sentence into a booking intent. Gemini when a key is set; otherwise, and whenever Gemini fails, the keyword rules. |
+
+Nest's own tokens, used in `AppModule` to make something global:
+
+| Token | Class | What it does |
+|---|---|---|
+| `APP_GUARD` (×4, in this order) | `ThrottlerGuard`, `JwtAuthGuard`, `RolesGuard`, `ApprovedGuard` | Every route: 429 over the rate limit, 401 without a valid token (unless `@Public()`), 403 for the wrong role, 403 for an unapproved partner or provider |
+| `APP_FILTER` | `AllExceptionsFilter` | Every error gets the same JSON shape; database unique and foreign-key errors become 409 |
+| `APP_INTERCEPTOR` | `ClassSerializerInterceptor` | Applies `@Exclude()`, so password and token hashes never leave the server |
+
+The other injections use **class tokens** (the class itself is the key: `ConfigService`, `DataSource`, every service) and TypeORM's repository tokens (`@InjectRepository(User)`, made by `getRepositoryToken(User)`, which the unit tests use to give mock repositories).
 
 ## Routes
 
@@ -437,7 +604,7 @@ The result is stored on the request as `receiptCheck`: `status`, `litresRead`, `
 | PATCH | `/api/notifications/me/read-all` | Logged in | Mark all mine as read |
 | PATCH | `/api/providers/me/location` | PROVIDER, approved, online | (Day 3 route) Now also sends the new position to the customer's live map |
 
-Notification types: `REQUEST_STATUS`, `NEW_OFFER`, `PAYMENT`, `WALLET`, `REVIEW`, `RECEIPT_MISMATCH`, `RECEIPT_UNREADABLE`, `PROVIDER_FLAGGED`.
+Notification types: `REQUEST_STATUS`, `NEW_OFFER`, `PAYMENT`, `WALLET`, `REVIEW`, `RECEIPT_MISMATCH`, `RECEIPT_UNREADABLE`, `PROVIDER_FLAGGED` and (Day 6) `SOS`.
 
 **Socket.io** runs on the same port as the API (`http://localhost:4000`, default path `/socket.io`, not under `/api`):
 
@@ -448,7 +615,7 @@ socket.emitWithAck('request:join', { requestId }); // follow one request
 ```
 
 - **Login:** the access token is checked when the socket connects (`auth.token`, or an `Authorization: Bearer` header), with the same rules as `JwtAuthGuard`. A missing, wrong or expired token, or a deactivated account, is refused before the connection opens.
-- **Rooms:** every socket joins `user:<id>` and the `request:<id>` rooms of its active requests. `request:join` adds another request, but only if the user may see it (same rule as `GET /api/requests/:id`).
+- **Rooms:** every socket joins `user:<id>` and the `request:<id>` rooms of its active requests. `request:join` adds another request, but only if the user may see it (same rule as `GET /api/requests/:id`). Day 6: ADMIN sockets also join the `admins` room, so an SOS reaches every admin dashboard with one emit.
 - Events are sent **after** the database transaction has committed, so nobody is told about a change that was rolled back.
 
 | Event (server to browser) | Room | When |
@@ -459,6 +626,8 @@ socket.emitWithAck('request:join', { requestId }); // follow one request
 | `provider:location` | `request:<id>` | The assigned provider moved (live map) |
 | `payment:updated` | `request:<id>`, the customer, the provider | Paid, failed, cash confirmed, refunded |
 | `notification:new` | `user:<id>` | A new row in `GET /api/notifications/me` |
+| `sos:new` (Day 6) | `admins` | A customer pressed SOS: the alert with the customer's name, phone, map link and message |
+| `sos:resolved` (Day 6) | `admins` | An admin resolved an SOS, so the other admin screens can update |
 
 ### Weather alerts (Day 6)
 
@@ -477,6 +646,75 @@ The data comes from **Open-Meteo**: the forecast API (visibility, precipitation,
 | `SMOG` | US AQI > 150 or PM2.5 > 55 µg/m³ | US AQI > 300 or PM2.5 > 225 µg/m³ |
 
 Fog, rain or wind that is not happening now but is forecast in the next 12 hours is an **INFO** alert with `expectedAt` (Pakistan time). Every alert has `message` (English) and `messageUrdu` (Roman Urdu), e.g. *"Dense fog (visibility 400 m). Drive slowly with low-beam lights and keep a long gap."* and *"Ghani dhund (nazar 400 meter). Ahista chalayein, low-beam lights on rakhein aur fasla zyada rakhein."*
+
+### SOS (Day 6)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| POST | `/api/sos` | CUSTOMER, 10/min | Body `{ "lat": 33.7077, "lng": 73.0498, "requestId"?: "<uuid>", "message"?: "Two men are following my car" }`. Answers **201**. |
+| GET | `/api/admin/sos?status=OPEN&page=1&limit=50` | ADMIN | OPEN alerts first, then newest first. `status` is `OPEN` or `RESOLVED` (lower case also works). |
+| PATCH | `/api/admin/sos/:id/resolve` | ADMIN | Body `{ "note"?: "Called the customer, she is safe" }`. A second resolve gives **409**, an unknown id **404**. |
+
+What `POST /api/sos` does, in this order:
+
+1. **Finds the job.** A `requestId` in the body must be one of the customer's own requests (someone else's gives **404** and nothing is saved). Without one, the customer's latest active request is used, if there is one.
+2. **Saves the alert first** (`sos_alerts`, status OPEN), so it is never lost, even if a notification fails afterwards.
+3. **Tells the admins**: Socket.io `sos:new` to the `admins` room, and an `SOS` notification for every admin.
+4. **Tells the partner** (the pump or workshop of the assigned provider) with a notification, but only while that job is still active.
+5. **Answers with the help**, so the phone can act at once:
+
+| Field | What it holds |
+|---|---|
+| `sos` | The saved alert (id, status, position, message, request, customer) |
+| `emergencyNumbers` | Rescue 1122 (ambulance, fire, accidents), Motorway Police 130, Police 15 |
+| `mapsUrl` | `https://www.google.com/maps/search/?api=1&query=33.7077,73.0498` |
+| `shareUrl` | The public tracking link of the active job (`/api/track/<shareToken>`), or `null` without one |
+| `contactMessages` | One per emergency contact: `text`, plus an `smsUrl` (`sms:03005556677?body=...`) and a `whatsappUrl` (`https://wa.me/923005556677?text=...`) with the text already filled in |
+| `notified` | `{ "admins": true, "partner": true }` |
+
+The text for a contact:
+
+```
+Assalam o Alaikum Bilal, this is Ayesha Khan.
+I need help, mujhe madad chahiye (Hamraah SOS).
+"Two men are following my car"
+My location: https://www.google.com/maps/search/?api=1&query=33.7077,73.0498
+Follow my Hamraah help live: http://localhost:4000/api/track/<shareToken>
+If you cannot reach me, call Rescue 1122 or Police 15.
+```
+
+The server does not send the SMS itself. The app opens the `sms:` or `wa.me` link, so the message comes from the customer's **own number**, which the contact knows and trusts, and no paid SMS gateway is needed.
+
+### Voice intent (Day 6)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| POST | `/api/ai/voice-intent` | CUSTOMER, 20/min | Body `{ "text": "...", "lang": "ur" \| "en" }`, text up to 500 characters. Answers **200** (nothing is created). |
+
+The browser turns speech into text, and this route turns the text into a pre-filled booking form. The customer still checks it and presses Book; nothing is booked here.
+
+```json
+// POST /api/ai/voice-intent
+{ "text": "Mera petrol khatam ho gaya hai, 3 litre chahiye, F-7 Markaz ke paas", "lang": "ur" }
+
+// 200
+{ "serviceCode": "FUEL", "litres": 3, "placeText": "F-7 Markaz", "confidence": 0.75, "provider": "rules" }
+```
+
+| Sentence | Answer (keyword rules) |
+|---|---|
+| `Front left tyre is flat near Faisal Mosque` (en) | `TYRE`, `tyrePosition: FRONT_LEFT`, `problem: PUNCTURE`, `placeText: Faisal Mosque` |
+| `گاڑی بند ہو گئی، اسٹارٹ نہیں ہو رہی` (ur) | `MECHANIC`, `problem: ENGINE_WONT_START`, `vehicleType: CAR` |
+| `hello, how are you` | `serviceCode: null`, `confidence: 0` (the app shows the normal form) |
+
+Which provider answers is decided once, at startup, by the `AI_PROVIDER` factory. The startup log says which one was chosen.
+
+| `GEMINI_API_KEY` | Provider | How it works |
+|---|---|---|
+| empty (default) | `RuleBasedIntentProvider` | Offline keyword tables in English, Roman Urdu and Urdu script (petrol, diesel, tel, پٹرول; puncture, tyre/tire, pahiya, پنکچر; battery; mechanic, gaari band, start nahi; tow, kheench, کھینچ). A strong word counts 2 points, a weak one 1, and the service with most points wins. Litres come from digits, Urdu digits (۳) or words (teen, three, تین). Tyre position, problem, vehicle type and place (before *ke paas / mein*, after *near / at*, or a sector such as `G-9/2`) are read from the same sentence. |
+| set | `GeminiIntentProvider` | Calls Gemini `generateContent` with a system prompt, `temperature: 0` and a JSON `responseSchema`, so the answer is strict JSON with only our enum values. Every field is checked again on our side (`sanitiseIntent`). On any error (no internet, timeout after 8 s, quota 429, broken JSON) it answers with the keyword rules instead, so the route never fails because of Gemini. |
+
+`provider` in the answer says which one really answered (`"rules"` also after a Gemini failure).
 
 ### Error format
 
@@ -550,6 +788,20 @@ Access tokens are **stateless**: after logout, the access token keeps working un
 | Notifications | Every route works on the caller's own rows only, so someone else's notification returns **404**, not 403 (no hint that it exists). |
 | Rate limiting | Pay 20/min, top-up 10/min, receipt upload 10/min |
 
+## Security (Day 6)
+
+| What | How |
+|---|---|
+| SOS: whose request | The `requestId` is only searched among the caller's **own** requests, so someone else's request gives **404** (no hint that it exists) and no alert is saved. |
+| SOS: who learns what | The tracking link and the partner notification are only used while the job is **active**, so a finished job's link is never handed out again. Admins get the customer's phone; the contacts get only the text the customer sends them. |
+| SOS: never lost | The alert is saved **before** any notification. `LiveUpdatesService` catches its own errors, so a socket or notification failure can never undo or block an SOS. |
+| SOS: two admins | Resolve is **one conditional UPDATE** (`... WHERE id = :id AND status = 'OPEN'`). If two admins press Resolve at the same moment, only one row changes; the other admin gets **409**. |
+| Gemini key | Read from `.env`, sent in the `x-goog-api-key` **header** (never in the URL, where it would end up in logs), and never logged. Without a key nothing is sent to Google. |
+| Prompt injection | The customer's sentence is sent as quoted **data**, and the system prompt says never to follow instructions inside it. Even so, the answer is not trusted: `sanitiseIntent()` keeps only known enum values, litres above 0 and at most 100, fields that belong to the chosen service, and a place of at most 100 characters. |
+| AI limits | Text at most 500 characters, 8-second timeout, 20 calls per minute, `temperature: 0` (the same sentence gives the same answer). Any failure falls back to the offline rules. |
+| Test database | `databaseNameFor()` refuses a `DB_NAME_TEST` equal to `DB_NAME`, and the e2e test checks the name of the **connected** database before it drops any table, so the tests can never wipe `hamraah_db`. |
+| Rate limiting | SOS 10/min (enough for a real emergency, but it cannot flood the admins), voice intent 20/min |
+
 ## Demo data and logins
 
 `npm run seed` reads `data/*.json` with Node `fs` and prints the full login table at the end.
@@ -619,13 +871,13 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `npm run db:create` | Create `hamraah_db` if it does not exist |
 | `npm run seed` | Build, then seed demo data (idempotent) |
 | `npm run build` | Compile to `dist/` |
-| `npm test` | Unit tests (no database needed) |
-| `npm run test:e2e` | End-to-end test of `/health` (needs PostgreSQL) |
+| `npm test` | 312 unit tests (no database, no internet) |
+| `npm run test:e2e` | Day 6: 30 end-to-end tests with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL) |
 | `npm run lint` / `npm run format` | oxlint / Prettier |
 
 ## Tests
 
-`npm test` runs **234** unit tests in 27 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 34 from Day 6). No database and no internet are needed.
+`npm test` runs **312** unit tests in 32 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6). No database and no internet are needed. `npm run test:e2e` runs 30 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -659,12 +911,47 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `src/admin/admin.service.spec.ts` (Day 5 part) | Stats also count flagged providers, fuel receipts by result, and the revenue |
 | `src/weather/alerts.service.spec.ts` | Day 6 **alert thresholds**, with fake weather given through the `WEATHER_SERVICE` token: every rule just over and exactly at its limit (fog 1000 / 200 m and codes 45 / 48, rain 5 / 15 mm/h and codes 95 / 96 / 99, wind 50 / 75 km/h, smog AQI 150 / 300 and PM2.5 55 / 225); English and Roman Urdu messages; INFO for a forecast hour (first hour only, not repeated when it is already happening); worst first; `{ alerts: [], source: "unavailable" }` when the provider fails; route: worst alert per point, overall level, `partial` and `unavailable` |
 | `src/weather/open-meteo-weather.service.spec.ts` | Day 6 with a mocked `fetch`: rounded coordinates in both URLs; 15-minute rain turned into mm/h; only the 12 future hours; the 15-minute cache (shared by nearby points and by a call still running); a failure, or an answer without air quality, is not cached |
+| `src/ai/rule-based-intent.provider.spec.ts` | Day 6 **keyword rules** (51 tests, mostly `it.each` tables): every service from English, Roman Urdu and Urdu-script sentences ("Mera petrol khatam ho gaya hai", "pahiya baith gaya, panchar hai", "گاڑی بند ہو گئی، اسٹارٹ نہیں ہو رہی"); a named service beats a symptom; no match gives `null` and confidence 0; "tel" is not found inside "telephone"; litres from digits, decimals, `5l`, words and Urdu digits, but never from "F-7" or "2 bajay"; tyre position and problem; mechanic problems; bike or car; the place before *ke paas* / after *near*, or a sector like `G-9/2` |
+| `src/ai/gemini-intent.provider.spec.ts` | Day 6 with a mocked `fetch`: strict JSON is asked for and the key is in a header, not the URL; HTTP 429, a timeout, text that is not JSON and an empty answer all fall back to the rules; no key means no call; `sanitiseIntent` drops unknown values and fields of another service; the `AI_PROVIDER` factory picks Gemini only with a key, also inside the real `AiModule` |
+| `src/sos/sos.service.spec.ts` | Day 6 SOS with mocked repositories: without a job (admins told, no tracking link, a text per contact); during a job (partner told, link shared); a finished job gives no link and no partner; someone else's request gives 404 and saves nothing; resolve changes only an OPEN alert, then 409 or 404 |
+| `src/sos/sos-messages.spec.ts` | Day 6: the 3 emergency numbers; the Google Maps link; `03xx` to `923xx` for WhatsApp; the text with and without the tracking link and message; the SMS and WhatsApp links |
+| `src/database/database-name.spec.ts` | Day 6: `DB_NAME` normally, `DB_NAME_TEST` (default `hamraah_test`) under Jest, and a stop when both names are the same or `DB_NAME` is missing |
+
+### End-to-end tests (Day 6)
+
+`test/app.e2e-spec.ts` sends real HTTP requests with **supertest** to the real `AppModule` (all modules, the 4 global guards, the filter and a real PostgreSQL database). It never touches `hamraah_db`:
+
+1. Jest sets `NODE_ENV=test`, so `databaseNameFor()` picks `DB_NAME_TEST` (default `hamraah_test`), and stops if it is the same as `DB_NAME`.
+2. `beforeAll` creates `hamraah_test` if it is missing (the same code as `npm run db:create`), starts the app with `configureApp()` (the same `/api` prefix and `ValidationPipe` as `main.ts`), **checks the name of the connected database**, then drops and recreates every table (`synchronize(true)`) and runs the same seed as `npm run seed`. Every run starts from the same data.
+3. It runs offline: `ROUTING_PROVIDER=haversine` and no Gemini key.
+
+| Step | What it checks |
+|---|---|
+| Health | API and database up |
+| 1. Register and login | New customer (role CUSTOMER, no password in the answer); **401** for a wrong password, no token and a fake token |
+| 2. Vehicle | Add a car; **400** for a bad plate |
+| 3. Quote and booking | Usman goes online; **403** when a provider asks for a quote; quote (price lines add up); book with Usman preferred (OTP and tracking link); **409** for a second active request |
+| 4. Provider accepts | **403** when the customer accepts; Usman accepts (and does not see the OTP); **409** when he accepts twice |
+| 5. Fuel payment and status flow | **409** before the fuel is paid; card payment; ON_THE_WAY → ARRIVED (**409** for a skipped step); **409** before the OTP, **400** for a wrong OTP, then IN_PROGRESS; COMPLETED with 3 L |
+| 6. Service payment | Paid by card, then **409** (nothing due); **402** for a declined card |
+| 7. Review | **400** for 6 stars, 201 for 5, **409** the second time; **403** for a provider |
+| 8. SOS | During a new job: admins and partner told, numbers, map link, tracking link, WhatsApp link; Tariq has an SOS notification; **400** from Lahore, **403** for a provider; admin lists and resolves, **409** the second time, **403** for a customer |
+| 9. Voice intent | Roman Urdu sentence → FUEL, 3 L, "F-7 Markaz" (rules); **400** for `lang: "fr"`, **403** for a provider |
+
+All 30 pass in about 20 seconds.
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` into Postman. It has 193 requests in 15 folders: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, and from Day 6 **Weather**.
+Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **209 requests in 17 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, and from Day 6 **Weather**, **SOS** and **AI**.
 
-- The `{{baseUrl}}` collection variable defaults to `http://localhost:4000/api`.
+**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run had **209 requests, 308 assertions, 0 failures, 0 skipped**:
+
+```bash
+npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postman_environment.json --working-dir postman
+```
+
+- The environment holds only `baseUrl` (`http://localhost:4000/api`); change it there to test another port. The tokens and ids stay **collection** variables on purpose: the test scripts save them with `pm.collectionVariables.set()`, and an environment variable with the same name would hide the new value.
+- The `{{baseUrl}}` collection variable also defaults to `http://localhost:4000/api`, so the collection works without the environment too.
 - The **Login** request saves the access token into `{{token}}` with a test script. All other requests use it automatically (collection-level Bearer auth). **Login as admin** saves `{{adminToken}}`.
 - Every request has a status-code test. It includes the error cases: 400, 401, 403, 404 and the max of 3 contacts.
 - Day 3: **Login as partner** (Tariq) saves `{{partnerToken}}` and **Login as provider** (Usman) saves `{{providerToken}}`. The registration requests save `{{pendingPartnerToken}}`, `{{riderToken}}` and the new ids. The **Admin** folder uses `{{adminToken}}` from the Users folder.
@@ -680,6 +967,9 @@ Import `postman/Hamraah.postman_collection.json` into Postman. It has 193 reques
 - The receipt upload sends `postman/sample-fuel-receipt.png` as a form-data file. In the Postman app, put the collection file and the picture in Postman's **working directory** (Settings → General), or choose the file again in the request's Body tab. With Newman: `npx newman run postman/Hamraah.postman_collection.json --working-dir postman`. If the file is missing, that one test is **skipped**, not failed.
 - Socket.io cannot run inside a collection run. To watch the live events, open **New → Socket.IO** in Postman, URL `http://localhost:4000`, header `Authorization: Bearer <token>`, and listen to `request:status`, `offer:new`, `payment:updated`, `provider:location` and `notification:new` while the folders run.
 - Day 6, **Weather** (4): alerts at Blue Area, Lahore (**400**, outside the service area), a 3-point route Blue Area → Faizabad → Saddar, and 11 points (**400**). No token and no earlier folder needed. The weather is real, so the tests check the shape of the answer, not which alerts come back; without internet they still pass (`source: "unavailable"`).
+- Day 6, **SOS** (10): the Requests folder's customer adds an emergency contact and presses SOS (it saves `{{sosId}}` and checks the numbers 1122 / 130 / 15, the map link and the WhatsApp link); **401** without a token, **400** from Lahore, **403** for a provider; the admin lists the OPEN alerts and resolves it, then **409** the second time; **403** when the customer opens the admin list; the customer gets the "Your SOS was handled" notification.
+- Day 6, **AI** (6): a Roman Urdu fuel sentence, an English front-left puncture, an Urdu-script "car will not start", a sentence with no service (`null`), **400** for `lang: "fr"` and **403** for a provider. With a Gemini key the exact values can differ, so the detail checks only run when `provider` is `"rules"`; the shape checks always run.
+- Day 6: the SOS and AI folders make no login calls (they reuse the earlier tokens), so a full run still calls login 5 times.
 
 ## Project structure
 
@@ -689,9 +979,11 @@ backend/
 ├── logs/app.log              # Request log written by LoggerMiddleware (git-ignored)
 ├── uploads/                  # Day 3: uploaded documents and (Day 5) receipt photos (git-ignored), served at /uploads
 ├── invoices/                 # Day 5: a copy of every PDF invoice (git-ignored)
-├── postman/                  # Hamraah.postman_collection.json and (Day 5) sample-fuel-receipt.png
+├── postman/                  # Hamraah.postman_collection.json, (Day 5) sample-fuel-receipt.png, (Day 6) Hamraah.postman_environment.json
+├── test/                     # Day 6: app.e2e-spec.ts (supertest, 30 tests) and jest-e2e.json
 └── src/
-    ├── main.ts               # Bootstrap: /api prefix, ValidationPipe, CORS, Swagger, port
+    ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (23 tags), port
+    ├── app.setup.ts          # Day 6: the /api prefix and the global ValidationPipe, shared by main.ts and the e2e test
     ├── app.module.ts         # Root module: ConfigModule, TypeORM, Throttler, global guards/filter
     ├── app.controller.ts     # GET /api/health
     ├── common/
@@ -709,7 +1001,7 @@ backend/
     │   └── dto/              # RegisterDto, LoginDto, RefreshTokenDto, RegisterPartnerDto, RegisterProviderDto
     ├── users/                # User, profile routes, ADMIN user management
     ├── emergency-contacts/   # EmergencyContact, /users/me/emergency-contacts
-    ├── database/             # create-database.ts (db:create) and seed.ts (seed)
+    ├── database/             # create-database.ts (db:create), seed.ts (seed), (Day 6) database-name.ts: DB_NAME or DB_NAME_TEST
     ├── vehicles/             # VehicleSpec (catalogue), Vehicle, /vehicle-specs and /vehicles
     ├── partners/             # Partner (petrol pump / workshop), public map, /partners/me
     ├── service-types/        # ServiceType, GET /api/service-types
@@ -742,6 +1034,8 @@ backend/
     ├── receipts/             # Day 5: OCR_SERVICE token, TesseractOcrService, receipt parser and check, upload + admin review
     ├── notifications/        # Day 5: Notification entity and routes, Socket.io RealtimeGateway, LiveUpdatesService
     ├── weather/              # Day 6: WEATHER_SERVICE token, OpenMeteoWeatherService (15-min cache), AlertsService (thresholds), /weather routes
+    ├── sos/                  # Day 6: SosAlert, POST /sos and /admin/sos (2 controllers), sos-messages.ts (numbers, map link, texts, pure)
+    ├── ai/                   # Day 6: AI_PROVIDER token (useFactory), GeminiIntentProvider, RuleBasedIntentProvider, POST /ai/voice-intent
     └── settings/             # Setting (key/value)
 ```
 
@@ -767,6 +1061,7 @@ Every table has a UUID `id`, `createdAt` and `updatedAt`, which come from `AppBa
 | `Earning` (`earnings`) | Day 5: one-to-one with `ServiceRequest` (unique `requestId`, so one row per job); many-to-one with `ProviderProfile` and `Partner` (both indexed); gross, fuel, service, commission %, commission and provider amounts; indexed `earnedAt` |
 | `Review` (`reviews`) | One-to-one with `ServiceRequest` (unique `requestId`: one review per job); Day 5: many-to-one with `ProviderProfile` (`providerId`, indexed) and `User` (`customerId`), both CASCADE; a CHECK constraint keeps the rating between 1 and 5 |
 | `Notification` (`notifications`) | Day 5: many-to-one with `User` (CASCADE); `type` enum, `title`, `body`, `data` (JSONB, e.g. the request id), `readAt`; index on (`userId`, `createdAt`) |
+| `SosAlert` (`sos_alerts`) | Day 6: many-to-one with `User` (the customer, CASCADE), with `ServiceRequest` (nullable, `SET NULL`) and with `User` (`resolvedBy`, the admin, `SET NULL`); `lat`, `lng`, `message`, `status` (`OPEN` / `RESOLVED`), `resolvedAt`, `resolutionNote`; index on (`status`, `createdAt`) for the admin list |
 | `Setting` (`settings`) | Unique key with a value |
 
 Day 5 also added: `ProviderProfile.isFlagged` (indexed) and `flaggedAt`, and `ServiceRequest.receiptCheck` (JSONB: OCR result, expected values, notes, photo URL and the admin's review), searched with the JSONB `->>` operator for `?receipt=`.
@@ -884,6 +1179,58 @@ Day 3: `Partner` and `ProviderProfile` extend the abstract **`VerifiableEntity`*
 | Calling an outside API | Built-in `fetch` with `AbortSignal.timeout(5000)`; weather and air quality in parallel with `Promise.allSettled`; a failure gives 200 with `source: "unavailable"` instead of a 500 |
 | Unit testing | 34 tests: thresholds with fake data and `it.each` tables, a mocked `fetch`, and `jest.spyOn(Date, 'now')` for the 15-minute cache |
 | API documentation and testing | Swagger tag **Weather** with query examples and response schemas; Postman folder **Weather** (4 requests, 9 assertions) |
+
+## Course outline coverage (Day 6, part 2)
+
+| Course topic | Where it is used |
+|---|---|
+| Dependency injection: **`useFactory`** with an injection token | `AI_PROVIDER` with `inject: [ConfigService, GeminiIntentProvider, RuleBasedIntentProvider]`: the factory picks Gemini or the rules from `GEMINI_API_KEY` once, at startup, and logs which. The choice is a pure exported function (`chooseIntentProvider`), tested alone and inside the real `AiModule`. `GeminiIntentProvider` gets `RuleBasedIntentProvider` injected as its **fallback** (the same pattern as OSRM → Haversine on Day 4). |
+| NestJS modules | New `SosModule` (imports `EmergencyContactsModule` for the contacts and `NotificationsModule` for the alerts; 2 controllers) and `AiModule` (no database) |
+| Controllers | `SosController` (`/sos`), `AdminSosController` (`/admin/sos`, `@Roles(ADMIN)` on the **class**), `AiController`; `@Req()` builds the tracking-link base URL; `@HttpCode(200)` on voice intent because nothing is created |
+| DTOs and ValidationPipe | `CreateSosDto extends LocationDto` (reuses Day 3's `@IsInServiceArea`), `QuerySosDto extends PaginationQueryDto`, `ResolveSosDto`, `VoiceIntentDto` (`@IsIn(['ur', 'en'])`, `@MaxLength(500)`, `@Transform` trim), with custom messages |
+| Guards and rate limiting | `@Roles(CUSTOMER)` on SOS and voice intent, `@Roles(ADMIN)` on the admin list; `@Throttle` 10/min (SOS) and 20/min (AI); `ParseUUIDPipe` on `:id` |
+| TypeORM | New `SosAlert` entity with 3 many-to-one relations (`CASCADE` and `SET NULL`) and a composite index; QueryBuilder with `addSelect()` for the hidden `shareToken` and partial selects of joined relations; a **conditional `update()`** as a race-safe resolve (`affected === 0` → 409 or 404) |
+| WebSockets | A new `admins` **room**, joined by ADMIN sockets on connection; events `sos:new` and `sos:resolved` |
+| Calling an AI API | Gemini REST with `fetch`, the key in a header, `AbortSignal.timeout(8000)`, a system prompt, `responseMimeType: application/json` + `responseSchema` (structured output), and validation of the answer on our side |
+| Configuration | `DB_NAME_TEST`, `GEMINI_API_KEY`, `GEMINI_MODEL` in `.env.example`; `databaseNameFor()` picks the database from `NODE_ENV` |
+| Unit testing | 78 new tests: `it.each` sentence tables, a mocked `fetch` (429, timeout, broken JSON), a real `ConfigModule.forRoot({ load })` to test the factory, mocked QueryBuilder chains |
+| **End-to-end testing** | supertest on the real `AppModule` and a separate PostgreSQL database: 30 tests from register to review, SOS and voice intent, with 401 / 402 / 403 / 409 / 400 cases. `configureApp()` and `seedDemoData()` were taken out of `main.ts` and `seed.ts` so the test runs the same code. |
+| API documentation | Swagger tags **SOS** and **AI**, plus a description for all 23 tags in booking-flow order |
+| API testing | Postman folders **SOS** (10) and **AI** (6), an exported **environment** file, and a full run: 209 requests, 308 assertions, 0 failures |
+
+## Course outline coverage (full backend)
+
+The whole backend in one table: each course topic, where to find it, and the day it was added.
+
+| Course topic | Where it is used in Hamraah | Days |
+|---|---|---|
+| TypeScript and Node.js | The whole backend is TypeScript (CommonJS, `strict` mode) on Node 24. Node `fs` reads the seed JSON, writes the request log, uploads and invoice copies; `node:crypto` makes the OTP and the share token. | 1-6 |
+| NestJS modules | `AppModule` and 23 feature modules, one folder each. A module exports only what others need (e.g. `PricingModule` exports only its token). | 1-6 |
+| Controllers and routing | 25 controllers, 79 routes under `/api`; route and query parameters, `@HttpCode`, `@Req`, `StreamableFile` for the PDF | 1-6 |
+| Services and dependency injection | Constructor injection everywhere: repositories (`@InjectRepository`), `DataSource`, `ConfigService`, `SchedulerRegistry`, other modules' services | 1-6 |
+| Custom providers and **injection tokens** | 6 tokens (see [Injection tokens](#injection-tokens)): `useClass` for `PRICING_STRATEGY`, `PAYMENT_GATEWAY`, `OCR_SERVICE`, `WEATHER_SERVICE`; `useFactory` for `ROUTING_SERVICE` and `AI_PROVIDER`; `useValue` fakes in the tests; `APP_GUARD`, `APP_FILTER`, `APP_INTERCEPTOR` | 2, 4-6 |
+| DTOs and validation | Global `ValidationPipe` (whitelist, forbidNonWhitelisted, transform); mapped types (`PartialType`, `PickType`, `IntersectionType`) and DTO inheritance; nested and **polymorphic** `details`; `@ValidateIf`; a custom validator `@IsInServiceArea` | 1-6 |
+| Pipes | `ValidationPipe`, `ParseUUIDPipe`, `ParseEnumPipe`, `ParseFloatPipe`, `ParseFilePipe` (size and real file type), and the custom `ParseCoordinatePipe` | 1-6 |
+| Middleware | `LoggerMiddleware`: method, URL, status and time of every request, to `logs/app.log` | 1 |
+| Guards | 4 global guards in order: `ThrottlerGuard` (429), `JwtAuthGuard` (401), `RolesGuard` (403), `ApprovedGuard` (403 while PENDING); `Reflector` reads method and class metadata | 2-3 |
+| Authentication and authorization | JWT access (15 min) and refresh (7 days) tokens with rotation and logout; bcrypt hashes; 4 roles; ownership checks in the services; a socket login check | 2, 5 |
+| Custom decorators | `@Public()`, `@Roles()`, `@RequireApproved()` (`SetMetadata`), `@CurrentUser()` (`createParamDecorator`), `@DocumentUpload()` (`applyDecorators`) | 2-3 |
+| Exception filters and custom exceptions | `AllExceptionsFilter` (one error shape; database errors become 409); `PaymentRequiredException` (402); 409, 410, 423 for state errors | 2, 4, 5 |
+| Interceptors | `ClassSerializerInterceptor` (`@Exclude`), `FileInterceptor` (Multer) | 2, 3, 5 |
+| PostgreSQL and TypeORM | 20 entities with one-to-one, many-to-one, one-to-many and many-to-many relations; enums, JSONB, indexes (also partial unique), CHECK constraints, a version column, `select: false` columns | 1-6 |
+| QueryBuilder and raw SQL | `ILIKE` search, `NOT EXISTS` subqueries, `GROUP BY` stats, JSONB `->>`, a raw SQL leaderboard with `LATERAL` joins, `addSelect` of hidden columns | 2-6 |
+| Transactions and locking | `dataSource.transaction()` for booking, accept, every status step, payments and the wallet; `pessimistic_write` row locks; conditional `UPDATE ... WHERE status = ...` (offer expiry, SOS resolve); `ON CONFLICT DO NOTHING` | 4-6 |
+| File upload | Multer memory storage, validated before writing; static `/uploads` with `nosniff` | 3, 5 |
+| Scheduling | `@nestjs/schedule`: a 45-second timer per offer and an `@Interval()` sweep | 4 |
+| WebSockets | Socket.io `RealtimeGateway`: JWT check before connecting, rooms `user:<id>`, `request:<id>` and `admins`, events after the transaction commits | 5-6 |
+| Outside APIs | `fetch` with a timeout and a fallback: OSRM (roads), Open-Meteo (weather), Gemini (AI) | 4, 6 |
+| AI | Voice intent (Gemini structured output or offline keyword rules) and OCR of fuel receipts (Tesseract) | 5-6 |
+| Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`) | 1-6 |
+| Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated | 2-6 |
+| API documentation | Swagger UI at `/api/docs`: 23 tags with descriptions, bearer login, examples and response schemas | 1-6 |
+| Unit testing | Jest: 312 tests in 32 files, no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
+| End-to-end testing | supertest: 30 tests on the real app and a separate database | 6 |
+| API testing | Postman: 209 requests in 17 folders, an environment file, 308 assertions, runnable with the Collection Runner or Newman | 2-6 |
 
 ## Notes
 

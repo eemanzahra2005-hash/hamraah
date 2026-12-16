@@ -1,12 +1,40 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
 import { FRONTEND_ORIGIN } from './notifications/realtime.constants';
 import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads/uploads.constants';
+
+// Swagger groups (the @ApiTags of the controllers), in this order
+const SWAGGER_TAGS: [string, string][] = [
+  ['Health', 'Is the API (and the database) up?'],
+  ['Auth', 'Register, login, refresh, logout (JWT)'],
+  ['Users', 'My profile; ADMIN: all users'],
+  ['Emergency Contacts', 'Up to 3 people who get the SOS text'],
+  ['Vehicle Specs', 'Public car and bike catalogue'],
+  ['Vehicles', 'CUSTOMER: my cars and bikes'],
+  ['Service Types', 'The 5 services and their base prices'],
+  ['Partners', 'Petrol pumps and workshops'],
+  ['Providers', 'Riders, mechanics, tow drivers; nearby search'],
+  ['Admin', 'ADMIN: approvals, requests, dashboard'],
+  ['Requests', 'Quote, book, dispatch, job steps, OTP'],
+  ['Tracking', 'Public tracking link for family'],
+  ['Payments', 'Pay a request, cash, refunds'],
+  ['Wallet', 'CUSTOMER: balance and top-up'],
+  ['Earnings', 'Provider and partner earnings'],
+  ['Reviews', 'Stars and comments after a job'],
+  ['Leaderboard', 'Rankings and badges'],
+  ['Invoices', 'PDF invoice of a job'],
+  ['Fuel receipts', 'Receipt photo OCR check'],
+  ['Notifications', 'My notifications (bell icon)'],
+  ['Weather', 'Public fog / rain / wind / smog alerts'],
+  ['SOS', 'Emergency button; ADMIN: SOS list'],
+  ['AI', 'Voice sentence -> booking form'],
+];
 
 async function bootstrap() {
   // NestExpressApplication: the Express version of the app, which can
@@ -14,8 +42,9 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
 
-  // Every route starts with /api, e.g. /api/health
-  app.setGlobalPrefix('api');
+  // The /api prefix and the global ValidationPipe (Day 6: moved to
+  // app.setup.ts, so the e2e tests use exactly the same settings)
+  configureApp(app);
 
   // Day 3: uploaded documents are served as static files from backend/uploads,
   // e.g. http://localhost:4000/uploads/provider-<uuid>.pdf (no /api prefix).
@@ -30,18 +59,6 @@ async function bootstrap() {
       res.setHeader('X-Content-Type-Options', 'nosniff'),
   });
 
-  // Global ValidationPipe: checks every DTO before it reaches a controller
-  // - whitelist: removes fields that are not in the DTO
-  // - forbidNonWhitelisted: returns 400 if unknown fields are sent
-  // - transform: converts plain JSON / query strings into DTO class instances
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
-
   // Allow the React frontend (Vite dev server) to call this API from the browser.
   // Day 5: the same origin is allowed by the Socket.io gateway (one constant).
   app.enableCors({ origin: FRONTEND_ORIGIN, credentials: true });
@@ -49,7 +66,7 @@ async function bootstrap() {
   // Swagger: interactive API docs at /api/docs, with an "Authorize" button for JWT tokens.
   // addBearerAuth() defines the "bearer" scheme; @ApiBearerAuth() on a controller
   // makes Swagger send "Authorization: Bearer <token>" for its routes.
-  const swaggerConfig = new DocumentBuilder()
+  const swaggerBuilder = new DocumentBuilder()
     .setTitle('Hamraah API')
     .setDescription(
       'AI-Powered On-Demand Fuel & Roadside Assistance Platform.\n\n' +
@@ -59,9 +76,16 @@ async function bootstrap() {
         'and notifications. Live updates use Socket.io on the same port: connect with ' +
         '{ auth: { token: "<accessToken>" } } and listen for request:status, offer:new, ' +
         'provider:location, payment:updated and notification:new. Without a socket, poll ' +
-        'GET /api/requests/:id and GET /api/notifications/me.',
+        'GET /api/requests/:id and GET /api/notifications/me.\n\n' +
+        'Day 6: weather alerts, SOS (admins also receive sos:new and sos:resolved on the socket) ' +
+        'and the voice intent (Gemini, or offline keyword rules).',
     )
-    .setVersion('1.0')
+    .setVersion('1.0');
+  // Day 6: the groups in the order of a booking, each with one line of help
+  for (const [name, description] of SWAGGER_TAGS) {
+    swaggerBuilder.addTag(name, description);
+  }
+  const swaggerConfig = swaggerBuilder
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',

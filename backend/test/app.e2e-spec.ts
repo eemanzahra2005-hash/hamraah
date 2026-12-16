@@ -1,34 +1,522 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-// End-to-end test: boots the real app, so PostgreSQL must be running.
-import { Test, TestingModule } from '@nestjs/testing';
+// Day 6: END-TO-END tests. The REAL app (all modules, guards, pipes,
+// PostgreSQL) answers real HTTP calls made with supertest, in the order a
+// real customer, provider and admin would make them.
+//
+// Its own database: Jest sets NODE_ENV=test, so AppModule connects to
+// DB_NAME_TEST (default hamraah_test), never to the demo data in DB_NAME.
+// Every run: create that database if needed -> drop and re-create all
+// tables -> fill them with the normal demo seed -> run the flow.
+// Needs PostgreSQL running (the same login as in .env). No internet:
+// routing uses the offline Haversine estimate and the voice intent the
+// keyword rules.
 import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/app.setup';
+import { createDatabaseIfMissing } from '../src/database/create-database';
+import { databaseNameFor } from '../src/database/database-name';
+import { seedDemoData } from '../src/database/seed';
 
-describe('Health (e2e)', () => {
+const DEMO_PASSWORD = 'Demo@123';
+// The customer waits in F-6; Usman (fuel rider, seeded) is in Blue Area
+const customerSpot = { lat: 33.7077, lng: 73.0498 };
+
+describe('Hamraah API (e2e)', () => {
   let app: INestApplication<App>;
+  const api = () => request(app.getHttpServer());
+  const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
+  // Filled in by the steps, used by the next ones (the tests run in order)
+  const state = {
+    customerToken: '',
+    providerToken: '',
+    partnerToken: '',
+    adminToken: '',
+    vehicleId: '',
+    fuelType: '',
+    providerId: '',
+    requestId: '',
+    otp: '',
+    shareToken: '',
+    sosId: '',
+  };
+
+  const login = async (email: string, password = DEMO_PASSWORD) => {
+    const res = await api()
+      .post('/api/auth/login')
+      .send({ email, password })
+      .expect(200);
+    return res.body.accessToken as string;
+  };
+
+  beforeAll(async () => {
+    // Offline and predictable: no OSRM, no Gemini
+    process.env.ROUTING_PROVIDER = 'haversine';
+    process.env.GEMINI_API_KEY = '';
+
+    const testDb = databaseNameFor(process.env); // NODE_ENV=test here
+    await createDatabaseIfMissing(testDb);
+
+    const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
-
-    app = moduleFixture.createNestApplication();
+    app = moduleRef.createNestApplication({ logger: ['error'] });
+    configureApp(app); // the same /api prefix and ValidationPipe as main.ts
     await app.init();
+
+    // Safety check BEFORE deleting anything: connected to the test database?
+    const dataSource = app.get(DataSource);
+    expect(dataSource.options.database).toBe(testDb);
+    expect(dataSource.options.database).not.toBe(process.env.DB_NAME);
+    await dataSource.synchronize(true); // true = drop every table first
+    await seedDemoData(app);
   });
 
-  it('/health (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/health')
-      .expect(200)
-      .expect((res) => {
-        expect(res.body.status).toBe('ok');
-        expect(res.body.database).toBe('up');
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it('GET /api/health: the API and the database are up', async () => {
+    const res = await api().get('/api/health').expect(200);
+    expect(res.body).toMatchObject({ status: 'ok', database: 'up' });
+  });
+
+  describe('1. Register and login', () => {
+    it('registers a new customer (role CUSTOMER, no password in the answer)', async () => {
+      const res = await api()
+        .post('/api/auth/register')
+        .send({
+          name: 'E2E Customer',
+          email: 'e2e.customer@example.com',
+          phone: '03001230000',
+          password: 'E2eTest2026',
+          city: 'Islamabad',
+        })
+        .expect(201);
+      expect(res.body.accessToken).toEqual(expect.any(String));
+      expect(JSON.stringify(res.body)).not.toContain('passwordHash');
+    });
+
+    it('logs in, and refuses a wrong password (401)', async () => {
+      state.customerToken = await login(
+        'e2e.customer@example.com',
+        'E2eTest2026',
+      );
+      await api()
+        .post('/api/auth/login')
+        .send({ email: 'e2e.customer@example.com', password: 'Wrong2026' })
+        .expect(401);
+      const me = await api()
+        .get('/api/auth/me')
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(me.body.role).toBe('CUSTOMER');
+    });
+
+    it('401 without a token or with a fake one', async () => {
+      await api().get('/api/auth/me').expect(401);
+      await api().get('/api/auth/me').set(bearer('not.a.jwt')).expect(401);
+    });
+  });
+
+  describe('2. Vehicle', () => {
+    it('adds a car from the catalogue', async () => {
+      const specs = await api().get('/api/vehicle-specs?type=CAR').expect(200);
+      const spec = specs.body[0];
+      state.fuelType = spec.fuelType;
+
+      const res = await api()
+        .post('/api/vehicles')
+        .set(bearer(state.customerToken))
+        .send({
+          specId: spec.id,
+          year: 2021,
+          plateNumber: 'ICT-4321',
+          colour: 'White',
+        })
+        .expect(201);
+      state.vehicleId = res.body.id;
+    });
+
+    it('400 for a bad plate number (ValidationPipe)', async () => {
+      await api()
+        .post('/api/vehicles')
+        .set(bearer(state.customerToken))
+        .send({ specId: state.vehicleId, year: 2021, plateNumber: '1234-ABC' })
+        .expect(400);
+    });
+  });
+
+  describe('3. Quote and booking', () => {
+    it('the provider (Usman, fuel rider) goes online in Blue Area', async () => {
+      state.providerToken = await login('usman@hamraah.pk');
+      const me = await api()
+        .get('/api/providers/me')
+        .set(bearer(state.providerToken))
+        .expect(200);
+      state.providerId = me.body.id;
+      await api()
+        .patch('/api/providers/me/availability')
+        .set(bearer(state.providerToken))
+        .send({ isOnline: true })
+        .expect(200);
+      await api()
+        .patch('/api/providers/me/location')
+        .set(bearer(state.providerToken))
+        .send({ lat: 33.7121, lng: 73.0583 })
+        .expect(200);
+    });
+
+    const fuelOrder = () => ({
+      vehicleId: state.vehicleId,
+      serviceCode: 'FUEL',
+      details: { litres: 3, fuelType: state.fuelType },
+      ...customerSpot,
+    });
+
+    it('403: a provider cannot ask for a quote (RolesGuard)', async () => {
+      await api()
+        .post('/api/requests/quote')
+        .set(bearer(state.providerToken))
+        .send(fuelOrder())
+        .expect(403);
+    });
+
+    it('quotes 3 L of fuel: Usman is offered, price lines add up', async () => {
+      const res = await api()
+        .post('/api/requests/quote')
+        .set(bearer(state.customerToken))
+        .send(fuelOrder())
+        .expect(200);
+      const usman = res.body.providers.find(
+        (p: { providerId: string }) => p.providerId === state.providerId,
+      );
+      expect(usman).toBeDefined();
+      const sum = usman.price.breakdown.reduce(
+        (total: number, line: { amount: number }) => total + line.amount,
+        0,
+      );
+      expect(usman.price.total).toBeCloseTo(sum, 2);
+    });
+
+    it('books it with Usman preferred: SEARCHING, OTP and tracking link', async () => {
+      const res = await api()
+        .post('/api/requests')
+        .set(bearer(state.customerToken))
+        .send({
+          ...fuelOrder(),
+          address: 'F-6 Markaz, near Super Market',
+          preferredProviderId: state.providerId,
+        })
+        .expect(201);
+      expect(res.body.status).toBe('SEARCHING');
+      expect(res.body.otp.code).toMatch(/^\d{4}$/);
+      state.requestId = res.body.id;
+      state.otp = res.body.otp.code;
+      state.shareToken = res.body.shareToken;
+    });
+
+    it('409: a second active request is refused', async () => {
+      await api()
+        .post('/api/requests')
+        .set(bearer(state.customerToken))
+        .send({ ...fuelOrder(), address: 'Again' })
+        .expect(409);
+    });
+  });
+
+  describe('4. Provider accepts', () => {
+    it('403: the customer cannot accept a job', async () => {
+      await api()
+        .post(`/api/requests/${state.requestId}/accept`)
+        .set(bearer(state.customerToken))
+        .expect(403);
+    });
+
+    it('Usman accepts: ACCEPTED, and he does not see the OTP', async () => {
+      const res = await api()
+        .post(`/api/requests/${state.requestId}/accept`)
+        .set(bearer(state.providerToken))
+        .expect(200);
+      expect(res.body.status).toBe('ACCEPTED');
+      expect(res.body.otp).not.toHaveProperty('code');
+    });
+
+    it('409: accepting twice', async () => {
+      await api()
+        .post(`/api/requests/${state.requestId}/accept`)
+        .set(bearer(state.providerToken))
+        .expect(409);
+    });
+  });
+
+  describe('5. Payment of the fuel, then the status flow with the OTP', () => {
+    const step = (status: string, extra: object = {}) =>
+      api()
+        .patch(`/api/requests/${state.requestId}/status`)
+        .set(bearer(state.providerToken))
+        .send({ status, ...extra });
+
+    it('409: the rider cannot leave before the fuel is paid', async () => {
+      await step('ON_THE_WAY').expect(409);
+    });
+
+    it('the customer pays the fuel by card (simulated gateway)', async () => {
+      const res = await api()
+        .post(`/api/payments/requests/${state.requestId}/pay`)
+        .set(bearer(state.customerToken))
+        .send({ method: 'CARD', cardNumber: '4242 4242 4242 4242' })
+        .expect(201);
+      expect(res.body.payment).toMatchObject({
+        type: 'FUEL_PREPAY',
+        status: 'PAID',
       });
+    });
+
+    it('ON_THE_WAY -> ARRIVED; skipping a step is 409', async () => {
+      await step('ARRIVED').expect(409); // must be ON_THE_WAY first
+      await step('ON_THE_WAY').expect(200);
+      await step('ARRIVED').expect(200);
+    });
+
+    it('IN_PROGRESS needs the OTP: 409 before, 400 for a wrong one, then OK', async () => {
+      await step('IN_PROGRESS').expect(409);
+      const wrong = state.otp === '0000' ? '1111' : '0000';
+      await api()
+        .post(`/api/requests/${state.requestId}/verify-otp`)
+        .set(bearer(state.providerToken))
+        .send({ otp: wrong })
+        .expect(400);
+      await api()
+        .post(`/api/requests/${state.requestId}/verify-otp`)
+        .set(bearer(state.providerToken))
+        .send({ otp: state.otp })
+        .expect(200);
+      await step('IN_PROGRESS').expect(200);
+    });
+
+    it('COMPLETED with 3 L delivered', async () => {
+      const res = await step('COMPLETED', { litresDelivered: 3 }).expect(200);
+      expect(res.body.status).toBe('COMPLETED');
+      expect(res.body.finalPrice).toBeGreaterThan(0);
+    });
   });
 
-  afterEach(async () => {
-    await app.close();
+  describe('6. Payment of the service', () => {
+    it('the service part is due, paid by card, then nothing is due (409)', async () => {
+      const before = await api()
+        .get(`/api/payments/requests/${state.requestId}`)
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(before.body.summary.nextPayment.type).toBe('SERVICE');
+
+      const res = await api()
+        .post(`/api/payments/requests/${state.requestId}/pay`)
+        .set(bearer(state.customerToken))
+        .send({ method: 'CARD', cardNumber: '4242 4242 4242 4242' })
+        .expect(201);
+      expect(res.body.summary.fullyPaid).toBe(true);
+
+      await api()
+        .post(`/api/payments/requests/${state.requestId}/pay`)
+        .set(bearer(state.customerToken))
+        .send({ method: 'CARD', cardNumber: '4242 4242 4242 4242' })
+        .expect(409);
+    });
+
+    it('402: a declined card (custom exception)', async () => {
+      await api()
+        .post('/api/wallet/top-up')
+        .set(bearer(state.customerToken))
+        .send({
+          amount: 1000,
+          method: 'CARD',
+          cardNumber: '4000 0000 0000 0002',
+        })
+        .expect(402);
+    });
+  });
+
+  describe('7. Review', () => {
+    it('400 for 6 stars, 201 for 5, 409 the second time', async () => {
+      const url = `/api/requests/${state.requestId}/review`;
+      await api()
+        .post(url)
+        .set(bearer(state.customerToken))
+        .send({ rating: 6 })
+        .expect(400);
+      const res = await api()
+        .post(url)
+        .set(bearer(state.customerToken))
+        .send({ rating: 5, comment: 'Fast and polite' })
+        .expect(201);
+      expect(res.body.review.rating).toBe(5);
+      await api()
+        .post(url)
+        .set(bearer(state.customerToken))
+        .send({ rating: 4 })
+        .expect(409);
+    });
+
+    it('403: a provider cannot write a review', async () => {
+      await api()
+        .post(`/api/requests/${state.requestId}/review`)
+        .set(bearer(state.providerToken))
+        .send({ rating: 1 })
+        .expect(403);
+    });
+  });
+
+  describe('8. SOS (Day 6)', () => {
+    it('adds an emergency contact for the SOS text', async () => {
+      await api()
+        .post('/api/users/me/emergency-contacts')
+        .set(bearer(state.customerToken))
+        .send({ name: 'Bilal Khan', phone: '03005556677', relation: 'BROTHER' })
+        .expect(201);
+    });
+
+    it('during a new job, SOS tells the admins and the partner and returns the help', async () => {
+      // a second booking, accepted by Usman (a Tariq Petroleum rider)
+      const booked = await api()
+        .post('/api/requests')
+        .set(bearer(state.customerToken))
+        .send({
+          vehicleId: state.vehicleId,
+          serviceCode: 'FUEL',
+          details: { litres: 2, fuelType: state.fuelType },
+          ...customerSpot,
+          address: 'F-6 Markaz',
+          preferredProviderId: state.providerId,
+        })
+        .expect(201);
+      await api()
+        .post(`/api/requests/${booked.body.id}/accept`)
+        .set(bearer(state.providerToken))
+        .expect(200);
+
+      const res = await api()
+        .post('/api/sos')
+        .set(bearer(state.customerToken))
+        .send({ ...customerSpot, message: 'Two men are following my car' })
+        .expect(201);
+
+      expect(res.body.sos).toMatchObject({
+        status: 'OPEN',
+        requestId: booked.body.id,
+      });
+      expect(
+        res.body.emergencyNumbers.map((e: { number: string }) => e.number),
+      ).toEqual(['1122', '130', '15']);
+      expect(res.body.mapsUrl).toBe(
+        'https://www.google.com/maps/search/?api=1&query=33.7077,73.0498',
+      );
+      expect(res.body.shareUrl).toMatch(/\/api\/track\/.+/);
+      expect(res.body.notified).toEqual({ admins: true, partner: true });
+      expect(res.body.contactMessages).toHaveLength(1);
+      expect(res.body.contactMessages[0].text).toContain(res.body.mapsUrl);
+      expect(res.body.contactMessages[0].whatsappUrl).toContain(
+        'wa.me/923005556677',
+      );
+      state.sosId = res.body.sos.id;
+
+      // the customer cancels that second job (still before ON_THE_WAY)
+      await api()
+        .post(`/api/requests/${booked.body.id}/cancel`)
+        .set(bearer(state.customerToken))
+        .send({ reason: 'Safe now, going home' })
+        .expect(200);
+    });
+
+    it('the partner (Tariq) got an SOS notification', async () => {
+      state.partnerToken = await login('tariq@hamraah.pk');
+      const res = await api()
+        .get('/api/notifications/me')
+        .set(bearer(state.partnerToken))
+        .expect(200);
+      expect(
+        res.body.data.some((n: { type: string }) => n.type === 'SOS'),
+      ).toBe(true);
+    });
+
+    it('400 outside the service area, 403 for a provider', async () => {
+      await api()
+        .post('/api/sos')
+        .set(bearer(state.customerToken))
+        .send({ lat: 31.5204, lng: 74.3587 })
+        .expect(400);
+      await api()
+        .post('/api/sos')
+        .set(bearer(state.providerToken))
+        .send(customerSpot)
+        .expect(403);
+    });
+
+    it('ADMIN lists the OPEN alert and resolves it; twice is 409; a customer gets 403', async () => {
+      state.adminToken = await login('admin@hamraah.pk');
+      const list = await api()
+        .get('/api/admin/sos?status=OPEN')
+        .set(bearer(state.adminToken))
+        .expect(200);
+      expect(list.body.data.map((s: { id: string }) => s.id)).toContain(
+        state.sosId,
+      );
+
+      await api()
+        .get('/api/admin/sos')
+        .set(bearer(state.customerToken))
+        .expect(403);
+
+      const resolved = await api()
+        .patch(`/api/admin/sos/${state.sosId}/resolve`)
+        .set(bearer(state.adminToken))
+        .send({ note: 'Called the customer, she is safe' })
+        .expect(200);
+      expect(resolved.body).toMatchObject({
+        status: 'RESOLVED',
+        resolutionNote: 'Called the customer, she is safe',
+      });
+      await api()
+        .patch(`/api/admin/sos/${state.sosId}/resolve`)
+        .set(bearer(state.adminToken))
+        .send({})
+        .expect(409);
+    });
+  });
+
+  describe('9. Voice intent (Day 6)', () => {
+    it('Roman Urdu: petrol, 3 litres, a place (keyword rules)', async () => {
+      const res = await api()
+        .post('/api/ai/voice-intent')
+        .set(bearer(state.customerToken))
+        .send({
+          text: 'Mera petrol khatam ho gaya hai, 3 litre chahiye, F-7 Markaz ke paas',
+          lang: 'ur',
+        })
+        .expect(200);
+      expect(res.body).toMatchObject({
+        serviceCode: 'FUEL',
+        litres: 3,
+        placeText: 'F-7 Markaz',
+        provider: 'rules',
+      });
+    });
+
+    it('400 for a wrong lang, 403 for a provider', async () => {
+      await api()
+        .post('/api/ai/voice-intent')
+        .set(bearer(state.customerToken))
+        .send({ text: 'petrol', lang: 'fr' })
+        .expect(400);
+      await api()
+        .post('/api/ai/voice-intent')
+        .set(bearer(state.providerToken))
+        .send({ text: 'petrol', lang: 'en' })
+        .expect(403);
+    });
   });
 });

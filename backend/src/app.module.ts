@@ -11,6 +11,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminModule } from './admin/admin.module';
+import { AiModule } from './ai/ai.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -19,6 +20,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
+import { databaseNameFor } from './database/database-name';
 import { EmergencyContactsModule } from './emergency-contacts/emergency-contacts.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { LeaderboardModule } from './leaderboard/leaderboard.module';
@@ -31,6 +33,7 @@ import { RequestsModule } from './requests/requests.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { ServiceTypesModule } from './service-types/service-types.module';
 import { SettingsModule } from './settings/settings.module';
+import { SosModule } from './sos/sos.module';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 import { WeatherModule } from './weather/weather.module';
@@ -51,7 +54,13 @@ import { WeatherModule } from './weather/weather.module';
         port: Number(config.getOrThrow<string>('DB_PORT')),
         username: config.getOrThrow<string>('DB_USERNAME'),
         password: config.getOrThrow<string>('DB_PASSWORD'),
-        database: config.getOrThrow<string>('DB_NAME'),
+        // Day 6: DB_NAME, or DB_NAME_TEST when Jest runs the e2e tests
+        // (NODE_ENV=test), so the tests never touch the demo data
+        database: databaseNameFor({
+          NODE_ENV: config.get<string>('NODE_ENV'),
+          DB_NAME: config.get<string>('DB_NAME'),
+          DB_NAME_TEST: config.get<string>('DB_NAME_TEST'),
+        }),
         // Every entity registered with TypeOrmModule.forFeature() is loaded automatically
         autoLoadEntities: true,
         // DEVELOPMENT ONLY: creates/updates tables to match the entities on startup.
@@ -91,6 +100,8 @@ import { WeatherModule } from './weather/weather.module';
     ReceiptsModule, // fuel receipt OCR (tesseract.js)
     NotificationsModule, // notifications + Socket.io gateway
     WeatherModule, // Day 6: fog / smog / rain / wind alerts (Open-Meteo)
+    SosModule, // Day 6: SOS button + admin SOS list
+    AiModule, // Day 6: voice intent (Gemini or keyword rules)
     SettingsModule,
     AdminModule, // Day 3: approvals and dashboard stats
   ],

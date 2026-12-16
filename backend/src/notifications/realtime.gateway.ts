@@ -31,6 +31,7 @@ import {
 import { viewerOf, ViewerIds } from '../requests/request-view';
 import { UsersService } from '../users/users.service';
 import {
+  ADMINS_ROOM,
   FRONTEND_ORIGIN,
   requestRoom,
   userRoom,
@@ -153,6 +154,8 @@ export class RealtimeGateway
     try {
       const rooms = [
         userRoom(user.id),
+        // Day 6: admins also join "admins", where SOS alerts are sent
+        ...(user.role === Role.ADMIN ? [ADMINS_ROOM] : []),
         ...(await this.activeRequestIds(user)).map(requestRoom),
       ];
       await socket.join(rooms);

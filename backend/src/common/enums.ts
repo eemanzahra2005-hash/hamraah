@@ -189,6 +189,7 @@ export enum NotificationType {
   RECEIPT_MISMATCH = 'RECEIPT_MISMATCH', // fuel receipt does not match the order
   RECEIPT_UNREADABLE = 'RECEIPT_UNREADABLE', // OCR could not read it: admin checks
   PROVIDER_FLAGGED = 'PROVIDER_FLAGGED', // rating fell below 3.0
+  SOS = 'SOS', // Day 6: a customer pressed SOS (admins, the job's partner)
 }
 
 // Result of comparing a fuel receipt (OCR) with the order
@@ -196,4 +197,12 @@ export enum ReceiptCheckStatus {
   MATCH = 'MATCH', // litres and amount within 5%
   MISMATCH = 'MISMATCH', // at least one is more than 5% off
   UNREADABLE = 'UNREADABLE', // OCR could not read both numbers
+}
+
+// ---------- Day 6 ----------
+
+// An SOS alert stays OPEN until an admin has dealt with it
+export enum SosStatus {
+  OPEN = 'OPEN',
+  RESOLVED = 'RESOLVED',
 }

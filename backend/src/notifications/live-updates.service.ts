@@ -10,13 +10,35 @@ import {
   PaymentType,
   RequestStatus,
   ServiceCode,
+  SosStatus,
 } from '../common/enums';
 import { RequestOffer } from '../requests/entities/request-offer.entity';
 import { ServiceRequest } from '../requests/entities/service-request.entity';
 import { JOB_STATUSES } from '../requests/request-state-machine';
 import { NotificationsService } from './notifications.service';
 import { RealtimeGateway } from './realtime.gateway';
-import { requestRoom, userRoom, WS_EVENTS } from './realtime.constants';
+import {
+  ADMINS_ROOM,
+  requestRoom,
+  userRoom,
+  WS_EVENTS,
+} from './realtime.constants';
+
+// Day 6: what admins see about one SOS (live event and GET /admin/sos)
+export interface SosEvent {
+  id: string;
+  status: SosStatus;
+  lat: number;
+  lng: number;
+  mapsUrl: string;
+  message: string | null;
+  requestId: string | null;
+  customer: { id: string; name: string; phone: string };
+  createdAt: Date;
+  resolvedAt: Date | null;
+  resolvedBy: { id: string; name: string } | null;
+  resolutionNote: string | null;
+}
 
 // The fields of a payment that the live event and the messages need
 export interface PaymentEvent {
@@ -283,6 +305,52 @@ export class LiveUpdatesService {
     } catch (error) {
       this.logError('provider location', error);
       return null;
+    }
+  }
+
+  // ---------- Day 6: SOS ----------
+
+  // A customer pressed SOS: a live "sos:new" to every admin online (the
+  // "admins" room), a notification for every admin (also the ones offline),
+  // and one for the partner whose rider/mechanic is on the customer's job.
+  async sosRaised(sos: SosEvent, partnerUserId: string | null) {
+    try {
+      this.gateway.emit([ADMINS_ROOM], WS_EVENTS.SOS_NEW, sos);
+      const message = {
+        type: NotificationType.SOS,
+        body: `${sos.message ?? 'Needs help now.'} Location: ${sos.mapsUrl}`,
+        data: { sosId: sos.id, requestId: sos.requestId },
+      };
+      await this.notifications.notifyAdmins({
+        ...message,
+        title: `SOS from ${sos.customer.name}`,
+      });
+      if (partnerUserId) {
+        await this.notifications.notify([partnerUserId], {
+          ...message,
+          title: `SOS on one of your jobs: ${sos.customer.name}`,
+        });
+      }
+    } catch (error) {
+      this.logError('SOS', error);
+    }
+  }
+
+  // An admin closed the SOS: other admins' lists update live, and the
+  // customer is told that someone dealt with it
+  async sosResolved(sos: SosEvent) {
+    try {
+      this.gateway.emit([ADMINS_ROOM], WS_EVENTS.SOS_RESOLVED, sos);
+      await this.notifications.notify([sos.customer.id], {
+        type: NotificationType.SOS,
+        title: 'Your SOS was handled',
+        body:
+          sos.resolutionNote ??
+          'Hamraah support has dealt with your SOS. Call 1122 if you still need help.',
+        data: { sosId: sos.id, requestId: sos.requestId },
+      });
+    } catch (error) {
+      this.logError('SOS resolved', error);
     }
   }
 

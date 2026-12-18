@@ -217,3 +217,13 @@ export enum ProviderDocumentType {
   LICENCE = 'LICENCE', // driving licence
   PHOTO = 'PHOTO', // profile photo (an image, never a PDF)
 }
+
+// ---------- Day 12 ----------
+
+// How urgent a dashboard warning light is, worst first. The UI colours:
+// STOP_NOW = danger red, SERVICE_SOON = warning yellow, INFO = info blue.
+export enum WarningSeverity {
+  STOP_NOW = 'STOP_NOW', // stop safely, do not drive on
+  SERVICE_SOON = 'SERVICE_SOON', // drive carefully, see a mechanic soon
+  INFO = 'INFO', // a reminder, not a fault
+}

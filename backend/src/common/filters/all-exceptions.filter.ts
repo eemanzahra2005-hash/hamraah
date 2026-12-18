@@ -6,6 +6,7 @@ import {
   HttpException,
   HttpStatus,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { QueryFailedError } from 'typeorm';
@@ -32,9 +33,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const { statusCode, message } = this.toStatusAndMessage(exception);
 
+    // Day 12: a 503 we throw on purpose ("the warning-light detector is not
+    // trained yet / down, try again later") is expected, not a bug: one
+    // warning line, no stack trace.
+    if (exception instanceof ServiceUnavailableException) {
+      this.logger.warn(
+        `${request.method} ${request.originalUrl}: 503 ${exception.message}`,
+      );
+    }
     // 5xx means a bug on our side: log the full stack trace so it can be fixed.
     // The client only gets a generic message (no internal details leak out).
-    if (statusCode >= 500) {
+    else if (statusCode >= 500) {
       this.logger.error(
         `${request.method} ${request.originalUrl} failed`,
         exception instanceof Error ? exception.stack : String(exception),

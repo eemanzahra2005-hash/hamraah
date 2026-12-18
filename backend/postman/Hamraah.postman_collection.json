@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Hamraah API (Day 10)",
-    "description": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C\n\nAuth, Users, Vehicles, Emergency Contacts, (Day 3) Partners, Providers and Admin, (Day 4) Requests, and (Day 5) Wallet, Payments, Reviews, Leaderboard, Invoices and Notifications, (Day 6) Weather, SOS and AI, and (Day 9) Live tracking.\n\n1. Start the API (npm run start:dev) and run the seed (npm run seed).\n2. Check the collection variable baseUrl (default http://localhost:4000/api).\n3. Run the folders in order (Auth first): the login requests save the tokens into {{token}}, {{adminToken}}, {{partnerToken}} and {{providerToken}}. The Admin folder needs the Users, Partners and Providers folders to have run first; the Requests folder needs all of them.\n\nEvery request has a status-code test. Login and register are limited to 5 requests per minute, so wait one minute before running the whole collection again.\n\nDay 5: run the new folders after Requests (they reuse its customer, its finished fuel job and Usman). The receipt OCR request uploads postman/sample-fuel-receipt.png: set Postman's working directory to the backend/postman folder (Settings -> General), or pick the file by hand; with newman add --working-dir postman. Run npm run seed first (commission setting, flagged provider Nasir).\n\nRun the whole collection in order with the Collection Runner (or newman). Optional: import Hamraah.postman_environment.json and pick the \"Hamraah (local)\" environment; it only sets baseUrl (the tokens stay collection variables, saved by the login requests).\n\nDay 6: the SOS and AI folders reuse the Requests-folder customer, Usman and the admin. The Weather folder needs no token and no earlier folder (it calls Open-Meteo; without internet it still answers 200 with source \"unavailable\").\n\nDay 9: the Live tracking folder (provider location, route + ETA, the public share-page route, the demo simulation) runs last and reuses the Requests-folder customer, Usman and the admin. Two Payments-folder requests show that the customer may now upload the fuel receipt too.",
+    "name": "Hamraah API (Day 12)",
+    "description": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C\n\nAuth, Users, Vehicles, Emergency Contacts, (Day 3) Partners, Providers and Admin, (Day 4) Requests, and (Day 5) Wallet, Payments, Reviews, Leaderboard, Invoices and Notifications, (Day 6) Weather, SOS and AI, and (Day 9) Live tracking.\n\n1. Start the API (npm run start:dev) and run the seed (npm run seed).\n2. Check the collection variable baseUrl (default http://localhost:4000/api).\n3. Run the folders in order (Auth first): the login requests save the tokens into {{token}}, {{adminToken}}, {{partnerToken}} and {{providerToken}}. The Admin folder needs the Users, Partners and Providers folders to have run first; the Requests folder needs all of them.\n\nEvery request has a status-code test. Login and register are limited to 5 requests per minute, so wait one minute before running the whole collection again.\n\nDay 5: run the new folders after Requests (they reuse its customer, its finished fuel job and Usman). The receipt OCR request uploads postman/sample-fuel-receipt.png: set Postman's working directory to the backend/postman folder (Settings -> General), or pick the file by hand; with newman add --working-dir postman. Run npm run seed first (commission setting, flagged provider Nasir).\n\nRun the whole collection in order with the Collection Runner (or newman). Optional: import Hamraah.postman_environment.json and pick the \"Hamraah (local)\" environment; it only sets baseUrl (the tokens stay collection variables, saved by the login requests).\n\nDay 6: the SOS and AI folders reuse the Requests-folder customer, Usman and the admin. The Weather folder needs no token and no earlier folder (it calls Open-Meteo; without internet it still answers 200 with source \"unavailable\").\n\nDay 9: the Live tracking folder (provider location, route + ETA, the public share-page route, the demo simulation) runs last and reuses the Requests-folder customer, Usman and the admin. Two Payments-folder requests show that the customer may now upload the fuel receipt too.\n\nDay 12: the Warning lights folder runs last (reuses the Requests-folder customer and Usman). Its scan uploads postman/sample-dashboard.jpg (same working-directory rule as the receipt). Without a trained model or without the ML service the scan answers 503 and the test accepts that.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -193,6 +193,10 @@
     },
     {
       "key": "oldFuelPrice",
+      "value": ""
+    },
+    {
+      "key": "detectorStatus",
       "value": ""
     }
   ],
@@ -13757,6 +13761,390 @@
                 {
                   "key": "token",
                   "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Warning lights (Day 12)",
+      "description": "Day 12: the dashboard warning-light detector. The backend sends the photo to the Python ML service (ML_SERVICE_URL, ml-service/ folder) and adds the meaning of each light from data/warning-lights.json. The scan works in three situations and the tests accept each: READY (201 with lights), MODEL_NOT_TRAINED or UNAVAILABLE (503 with a friendly message). Uses {{reqCustomerToken}} from the Requests folder. The photo is postman/sample-dashboard.jpg (Postman working directory = backend/postman; newman: --working-dir postman).",
+      "item": [
+        {
+          "name": "Detector status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('READY, MODEL_NOT_TRAINED or UNAVAILABLE; 13 lights in the guide', function () {",
+                  "    pm.expect(['READY', 'MODEL_NOT_TRAINED', 'UNAVAILABLE']).to.include(body.status);",
+                  "    pm.expect(body.knownLights).to.eql(13);",
+                  "    pm.expect(body.classes).to.be.an('array');",
+                  "});",
+                  "pm.collectionVariables.set('detectorStatus', body.status);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/warning-lights/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "warning-lights",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Light guide (worst first)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const lights = pm.response.json();",
+                  "pm.test('13 lights, STOP_NOW first, INFO last, no aliases', function () {",
+                  "    pm.expect(lights).to.have.length(13);",
+                  "    pm.expect(lights[0].severity).to.eql('STOP_NOW');",
+                  "    pm.expect(lights[lights.length - 1].severity).to.eql('INFO');",
+                  "    pm.expect(lights[0]).to.not.have.property('aliases');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/warning-lights/guide",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "warning-lights",
+                "guide"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Scan a dashboard photo (201, or 503 until the model is trained)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 400) {",
+                  "    pm.test.skip('Pick postman/sample-dashboard.jpg in Body -> form-data (Postman did not find it)', function () {});",
+                  "    return;",
+                  "}",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 503) {",
+                  "    pm.test('503: detector not trained yet / unavailable, with a friendly message', function () {",
+                  "        pm.expect(body.message).to.match(/not trained yet|unavailable/);",
+                  "    });",
+                  "    return;",
+                  "}",
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Lights worst first, boxes inside the photo, an explanation', function () {",
+                  "    pm.expect(body.image.width).to.eql(960);",
+                  "    pm.expect(body.lights).to.be.an('array');",
+                  "    body.detections.forEach(function (d) {",
+                  "        pm.expect(d.box.x2).to.be.at.most(body.image.width);",
+                  "        pm.expect(d.box.y2).to.be.at.most(body.image.height);",
+                  "    });",
+                  "    pm.expect(body.explanation.text).to.be.a('string');",
+                  "    pm.expect(['gemini', 'rules']).to.include(body.explanation.provider);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/warning-lights/scan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "warning-lights",
+                "scan"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Multipart field \"image\": JPG, PNG or WEBP, at most 5 MB. 201 = lights found (or none) and saved in the history; 503 = the model is not trained yet or the ML service is down.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "sample-dashboard.jpg",
+                  "description": "postman/sample-dashboard.jpg"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Scan without a photo (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('ParseFilePipe: a file is required', function () {",
+                  "    pm.expect(pm.response.json().message).to.match(/file is required/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/warning-lights/scan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "warning-lights",
+                "scan"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Scan a file that is not a photo (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 400 && /file is required/i.test(pm.response.json().message)) {",
+                  "    pm.test.skip('Pick any non-image file in Body -> form-data', function () {});",
+                  "    return;",
+                  "}",
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('The file type is read from its first bytes', function () {",
+                  "    pm.expect(pm.response.json().message).to.eql('Only JPG, PNG or WEBP photos are allowed');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/warning-lights/scan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "warning-lights",
+                "scan"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Sends the JSON environment file in the \"image\" field: refused by FileTypeValidator (magic numbers), before the ML service is called.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "Hamraah.postman_environment.json",
+                  "description": "any file that is not a picture"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Provider: scan (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/warning-lights/scan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "warning-lights",
+                "scan"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "sample-dashboard.jpg",
+                  "description": "postman/sample-dashboard.jpg"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "My scan history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Paginated, newest first', function () {",
+                  "    pm.expect(body.meta.page).to.eql(1);",
+                  "    pm.expect(body.data).to.be.an('array');",
+                  "    if (pm.collectionVariables.get('detectorStatus') === 'READY') {",
+                  "        pm.expect(body.meta.total).to.be.at.least(1);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/warning-lights/scans?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "warning-lights",
+                "scans"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
                   "type": "string"
                 }
               ]

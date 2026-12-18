@@ -25,6 +25,8 @@ const ContactsPage = lazy(() => import('../pages/customer/ContactsPage'))
 const WalletPage = lazy(() => import('../pages/customer/WalletPage'))
 const ProfilePage = lazy(() => import('../pages/customer/ProfilePage'))
 const LeaderboardPage = lazy(() => import('../pages/customer/LeaderboardPage'))
+// Day 12: the dashboard warning-light detector
+const WarningLightsPage = lazy(() => import('../pages/customer/warning-lights/WarningLightsPage'))
 const TrackPage = lazy(() => import('../pages/Track/TrackPage'))
 // Day 10: the provider portal. ProviderShell holds the shared state (online
 // switch, GPS, job offers); ApprovalGate keeps unapproved providers out of
@@ -95,6 +97,7 @@ export function AppRoutes() {
               <Route path="wallet" element={<WalletPage />} />
               <Route path="profile" element={<ProfilePage />} />
               <Route path="leaderboard" element={<LeaderboardPage />} />
+              <Route path="warning-lights" element={<WarningLightsPage />} />
             </Route>
           </Route>
 

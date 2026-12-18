@@ -1,0 +1,183 @@
+{
+  "lights": [
+    {
+      "key": "CHECK_ENGINE",
+      "name": "Check engine",
+      "aliases": ["check engine", "engine", "engine light", "engine warning", "engine fault", "engine failure", "engine malfunction", "malfunction indicator", "mil", "cel"],
+      "severity": "SERVICE_SOON",
+      "meaning": "The engine computer found a fault in the engine, fuel or exhaust system, for example a loose fuel cap, a bad sensor or a misfire.",
+      "whatToDo": [
+        "If the light is steady, drive gently and have a mechanic read the fault code soon.",
+        "If it is FLASHING or the car shakes, slow down and stop safely: a misfire can overheat and damage the exhaust.",
+        "Check that the fuel cap is closed tightly."
+      ],
+      "service": { "code": "MECHANIC", "details": { "problem": "OTHER" } }
+    },
+    {
+      "key": "BATTERY",
+      "name": "Battery / charging",
+      "aliases": ["battery", "charging", "charging system", "charge", "alternator", "battery charge", "battery warning"],
+      "severity": "SERVICE_SOON",
+      "meaning": "The battery is not being charged (alternator, drive belt or battery fault). The car is running on what is left in the battery and may stop.",
+      "whatToDo": [
+        "Switch off the AC, radio and phone chargers to save power.",
+        "Drive straight to a mechanic or a safe place; do not switch the engine off until you get there, it may not start again.",
+        "Watch the temperature gauge: if the drive belt broke, the engine can also overheat."
+      ],
+      "service": { "code": "BATTERY", "details": { "batteryService": "JUMP_START" } }
+    },
+    {
+      "key": "OIL_PRESSURE",
+      "name": "Oil pressure",
+      "aliases": ["oil", "oil pressure", "low oil", "low oil pressure", "engine oil", "low engine oil", "oil level", "oil warning"],
+      "severity": "STOP_NOW",
+      "meaning": "The engine oil pressure is too low, so the moving parts are not lubricated. Driving on can destroy the engine within minutes.",
+      "whatToDo": [
+        "Stop as soon as it is safe and switch off the engine.",
+        "After 5 minutes, check the oil level with the dipstick and top up if it is low.",
+        "If the level is fine or the light comes back on, do not drive: book a mechanic or a tow."
+      ],
+      "service": { "code": "MECHANIC", "details": { "problem": "OTHER" } }
+    },
+    {
+      "key": "COOLANT_TEMPERATURE",
+      "name": "Engine temperature",
+      "aliases": ["coolant", "coolant temperature", "coolant level", "temperature", "temp", "engine temperature", "water temperature", "high temperature", "overheat", "overheating", "engine overheating"],
+      "severity": "STOP_NOW",
+      "meaning": "The engine is overheating: the coolant is too hot or too low.",
+      "whatToDo": [
+        "Switch the AC off and the heater on full, then stop safely and switch off the engine.",
+        "Do NOT open the radiator cap while the engine is hot: the steam can burn you.",
+        "When it has cooled down (about 30 minutes), check the coolant level and get a mechanic before driving on."
+      ],
+      "service": { "code": "MECHANIC", "details": { "problem": "OVERHEATING" } }
+    },
+    {
+      "key": "BRAKE",
+      "name": "Brake system",
+      "aliases": ["brake", "brakes", "braking", "brake system", "braking system", "brake fluid", "brake warning", "parking brake", "handbrake", "hand brake"],
+      "severity": "STOP_NOW",
+      "meaning": "The handbrake is still on, or the brake fluid is low or the brake system has a fault.",
+      "whatToDo": [
+        "First make sure the handbrake is fully released.",
+        "If the light stays on, stop safely: low brake fluid can make the brakes fail.",
+        "Do not drive on; book a mechanic to check the brakes."
+      ],
+      "service": { "code": "MECHANIC", "details": { "problem": "BRAKES" } }
+    },
+    {
+      "key": "ABS",
+      "name": "ABS (anti-lock brakes)",
+      "aliases": ["abs", "anti lock", "antilock", "anti lock brake", "anti lock brakes", "anti lock braking", "antilock braking"],
+      "severity": "SERVICE_SOON",
+      "meaning": "The anti-lock braking system has a fault. The normal brakes still work, but the wheels can lock and skid when you brake hard.",
+      "whatToDo": [
+        "Drive carefully, keep a longer distance and brake gently, especially in rain.",
+        "If the red brake light is on together with ABS, stop: the brakes may be unsafe.",
+        "Have a mechanic check the ABS sensors soon."
+      ],
+      "service": { "code": "MECHANIC", "details": { "problem": "BRAKES" } }
+    },
+    {
+      "key": "AIRBAG",
+      "name": "Airbag (SRS)",
+      "aliases": ["airbag", "air bag", "airbags", "srs", "srs airbag", "supplemental restraint"],
+      "severity": "SERVICE_SOON",
+      "meaning": "The airbag system has a fault: the airbags may NOT open in a crash.",
+      "whatToDo": [
+        "The car can be driven, but get it checked soon: you are less protected in an accident.",
+        "Do not let a child ride in the front seat.",
+        "Do not try to repair airbag wiring yourself."
+      ],
+      "service": { "code": "MECHANIC", "details": { "problem": "ELECTRICAL" } }
+    },
+    {
+      "key": "TYRE_PRESSURE",
+      "name": "Tyre pressure",
+      "aliases": ["tyre", "tire", "tyre pressure", "tire pressure", "low tyre", "low tire", "low tyre pressure", "low tire pressure", "tpms", "flat tyre", "flat tire"],
+      "severity": "SERVICE_SOON",
+      "meaning": "At least one tyre has too little air, or the tyre-pressure system has a fault.",
+      "whatToDo": [
+        "Slow down and look at all the tyres at the next safe place.",
+        "If a tyre is flat or very low, do not drive on it: book tyre help.",
+        "Otherwise fill all tyres to the pressure on the sticker inside the driver's door."
+      ],
+      "service": { "code": "TYRE", "details": { "problem": "LOW_PRESSURE" } }
+    },
+    {
+      "key": "LOW_FUEL",
+      "name": "Low fuel",
+      "aliases": ["fuel", "low fuel", "fuel level", "low fuel level", "fuel warning", "petrol", "gas", "fuel reserve"],
+      "severity": "INFO",
+      "meaning": "The fuel tank is almost empty. Usually only about 30 to 50 km of driving is left.",
+      "whatToDo": [
+        "Drive to the nearest petrol pump.",
+        "Stuck far from a pump, or already empty? Hamraah can bring fuel to you."
+      ],
+      "service": { "code": "FUEL", "details": {} }
+    },
+    {
+      "key": "POWER_STEERING",
+      "name": "Power steering",
+      "aliases": ["power steering", "steering", "eps", "electric power steering", "steering system", "steering wheel"],
+      "severity": "SERVICE_SOON",
+      "meaning": "The power steering has a fault: the steering wheel can suddenly become heavy to turn.",
+      "whatToDo": [
+        "Hold the wheel firmly and drive slowly: turning needs more strength.",
+        "If your car has hydraulic steering, check the power-steering fluid.",
+        "Have a mechanic check it soon."
+      ],
+      "service": { "code": "MECHANIC", "details": { "problem": "OTHER" } }
+    },
+    {
+      "key": "TRACTION_CONTROL",
+      "name": "Traction / stability control",
+      "aliases": ["traction", "traction control", "tcs", "esp", "esc", "vsc", "stability", "stability control", "electronic stability", "slip", "skid"],
+      "severity": "SERVICE_SOON",
+      "meaning": "Flashing: the system is working right now and stopping the wheels from slipping. Staying on: the system is switched off or has a fault.",
+      "whatToDo": [
+        "If it flashes, ease off the accelerator and drive gently.",
+        "If it stays on, check that the TCS / ESP OFF button was not pressed.",
+        "If it still stays on, the car is less stable on wet roads: have it checked soon."
+      ],
+      "service": { "code": "MECHANIC", "details": { "problem": "OTHER" } }
+    },
+    {
+      "key": "SEATBELT",
+      "name": "Seat belt reminder",
+      "aliases": ["seatbelt", "seat belt", "belt", "seat belt reminder", "fasten seat belt", "seatbelt reminder"],
+      "severity": "INFO",
+      "meaning": "The driver or a passenger has not fastened the seat belt.",
+      "whatToDo": [
+        "Fasten your seat belt and ask everyone in the car to do the same.",
+        "If it stays on with all belts fastened, the buckle sensor may be faulty: mention it at your next service."
+      ],
+      "service": null
+    },
+    {
+      "key": "DOOR_OPEN",
+      "name": "Door open",
+      "aliases": ["door", "doors", "door open", "open door", "door ajar", "boot open", "trunk open", "bonnet open", "hood open"],
+      "severity": "INFO",
+      "meaning": "A door, the boot or the bonnet is not fully closed.",
+      "whatToDo": [
+        "Stop safely and close every door, the boot and the bonnet firmly.",
+        "If it stays on with everything closed, a door switch may be faulty."
+      ],
+      "service": null
+    }
+  ],
+  "unknown": {
+    "key": "UNKNOWN",
+    "name": "Unknown warning light",
+    "aliases": [],
+    "severity": "SERVICE_SOON",
+    "meaning": "Hamraah does not have details for this symbol yet.",
+    "whatToDo": [
+      "Look the symbol up in your car's owner's manual.",
+      "If the light is RED or FLASHING, stop safely and switch off the engine.",
+      "If it is yellow, drive gently and have a mechanic look at it soon."
+    ],
+    "service": { "code": "MECHANIC", "details": { "problem": "OTHER" } }
+  }
+}

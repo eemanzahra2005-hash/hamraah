@@ -36,6 +36,8 @@ const SWAGGER_TAGS: [string, string][] = [
   ['Weather', 'Public fog / rain / wind / smog alerts'],
   ['SOS', 'Emergency button; ADMIN: SOS list'],
   ['AI', 'Voice sentence -> booking form'],
+  // Day 12: dashboard photo -> warning lights (ML service on its own port)
+  ['Warning lights', 'CUSTOMER: scan a dashboard photo, light guide, history'],
 ];
 
 async function bootstrap() {
@@ -80,7 +82,9 @@ async function bootstrap() {
         'provider:location, payment:updated and notification:new. Without a socket, poll ' +
         'GET /api/requests/:id and GET /api/notifications/me.\n\n' +
         'Day 6: weather alerts, SOS (admins also receive sos:new and sos:resolved on the socket) ' +
-        'and the voice intent (Gemini, or offline keyword rules).',
+        'and the voice intent (Gemini, or offline keyword rules).\n\n' +
+        'Day 12: dashboard warning lights. POST /api/warning-lights/scan sends the photo to the ' +
+        'Python ML service (ML_SERVICE_URL); 503 means the detector is offline or not trained yet.',
     )
     .setVersion('1.0');
   // Day 6: the groups in the order of a booking, each with one line of help

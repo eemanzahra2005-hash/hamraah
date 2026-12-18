@@ -8,6 +8,8 @@ export const NAVIGATION = {
     { to: '/customer', label: 'Overview', icon: 'bi-grid-1x2-fill', end: true },
     // Day 8: the customer portal is live
     { to: '/customer/book', label: 'Book a service', icon: 'bi-lightning-charge-fill' },
+    // Day 12: photo of the dashboard -> which warning lights, how urgent
+    { to: '/customer/warning-lights', label: 'Warning lights', icon: 'bi-exclamation-octagon-fill' },
     { to: '/customer/requests', label: 'My requests', icon: 'bi-clock-history' },
     { to: '/customer/vehicles', label: 'My vehicles', icon: 'bi-car-front-fill' },
     { to: '/customer/wallet', label: 'Wallet', icon: 'bi-wallet2' },

@@ -5,6 +5,7 @@ import {
   TyrePosition,
   TyreProblem,
   VehicleType,
+  WarningSeverity,
 } from '../common/enums';
 import type { VoiceLang } from './ai.constants';
 
@@ -26,3 +27,28 @@ export interface VoiceIntent {
 export interface IntentProvider {
   detect(text: string, lang: VoiceLang): Promise<VoiceIntent>;
 }
+
+// ---------- Day 12: explaining dashboard warning lights ----------
+
+// What the AI is told about one light found on the photo. The FACTS come
+// from backend/data/warning-lights.json; the AI only puts them into a few
+// friendly sentences, it never decides how dangerous a light is.
+export interface WarningLightFact {
+  name: string; // e.g. "Engine temperature"
+  severity: WarningSeverity;
+  meaning: string;
+  whatToDo: string[];
+}
+
+export interface WarningExplanation {
+  text: string;
+  provider: 'gemini' | 'rules';
+}
+
+export interface WarningLightExplainer {
+  explainWarningLights(lights: WarningLightFact[]): Promise<WarningExplanation>;
+}
+
+// What the AI_PROVIDER token gives: both jobs, from the same provider
+// (Gemini with a key, otherwise the offline rules)
+export type AiProvider = IntentProvider & WarningLightExplainer;

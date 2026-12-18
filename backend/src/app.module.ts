@@ -36,6 +36,7 @@ import { SettingsModule } from './settings/settings.module';
 import { SosModule } from './sos/sos.module';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
+import { WarningLightsModule } from './warning-lights/warning-lights.module';
 import { WeatherModule } from './weather/weather.module';
 
 // Root module: connects configuration, the database and all feature modules
@@ -102,6 +103,7 @@ import { WeatherModule } from './weather/weather.module';
     WeatherModule, // Day 6: fog / smog / rain / wind alerts (Open-Meteo)
     SosModule, // Day 6: SOS button + admin SOS list
     AiModule, // Day 6: voice intent (Gemini or keyword rules)
+    WarningLightsModule, // Day 12: dashboard warning-light detector (ML service)
     SettingsModule,
     AdminModule, // Day 3: approvals and dashboard stats
   ],

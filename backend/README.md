@@ -84,8 +84,9 @@ The API runs at **http://localhost:4000/api**, and the Swagger docs are at **htt
 | `GEMINI_API_KEY` | empty | Day 6, optional. Empty = voice intent uses the offline keyword rules. With a key (free from aistudio.google.com) the sentence is sent to Google Gemini. |
 | `GEMINI_MODEL` | `gemini-flash-latest` | Day 6, optional. The Gemini model name, in case Google renames its models. |
 | `DEMO_MODE` | `false` | Day 9, optional (default `false`). `false`: only an ADMIN may start the live-tracking demo simulation. `true`: the request's customer and assigned provider may start it too (for a viva or a demo). Keep it `false` on a real server. |
+| `ML_SERVICE_URL` | `http://localhost:8000` | Day 12, optional. Address of the Python warning-light detector (`../ml-service`). Empty, or the service not running = the scan route answers **503 "detector unavailable"** and every other route still works. |
 
-## API at a glance (all 95 routes)
+## API at a glance (all 99 routes)
 
 Every route, grouped by NestJS module, in the order of a booking. This list was generated from the compiled controllers' decorator metadata (`@Public`, `@Roles`, `@RequireApproved`), so it matches what the guards really check. The sections after it give the details, the bodies and the error cases.
 
@@ -241,9 +242,18 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | PATCH | `/api/admin/service-types/:code` | ADMIN | Change a service's `baseFee` and/or `perKmRate` (`ParseEnumPipe` on `:code`) |
 | GET | `/api/admin/reviews` | ADMIN | Every review, newest first (`?rating=1-5&flagged=true&page=&limit=`) |
 
+**Day 12: dashboard warning lights** (WarningLightsModule)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| GET | `/api/warning-lights/status` | CUSTOMER | Is the detector `READY`, `MODEL_NOT_TRAINED` or `UNAVAILABLE`? The classes it knows, and how many lights the guide has |
+| GET | `/api/warning-lights/guide` | CUSTOMER | The 13 lights of `data/warning-lights.json` (meaning, severity, what to do, suggested service), worst first. Works even when the detector is offline |
+| POST | `/api/warning-lights/scan` | CUSTOMER, 10/min | Upload a dashboard photo (`image`, JPG / PNG / WEBP, 5 MB). Answers the lights found with boxes, the worst severity, the service to book and a short explanation. **503** when the detector is offline or not trained yet |
+| GET | `/api/warning-lights/scans` | CUSTOMER | My earlier scans, newest first (`?page=&limit=`) |
+
 ## Injection tokens
 
-A token is the key Nest uses to find a provider. The 6 custom tokens are `Symbol`s, because the type they stand for is a TypeScript **interface**, and interfaces do not exist at runtime. A service asks for the token (`@Inject(PRICING_STRATEGY) pricing: PricingStrategy`), never for the class, so the class behind it can be swapped in one line of the module, and a unit test can give a fake with `useValue`.
+A token is the key Nest uses to find a provider. The 7 custom tokens are `Symbol`s, because the type they stand for is a TypeScript **interface**, and interfaces do not exist at runtime. A service asks for the token (`@Inject(PRICING_STRATEGY) pricing: PricingStrategy`), never for the class, so the class behind it can be swapped in one line of the module, and a unit test can give a fake with `useValue`.
 
 | Token | Bound with | Class behind it | Injected into | What it does |
 |---|---|---|---|---|
@@ -252,7 +262,8 @@ A token is the key Nest uses to find a provider. The 6 custom tokens are `Symbol
 | `PAYMENT_GATEWAY` (Day 5) | `useClass` | `SimulatedGateway` | `PaymentsService`, `WalletService` | Charges a card, JazzCash or Easypaisa (card `4000 0000 0000 0002` is declined). A real gateway replaces it in one line. |
 | `OCR_SERVICE` (Day 5) | `useClass` | `TesseractOcrService` | `FuelReceiptsService` | Reads the text of a fuel receipt photo, offline. |
 | `WEATHER_SERVICE` (Day 6) | `useClass` | `OpenMeteoWeatherService` | `AlertsService` | Weather and air quality, cached 15 minutes per point. The tests give fake weather through the same token. |
-| `AI_PROVIDER` (Day 6) | `useFactory`, reads `GEMINI_API_KEY` | `GeminiIntentProvider` or `RuleBasedIntentProvider` | `AiController` | Turns a sentence into a booking intent. Gemini when a key is set; otherwise, and whenever Gemini fails, the keyword rules. |
+| `AI_PROVIDER` (Day 6) | `useFactory`, reads `GEMINI_API_KEY` | `GeminiIntentProvider` or `RuleBasedIntentProvider` | `AiController`, (Day 12) `WarningLightsService` | Turns a sentence into a booking intent. Gemini when a key is set; otherwise, and whenever Gemini fails, the keyword rules. Day 12: also writes the short explanation of a warning-light scan (`explainWarningLights()`), so `AiModule` now **exports** the token. |
+| `ML_SERVICE` (Day 12) | `useFactory`, reads `ML_SERVICE_URL` | `HttpMlService` or `UnavailableMlService` | `WarningLightsService` | Sends the dashboard photo to the Python detector and checks its answer. Without a URL, the fallback class always answers "detector unavailable"; the HTTP class gives the same answer when the service is down or too slow (20 s). |
 
 Nest's own tokens, used in `AppModule` to make something global:
 
@@ -798,6 +809,69 @@ One bad value in `PATCH /api/admin/settings` gives 400 and saves **nothing**, so
 
 **Partner invoice.** The pump or workshop of the provider on a job may download its invoice. The partner's copy has no customer phone or email, and it is not saved to `invoices/`.
 
+### Warning lights (Day 12)
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| GET | `/api/warning-lights/status` | CUSTOMER | `{ status, message, classes, knownLights }`. The page asks this first, so it can show "still being trained" instead of an upload box that would fail. |
+| GET | `/api/warning-lights/guide` | CUSTOMER | The 13 lights from the JSON file, worst first, without the alias lists |
+| POST | `/api/warning-lights/scan` | CUSTOMER, 10/min | multipart/form-data, field **`image`**. **201** with the result; **400** no photo, not a real JPG/PNG/WEBP, over 5 MB, or a photo the detector cannot open; **503** detector offline or not trained |
+| GET | `/api/warning-lights/scans` | CUSTOMER | My scans, newest first, paginated like every list (`{ data, meta: { total, page, limit, totalPages } }`) |
+
+**Three parts, three processes.** The photo goes React → NestJS → the Python service (`../ml-service`, FastAPI + ONNX Runtime) and back. Python finds the lights; NestJS adds what they mean, saves the scan and returns one answer:
+
+```
+POST /api/warning-lights/scan  (image)
+  1. ParseFilePipe          size ≤ 5 MB and real JPG / PNG / WEBP bytes (magic numbers, not the file name)
+  2. ML_SERVICE.predict()   POST {ML_SERVICE_URL}/predict → [{ class, confidence, box }] + image size
+  3. catalogue.match()      class name → light in data/warning-lights.json (unknown → safe default)
+  4. AI_PROVIDER            short explanation: Gemini, or the rules when there is no key or Gemini fails
+  5. repository.save()      WarningScan row (customer, lights found, worst severity, service), no photo
+```
+
+```json
+// 201 (trimmed)
+{
+  "id": "4c1e…",
+  "severity": "SERVICE_SOON",
+  "lights": [
+    {
+      "key": "CHECK_ENGINE", "name": "Check engine", "known": true, "severity": "SERVICE_SOON",
+      "meaning": "The engine computer found a fault in the engine, fuel or exhaust system, …",
+      "whatToDo": ["If the light is steady, drive gently and have a mechanic read the fault code soon.", "…"],
+      "service": { "code": "MECHANIC", "details": { "problem": "OTHER" } },
+      "confidence": 0.9, "classes": ["check_engine"]
+    }
+  ],
+  "detections": [
+    { "class": "check_engine", "key": "CHECK_ENGINE", "name": "Check engine", "severity": "SERVICE_SOON",
+      "confidence": 0.9, "box": { "x1": 120, "y1": 150, "x2": 180, "y2": 210 } }
+  ],
+  "suggestedService": {
+    "code": "MECHANIC", "lightKey": "CHECK_ENGINE", "lightName": "Check engine",
+    "details": { "problem": "OTHER", "notes": "Dashboard warning light (photo scan): Check engine" }
+  },
+  "explanation": { "text": "The Check engine light is on: … Drive carefully and get it checked soon. …", "provider": "rules" },
+  "image": { "width": 960, "height": 540 },
+  "model": "warning_lights.onnx"
+}
+```
+
+**Severity** (the `WarningSeverity` enum): `STOP_NOW` (oil pressure, coolant temperature, brake), `SERVICE_SOON` (check engine, battery, ABS, airbag, tyre pressure, power steering, traction control, and any unknown light), `INFO` (low fuel, seatbelt, door open). The scan's severity is the worst light found, `null` when none was found.
+
+**Class names → our lights.** Every dataset names its classes differently (`Check Engine`, `engine_light`, `checkEngine`). `WarningLightCatalogue.match()` normalises the name (camelCase split, lower case, `_` and `-` to spaces) and picks the **longest** alias that appears as whole words, so `low tyre pressure` is TYRE_PRESSURE and not a shorter alias. A class that matches nothing gets the `unknown` entry: severity SERVICE_SOON and "if it is red or flashing, stop safely".
+
+**Book this service.** `suggestedService` is the service of the most urgent light that has one (seatbelt and door open have none). For a MECHANIC job, the booking form needs notes, so the server fills them with the names of the lights. The page opens the booking wizard with these values in the URL; the customer still checks them and presses Book.
+
+**When the detector is not there.** `ML_SERVICE` is chosen once at startup, like `AI_PROVIDER`. The HTTP class never throws: it answers a result (`OK`, `BAD_IMAGE`, `MODEL_NOT_TRAINED` or `UNAVAILABLE`), and the service turns the last two into a **503** with a friendly message. Nothing is saved for a scan that did not run. The guide and the history keep working.
+
+| Situation | Answer |
+|---|---|
+| `ML_SERVICE_URL` empty | `UnavailableMlService` → 503 "The warning-light detector is unavailable right now…" |
+| Python service not running, or slower than 20 s | 503, the same message (the error is logged as a warning, not an error with a stack) |
+| Python service running, no `models/warning_lights.onnx` | 503 "The warning-light detector is not trained yet…" |
+| Python service answers 400 / 413 / 415 | 400 with its reason (e.g. a damaged photo) |
+
 ### Error format
 
 Every error has the same JSON shape, made by the global `AllExceptionsFilter`:
@@ -895,6 +969,18 @@ Access tokens are **stateless**: after logout, the access token keeps working un
 | Customer receipt upload | The customer must own the request (`customerId`), the same file checks as the provider (type from the real bytes, 5 MB), and the raw OCR text stays admin-only. |
 | Rate limiting | Location 60/min (one point per second is plenty), route 30/min (the server caches the route anyway). |
 
+## Security (Day 12)
+
+| What | How |
+|---|---|
+| The photo | Checked twice: `ParseFilePipe` here (5 MB, real JPG / PNG / WEBP **bytes**, not the file name or the browser's type), then Pillow in Python (format from the bytes, at most 40 megapixels, so a tiny file cannot unpack into a huge image). The photo is only kept in memory and is **never saved**: the scan row stores only what was found. |
+| Who | CUSTOMER only (`@Roles`); the history is searched with the caller's `customerId`, so nobody sees another customer's scans, and `customerId` is not in the answer. |
+| ML answer not trusted | `sanitisePrediction()` checks the Python answer before it is used: the image size must be there; rows without a class name, a number confidence or 4 corners are dropped; confidence is clamped to 0-1, boxes to the photo; at most 50 boxes. |
+| AI answer not trusted | The Gemini explanation is cleaned (no markdown, at most 600 characters). If a STOP_NOW light was found and the text does not say "stop" or "pull over", it is thrown away and the rules' text is used, so the AI can never play down a dangerous light. |
+| Python service | Separate process, only reachable from the backend's `ML_SERVICE_URL`. Its own limits: 5 MB (also checked from `Content-Length` before reading the body), 3 formats, 20 boxes per photo. |
+| Training key | The Roboflow API key is typed into `getpass()` in Colab, never written in the notebook, and deleted after the download. `.env`, `ml-service/.venv` and the training output folders (`training/runs`, `training/datasets`) are git-ignored. |
+| Rate limiting | Scan 10/min (each scan runs the model) |
+
 ## Demo data and logins
 
 `npm run seed` reads `data/*.json` with Node `fs` and prints the full login table at the end.
@@ -964,13 +1050,13 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `npm run db:create` | Create `hamraah_db` if it does not exist |
 | `npm run seed` | Build, then seed demo data (idempotent) |
 | `npm run build` | Compile to `dist/` |
-| `npm test` | 393 unit tests (no database, no internet) |
-| `npm run test:e2e` | Day 6: 56 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL) |
+| `npm test` | 449 unit tests (no database, no internet) |
+| `npm run test:e2e` | Day 6: 61 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11, 5 from Day 12) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL). Day 12: a small fake ML service is started inside the test, so Python is not needed |
 | `npm run lint` / `npm run format` | oxlint / Prettier |
 
 ## Tests
 
-`npm test` runs **393** unit tests in 41 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11). No database and no internet are needed. `npm run test:e2e` runs 56 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
+`npm test` runs **449** unit tests in 45 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12). No database and no internet are needed. `npm run test:e2e` runs 61 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -1023,6 +1109,10 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `src/requests/live-map.spec.ts` | Day 11: whole minutes waited (never below 0); the customer point and the provider position saved on the request; no customer phone on the map; no provider and "no provider available" while SEARCHING |
 | `src/payments/commission.spec.ts` (Day 11 part) | `dailyPartnerTotals()`: jobs, fuel sales, commission and riders' share per Pakistan date, added in paisa |
 | `src/payments/commission.spec.ts` (Day 10 part) | `dailyEarnings()`: one bar per Pakistan date (empty days are 0); jobs of one day add up in **paisa** (317.88 + 0.10 = 317.98, no floating-point error); a job at 19:30 UTC counts on the next PKT date |
+| `src/warning-lights/warning-light-catalogue.spec.ts` | Day 12 **class names → lights** (27 tests): the real JSON loads 13 valid lights; `check_engine`, `Check Engine`, `Low Engine Oil Warning Light`, `Engine Overheating Warning Light`, `parking-brake`, `SRS-Airbag`, `tpms`, `Electronic Stability Problem -ESP-`, `Door Ajar`… each give the right light (the longest alias wins, so "engine overheating" is not "check engine"); an unknown symbol gives `null`; the start-up check refuses a typo in a severity, a service or its booking details |
+| `src/warning-lights/http-ml.service.spec.ts` | Day 12 with a mocked `fetch`: the photo goes as multipart field `file`; Python's 503 = MODEL_NOT_TRAINED, 400 / 415 = BAD_IMAGE with the reason; down, 500 or nonsense JSON = UNAVAILABLE; `/health` → READY with classes; `sanitisePrediction()` drops broken rows and clamps boxes and confidence; the `useFactory` picks the HTTP class only when `ML_SERVICE_URL` has a value; the fallback never throws |
+| `src/warning-lights/warning-lights.service.spec.ts` | Day 12 with a mocked `ML_SERVICE` and repository, the real JSON and the rules as `AI_PROVIDER`: worst light first and saved; the same light twice = one card with the best confidence; an unknown class gets the safe default; seat belt = nothing to book; a tyre light = TYRE / LOW_PRESSURE; nothing found is still saved; not trained / down = **503** and nothing saved; an unreadable photo = **400**; history only has my scans |
+| `src/ai/warning-explanation.spec.ts` | Day 12 explanation: the rules' text for one, several and no lights; Gemini's text is cleaned of markdown, cut at a full sentence, and **refused** when a STOP_NOW light was found but it does not say to stop; Gemini gets only the light facts; any Gemini failure falls back to the rules |
 
 ### End-to-end tests (Day 6)
 
@@ -1049,14 +1139,15 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | 4 (Day 10 part) | `GET /requests/offers/mine` shows Usman the offer with his `earning` split (gross = fuel + service, provider + commission = service) |
 | 10. Provider portal (Day 10) | `GET /providers/me/jobs` (+ `?status=COMPLETED` and `?search=`), **403** for a PENDING provider on jobs and stats; `GET /providers/me/stats` (today, acceptance rate, no active job); earnings `daily` bars add up to the totals; typed documents: **400** for an unknown `type`, **400** for a PDF photo, 201 for `CNIC_FRONT`; `PATCH /providers/me` cleans the plate |
 | 11. Partner and admin portals (Day 11) | Job filters for provider and partner (`?service=fuel`, dates; **400** when `from` is after `to`); the partner downloads its rider's invoice (PDF), another partner gets **403**; partner `daily` earnings add up; a PENDING partner reads and edits its business (**400** for a pump without FUEL) but gets **403** on its providers; settings: 9 keys, **400** for 5 PKR, **403** for a customer, 300 PKR/litre shows in the next quote (3 L = 900), then put back; service prices (**400** for `PIZZA`); the dashboard; admin cancel of an accepted request (live list without phones, **403** for the customer, fee 0, **409** the second time); admin reviews |
+| 12. Warning-light detector (Day 12) | A fake ML service (`node:http`, a random free port) stands in for Python, so the real `HttpMlService` is used. Status MODEL_NOT_TRAINED, **403** for a provider; the guide has 13 lights; `ParseFilePipe`: **400** for no photo, for a text file named `.png` and for a photo over 5 MB, **403** for a provider (the fake service never receives these); not trained → **503** and nothing saved; trained → **201** with COOLANT_TEMPERATURE (STOP_NOW) first, LOW_FUEL second, MECHANIC / OVERHEATING suggested, the rules' explanation; the customer's history has the scan, another customer's is empty |
 
-All 56 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
+All 61 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **263 requests in 20 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, from Day 10 **Provider portal**, and from Day 11 **Partner and admin portals** (22: job filters, daily earnings, business services, settings with a quote at the new fuel price, service prices, dashboard, live list, admin cancel, reviews). Day 11 also changed three older requests on purpose: a PENDING partner now gets **200** on `GET /partners/me` (its status screen) and **403** on `/partners/me/providers`, and the rider's partner gets the invoice (**200**).
+Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **270 requests in 21 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, from Day 10 **Provider portal**, and from Day 11 **Partner and admin portals** (22: job filters, daily earnings, business services, settings with a quote at the new fuel price, service prices, dashboard, live list, admin cancel, reviews), and from Day 12 **Warning lights** (7). Day 11 also changed three older requests on purpose: a PENDING partner now gets **200** on `GET /partners/me` (its status screen) and **403** on `/partners/me/providers`, and the rider's partner gets the invoice (**200**).
 
-**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 11) had **263 requests, 399 assertions, 0 failures, 0 skipped**:
+**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 12, with the ML service running) had **270 requests, 412 assertions, 0 failures, 0 skipped**:
 
 ```bash
 npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postman_environment.json --working-dir postman
@@ -1086,19 +1177,20 @@ npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postma
 - Day 10, **Provider portal** (10): Usman's jobs list, completed jobs searched by plate, his dashboard stats, the earnings `daily` bars; **403** for the pending rider on the jobs list; **400** for an unknown document `type` and for a PDF profile photo; the rider uploads the CNIC back as a typed document (201, the application goes back to PENDING); the vehicle details (plate cleaned up) and **400** for a bad plate. The Requests folder's "my offers" request also checks the new `earning` split. No login calls.
 - Day 9, in the **Payments** folder: "Another customer uploads the receipt (**403**)" and "Customer: upload after MATCH (**409**)" show that the customer may now upload the fuel receipt of their own request (same rules as the provider).
 - Socket.io (Day 9): to watch the live map events, connect a **New → Socket.IO** request to `http://localhost:4000` with the customer's token, send `request:join` `{ "requestId": "..." }` and listen to `provider:location`; or, like the share page, connect with the auth payload `{ "shareToken": "..." }` and no token.
+- Day 12, **Warning lights** (7): detector status (saved as `{{detectorStatus}}`), the 13-light guide, a scan of `postman/sample-dashboard.jpg` (a drawn dashboard, 960 × 540), **400** for no photo and for a JSON file sent as the photo, **403** for a provider, and the history. The scan accepts **201** (ML service running with a model) or **503** (no model or no ML service), so the run passes either way; with 201 it checks the lights, boxes and explanation. Like the receipt photo, the picture must be in Postman's working directory. No login calls.
 
 ## Project structure
 
 ```
 backend/
-├── data/                     # Seed data (JSON), read with Node fs
+├── data/                     # Seed data (JSON), read with Node fs; (Day 12) warning-lights.json, the 13 lights
 ├── logs/app.log              # Request log written by LoggerMiddleware (git-ignored)
 ├── uploads/                  # Day 3: uploaded documents and (Day 5) receipt photos (git-ignored), served at /uploads
 ├── invoices/                 # Day 5: a copy of every PDF invoice (git-ignored)
-├── postman/                  # Hamraah.postman_collection.json, (Day 5) sample-fuel-receipt.png, (Day 6) Hamraah.postman_environment.json
-├── test/                     # Day 6: app.e2e-spec.ts (supertest, 40 tests) and jest-e2e.json
+├── postman/                  # Hamraah.postman_collection.json, (Day 5) sample-fuel-receipt.png, (Day 6) Hamraah.postman_environment.json, (Day 12) sample-dashboard.jpg
+├── test/                     # Day 6: app.e2e-spec.ts (supertest, 61 tests by Day 12) and jest-e2e.json
 └── src/
-    ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (24 tags), port
+    ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (25 tags), port
     ├── app.setup.ts          # Day 6: the /api prefix and the global ValidationPipe, shared by main.ts and the e2e test
     ├── app.module.ts         # Root module: ConfigModule, TypeORM, Throttler, global guards/filter
     ├── app.controller.ts     # GET /api/health
@@ -1155,6 +1247,9 @@ backend/
     ├── weather/              # Day 6: WEATHER_SERVICE token, OpenMeteoWeatherService (15-min cache), AlertsService (thresholds), /weather routes
     ├── sos/                  # Day 6: SosAlert, POST /sos and /admin/sos (2 controllers), sos-messages.ts (numbers, map link, texts, pure)
     ├── ai/                   # Day 6: AI_PROVIDER token (useFactory), GeminiIntentProvider, RuleBasedIntentProvider, POST /ai/voice-intent
+    │                         #   (Day 12: + warning-explanation.ts, the scan explanation and its safety check)
+    ├── warning-lights/       # Day 12: ML_SERVICE token (useFactory), HttpMlService, UnavailableMlService,
+    │                         #   WarningLightCatalogue (reads the JSON), WarningScan, /warning-lights routes
     └── settings/             # Setting (key/value)
 ```
 
@@ -1181,6 +1276,7 @@ Every table has a UUID `id`, `createdAt` and `updatedAt`, which come from `AppBa
 | `Review` (`reviews`) | One-to-one with `ServiceRequest` (unique `requestId`: one review per job); Day 5: many-to-one with `ProviderProfile` (`providerId`, indexed) and `User` (`customerId`), both CASCADE; a CHECK constraint keeps the rating between 1 and 5 |
 | `Notification` (`notifications`) | Day 5: many-to-one with `User` (CASCADE); `type` enum, `title`, `body`, `data` (JSONB, e.g. the request id), `readAt`; index on (`userId`, `createdAt`) |
 | `SosAlert` (`sos_alerts`) | Day 6: many-to-one with `User` (the customer, CASCADE), with `ServiceRequest` (nullable, `SET NULL`) and with `User` (`resolvedBy`, the admin, `SET NULL`); `lat`, `lng`, `message`, `status` (`OPEN` / `RESOLVED`), `resolvedAt`, `resolutionNote`; index on (`status`, `createdAt`) for the admin list |
+| `WarningScan` (`warning_scans`) | Day 12: many-to-one with `User` (the customer, CASCADE, also the `customerId` column); `detections` (JSONB: class, light, severity, confidence, box), worst `severity` (enum, `null` when nothing was found), `suggestedService`, `explanation` and its provider, photo width and height; index on (`customerId`, `createdAt`) for the history. The photo itself is not stored. |
 | `Setting` (`settings`) | Unique key with a value |
 
 Day 9 added the provider's last position **on the request**: `ServiceRequest.providerLat`, `providerLng` (double precision), `providerHeading` (real, 0-360) and `providerLocationAt` (timestamptz), all nullable. Saving it on the job (not only on the profile) keeps the history of where the job's provider was, and lets the share page read one row.
@@ -1368,6 +1464,26 @@ Day 11 is a frontend day (the partner and admin portals). The backend only got w
 | Security | The partner's invoice copy and the live-map rows leave out the customer's phone and email; settings ranges are checked on the server (not only in the form) |
 | Testing | 20 unit tests, 9 e2e tests (56 in total), Postman folder **Partner and admin portals** (22); full run 263 requests, 399 assertions, 0 failures |
 
+## Course outline coverage (Day 12)
+
+Day 12 adds a third program, the Python ML service (`../ml-service`, see its README), and one NestJS module that talks to it:
+
+| Course topic | Where it is used |
+|---|---|
+| NestJS modules | New `WarningLightsModule`: imports `TypeOrmModule.forFeature([WarningScan])` and `AiModule`, which now **exports** `AI_PROVIDER` so another module can use it |
+| Custom providers and **injection tokens** | New `ML_SERVICE` token: a **factory provider** (`useFactory` + `inject: [ConfigService, HttpMlService, UnavailableMlService]`) picks the class from `ML_SERVICE_URL`, like `AI_PROVIDER` on Day 6. The service only knows the `MlService` interface; the unit tests give a fake with `useValue` |
+| Services and dependency injection | `WarningLightsService` gets 4 things injected: `ML_SERVICE`, `AI_PROVIDER`, `WarningLightCatalogue` (a class token) and the `WarningScan` repository; `HttpMlService` gets the fallback class injected |
+| Controllers and routing | `WarningLightsController`: 4 routes, `@Roles(CUSTOMER)` on the class, `@Throttle` 10/min on the scan, `@ApiTags('Warning lights')` |
+| Pipes and file upload | `FileInterceptor` (memory storage) in a custom `@WarningPhotoUpload()` decorator (`applyDecorators`); `ParseFilePipe` with `MaxFileSizeValidator` (5 MB) and `FileTypeValidator` (checks the **magic numbers**: JPG, PNG, WEBP); `PaginationQueryDto` for the history |
+| Exception filters | `BadRequestException` (400) for a photo the detector cannot read, `ServiceUnavailableException` (**503**) when it is offline or not trained; `AllExceptionsFilter` logs an expected 503 as a warning, without a stack |
+| PostgreSQL and TypeORM | New `WarningScan` entity: many-to-one with `User` (CASCADE), a **JSONB** list of boxes, a nullable enum, a composite index (`customerId`, `createdAt`); `findAndCount` with `skip` / `take` |
+| Node.js `fs` | `WarningLightCatalogue` reads `data/warning-lights.json` once at startup and checks every entry (a typo stops the app with a clear message, not a wrong answer later) |
+| Outside APIs | `fetch` with `FormData` + `Blob` (multipart, field `file`) to the Python service, `AbortSignal.timeout` (20 s), and its answer checked by `sanitisePrediction()` |
+| AI | YOLOv8 object detection in Python (ONNX Runtime); the Gemini explanation with a safety check and the offline rules as fallback |
+| Clean code / pure functions | `normaliseClassName()`, `checkWarningLight()`, `sanitisePrediction()`, `explainByRules()`, `cleanGeminiExplanation()`: no database, unit-tested directly. A result union (`OK` / `BAD_IMAGE` / `MODEL_NOT_TRAINED` / `UNAVAILABLE`) instead of exceptions between the client and the service |
+| Configuration | `ML_SERVICE_URL` in `.env` / `.env.example` (empty = detector off, the app still starts) |
+| Testing | 56 unit tests, 5 e2e tests (61 in total) with a fake ML server in the test, Postman folder **Warning lights** (7); full run 270 requests, 412 assertions, 0 failures. The Python service has its own 27 `pytest` tests |
+
 ## Course outline coverage (full backend)
 
 The whole backend in one table: each course topic, where to find it, and the day it was added.
@@ -1375,10 +1491,10 @@ The whole backend in one table: each course topic, where to find it, and the day
 | Course topic | Where it is used in Hamraah | Days |
 |---|---|---|
 | TypeScript and Node.js | The whole backend is TypeScript (CommonJS, `strict` mode) on Node 24. Node `fs` reads the seed JSON, writes the request log, uploads and invoice copies; `node:crypto` makes the OTP and the share token. | 1-6 |
-| NestJS modules | `AppModule` and 23 feature modules, one folder each. A module exports only what others need (e.g. `PricingModule` exports only its token). | 1-6 |
-| Controllers and routing | 30 controllers, 95 routes under `/api` (Day 11); route and query parameters, `@HttpCode`, `@Req`, `StreamableFile` for the PDF | 1-6 |
+| NestJS modules | `AppModule` and 24 feature modules, one folder each. A module exports only what others need (e.g. `PricingModule` exports only its token). | 1-6 |
+| Controllers and routing | 31 controllers, 99 routes under `/api` (Day 12); route and query parameters, `@HttpCode`, `@Req`, `StreamableFile` for the PDF | 1-6 |
 | Services and dependency injection | Constructor injection everywhere: repositories (`@InjectRepository`), `DataSource`, `ConfigService`, `SchedulerRegistry`, other modules' services | 1-6 |
-| Custom providers and **injection tokens** | 6 tokens (see [Injection tokens](#injection-tokens)): `useClass` for `PRICING_STRATEGY`, `PAYMENT_GATEWAY`, `OCR_SERVICE`, `WEATHER_SERVICE`; `useFactory` for `ROUTING_SERVICE` and `AI_PROVIDER`; `useValue` fakes in the tests; `APP_GUARD`, `APP_FILTER`, `APP_INTERCEPTOR` | 2, 4-6 |
+| Custom providers and **injection tokens** | 7 tokens (see [Injection tokens](#injection-tokens)): `useClass` for `PRICING_STRATEGY`, `PAYMENT_GATEWAY`, `OCR_SERVICE`, `WEATHER_SERVICE`; `useFactory` for `ROUTING_SERVICE`, `AI_PROVIDER` and (Day 12) `ML_SERVICE`; `useValue` fakes in the tests; `APP_GUARD`, `APP_FILTER`, `APP_INTERCEPTOR` | 2, 4-6, 12 |
 | DTOs and validation | Global `ValidationPipe` (whitelist, forbidNonWhitelisted, transform); mapped types (`PartialType`, `PickType`, `IntersectionType`) and DTO inheritance; nested and **polymorphic** `details`; `@ValidateIf`; a custom validator `@IsInServiceArea` | 1-6 |
 | Pipes | `ValidationPipe`, `ParseUUIDPipe`, `ParseEnumPipe`, `ParseFloatPipe`, `ParseFilePipe` (size and real file type), and the custom `ParseCoordinatePipe` | 1-6 |
 | Middleware | `LoggerMiddleware`: method, URL, status and time of every request, to `logs/app.log` | 1 |
@@ -1387,20 +1503,20 @@ The whole backend in one table: each course topic, where to find it, and the day
 | Custom decorators | `@Public()`, `@Roles()`, `@RequireApproved()` (`SetMetadata`), `@CurrentUser()` (`createParamDecorator`), `@DocumentUpload()` (`applyDecorators`) | 2-3 |
 | Exception filters and custom exceptions | `AllExceptionsFilter` (one error shape; database errors become 409); `PaymentRequiredException` (402); 409, 410, 423 for state errors | 2, 4, 5 |
 | Interceptors | `ClassSerializerInterceptor` (`@Exclude`), `FileInterceptor` (Multer) | 2, 3, 5 |
-| PostgreSQL and TypeORM | 20 entities with one-to-one, many-to-one, one-to-many and many-to-many relations; enums, JSONB, indexes (also partial unique), CHECK constraints, a version column, `select: false` columns | 1-6 |
+| PostgreSQL and TypeORM | 21 entities with one-to-one, many-to-one, one-to-many and many-to-many relations; enums, JSONB, indexes (also partial unique), CHECK constraints, a version column, `select: false` columns | 1-6 |
 | QueryBuilder and raw SQL | `ILIKE` search, `NOT EXISTS` subqueries, `GROUP BY` stats, JSONB `->>`, a raw SQL leaderboard with `LATERAL` joins, `addSelect` of hidden columns | 2-6 |
 | Transactions and locking | `dataSource.transaction()` for booking, accept, every status step, payments and the wallet; `pessimistic_write` row locks; conditional `UPDATE ... WHERE status = ...` (offer expiry, SOS resolve); `ON CONFLICT DO NOTHING` | 4-6 |
 | File upload | Multer memory storage, validated before writing; static `/uploads` with `nosniff` | 3, 5 |
 | Scheduling | `@nestjs/schedule`: a 45-second timer per offer and an `@Interval()` sweep | 4 |
 | WebSockets | Socket.io `RealtimeGateway`: JWT check before connecting, rooms `user:<id>`, `request:<id>` and `admins`, events after the transaction commits | 5-6 |
-| Outside APIs | `fetch` with a timeout and a fallback: OSRM (roads), Open-Meteo (weather), Gemini (AI) | 4, 6 |
-| AI | Voice intent (Gemini structured output or offline keyword rules) and OCR of fuel receipts (Tesseract) | 5-6 |
-| Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`) | 1-6 |
+| Outside APIs | `fetch` with a timeout and a fallback: OSRM (roads), Open-Meteo (weather), Gemini (AI), (Day 12) our own Python ML service | 4, 6, 12 |
+| AI | Voice intent (Gemini structured output or offline keyword rules), OCR of fuel receipts (Tesseract), (Day 12) warning-light detection (YOLOv8 → ONNX, in `../ml-service`) with a checked Gemini explanation | 5-6, 12 |
+| Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`, `ML_SERVICE_URL`) | 1-6, 12 |
 | Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated | 2-6 |
-| API documentation | Swagger UI at `/api/docs`: 24 tags with descriptions (Day 9: Live tracking), bearer login, examples and response schemas | 1-6, 9 |
-| Unit testing | Jest: 393 tests in 41 files (Day 11), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
-| End-to-end testing | supertest: 56 tests on the real app and a separate database | 6, 8-11 |
-| API testing | Postman: 263 requests in 20 folders, an environment file, 399 assertions (Day 11), runnable with the Collection Runner or Newman | 2-6, 8 |
+| API documentation | Swagger UI at `/api/docs`: 25 tags with descriptions (Day 9: Live tracking, Day 12: Warning lights), bearer login, examples and response schemas | 1-6, 9, 12 |
+| Unit testing | Jest: 449 tests in 45 files (Day 12), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
+| End-to-end testing | supertest: 61 tests on the real app and a separate database (Day 12: with a fake ML server) | 6, 8-12 |
+| API testing | Postman: 270 requests in 21 folders, an environment file, 412 assertions (Day 12), runnable with the Collection Runner or Newman | 2-6, 8 |
 
 ## Notes
 

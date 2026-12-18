@@ -9,11 +9,13 @@
 // tables -> fill them with the normal demo seed -> run the flow.
 // Needs PostgreSQL running (the same login as in .env). No internet:
 // routing uses the offline Haversine estimate and the voice intent the
-// keyword rules.
+// keyword rules. No Python either: Day 12 starts a small fake ML service.
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { createServer, Server } from 'node:http';
+import { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -28,6 +30,76 @@ import { UploadsService } from '../src/uploads/uploads.service';
 import { User } from '../src/users/entities/user.entity';
 
 const DEMO_PASSWORD = 'Demo@123';
+
+// Day 12: a FAKE Python ML service (Node's own http module) on a free port.
+// The REAL HttpMlService talks to it over real HTTP (multipart upload), so
+// the whole chain is tested without Python or a trained model.
+const fakeMl = {
+  mode: 'not-trained' as 'not-trained' | 'ready',
+  lastUpload: null as { contentType: string; bytes: number } | null,
+  server: null as Server | null,
+};
+function startFakeMlService(): Promise<string> {
+  fakeMl.server = createServer((req, res) => {
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (req.method === 'GET' && req.url === '/health') {
+      return send(200, {
+        status: 'ok',
+        modelLoaded: fakeMl.mode === 'ready',
+        classes:
+          fakeMl.mode === 'ready' ? ['Engine Overheating', 'low_fuel'] : [],
+      });
+    }
+    if (req.method === 'POST' && req.url === '/predict') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        fakeMl.lastUpload = {
+          contentType: req.headers['content-type'] ?? '',
+          bytes: Buffer.concat(chunks).length,
+        };
+        if (fakeMl.mode !== 'ready') {
+          return send(503, { detail: 'Model not trained yet' });
+        }
+        send(200, {
+          detections: [
+            {
+              class: 'low_fuel',
+              classId: 1,
+              confidence: 0.93,
+              box: { x1: 2, y1: 2, x2: 20, y2: 20 },
+            },
+            {
+              class: 'Engine Overheating',
+              classId: 0,
+              confidence: 0.88,
+              box: { x1: 30, y1: 2, x2: 60, y2: 30 },
+            },
+          ],
+          image: { width: 64, height: 64 },
+          model: 'warning_lights.onnx',
+          inferenceMs: 3,
+        });
+      });
+      return;
+    }
+    send(404, { detail: 'Not Found' });
+  });
+  return new Promise((resolve) => {
+    fakeMl.server!.listen(0, '127.0.0.1', () => {
+      const { port } = fakeMl.server!.address() as AddressInfo;
+      resolve(`http://127.0.0.1:${port}`);
+    });
+  });
+}
+// A real 1 x 1 PNG (its first bytes say "PNG")
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
 // The customer waits in F-6; Usman (fuel rider, seeded) is in Blue Area
 const customerSpot = { lat: 33.7077, lng: 73.0498 };
 
@@ -85,6 +157,8 @@ describe('Hamraah API (e2e)', () => {
     process.env.GEMINI_API_KEY = '';
     // Day 9: the demo simulation is admin-only here, whatever .env says
     process.env.DEMO_MODE = 'false';
+    // Day 12: the backend's ML_SERVICE talks to the fake service above
+    process.env.ML_SERVICE_URL = await startFakeMlService();
 
     const testDb = databaseNameFor(process.env); // NODE_ENV=test here
     await createDatabaseIfMissing(testDb);
@@ -106,6 +180,7 @@ describe('Hamraah API (e2e)', () => {
 
   afterAll(async () => {
     await app?.close();
+    fakeMl.server?.close();
   });
 
   it('GET /api/health: the API and the database are up', async () => {
@@ -1142,6 +1217,123 @@ describe('Hamraah API (e2e)', () => {
         .get('/api/admin/reviews')
         .set(bearer(state.customerToken))
         .expect(403);
+    });
+  });
+
+  describe('12. Warning-light detector (Day 12)', () => {
+    it('GET /warning-lights/status: MODEL_NOT_TRAINED from the ML service; 403 for a provider', async () => {
+      const res = await api()
+        .get('/api/warning-lights/status')
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(res.body).toMatchObject({
+        status: 'MODEL_NOT_TRAINED',
+        classes: [],
+        knownLights: 13,
+      });
+      await api()
+        .get('/api/warning-lights/status')
+        .set(bearer(state.providerToken))
+        .expect(403);
+    });
+
+    it('GET /warning-lights/guide: 13 lights, worst first, without the internal aliases', async () => {
+      const res = await api()
+        .get('/api/warning-lights/guide')
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(res.body).toHaveLength(13);
+      expect(res.body[0].severity).toBe('STOP_NOW');
+      expect(res.body[0]).not.toHaveProperty('aliases');
+    });
+
+    it('POST /warning-lights/scan: ParseFilePipe refuses no file, a fake PNG and over 5 MB (the ML service never sees them)', async () => {
+      fakeMl.lastUpload = null;
+      const none = await api()
+        .post('/api/warning-lights/scan')
+        .set(bearer(state.customerToken))
+        .expect(400);
+      expect(none.body.message).toMatch(/file is required/i);
+
+      const fake = await api()
+        .post('/api/warning-lights/scan')
+        .set(bearer(state.customerToken))
+        .attach('image', Buffer.from('I am a text file'), 'dashboard.png')
+        .expect(400);
+      expect(fake.body.message).toBe(
+        'Only JPG, PNG or WEBP photos are allowed',
+      );
+
+      const big = Buffer.concat([TINY_PNG, Buffer.alloc(5 * 1024 * 1024)]);
+      const tooBig = await api()
+        .post('/api/warning-lights/scan')
+        .set(bearer(state.customerToken))
+        .attach('image', big, 'dashboard.png')
+        .expect(400);
+      expect(tooBig.body.message).toBe('The photo must be 5 MB or smaller');
+
+      await api()
+        .post('/api/warning-lights/scan')
+        .set(bearer(state.providerToken))
+        .attach('image', TINY_PNG, 'dashboard.png')
+        .expect(403);
+      expect(fakeMl.lastUpload).toBeNull();
+    });
+
+    it('model not trained yet: 503 with a friendly message, nothing saved', async () => {
+      const res = await api()
+        .post('/api/warning-lights/scan')
+        .set(bearer(state.customerToken))
+        .attach('image', TINY_PNG, 'dashboard.png')
+        .expect(503);
+      expect(res.body.message).toMatch(/not trained yet/);
+      const history = await api()
+        .get('/api/warning-lights/scans')
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(history.body.meta.total).toBe(0);
+    });
+
+    it('model ready: lights explained worst first, a service suggested, the scan in MY history only', async () => {
+      fakeMl.mode = 'ready';
+      const res = await api()
+        .post('/api/warning-lights/scan')
+        .set(bearer(state.customerToken))
+        .attach('image', TINY_PNG, 'dashboard.png')
+        .expect(201);
+      // the photo went to the ML service as a multipart upload
+      expect(fakeMl.lastUpload?.contentType).toMatch(/^multipart\/form-data/);
+      expect(fakeMl.lastUpload?.bytes).toBeGreaterThan(TINY_PNG.length);
+
+      expect(res.body.severity).toBe('STOP_NOW');
+      expect(res.body.lights.map((l: { key: string }) => l.key)).toEqual([
+        'COOLANT_TEMPERATURE',
+        'LOW_FUEL',
+      ]);
+      expect(res.body.detections).toHaveLength(2);
+      expect(res.body.suggestedService).toMatchObject({
+        code: 'MECHANIC',
+        details: { problem: 'OVERHEATING' },
+      });
+      expect(res.body.explanation.provider).toBe('rules'); // no Gemini key here
+      expect(res.body.image).toEqual({ width: 64, height: 64 });
+
+      const mine = await api()
+        .get('/api/warning-lights/scans')
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(mine.body.meta.total).toBe(1);
+      expect(mine.body.data[0]).toMatchObject({
+        id: res.body.id,
+        severity: 'STOP_NOW',
+        suggestedService: 'MECHANIC',
+      });
+      const aliToken = await tokenFor('ali@hamraah.pk');
+      const others = await api()
+        .get('/api/warning-lights/scans')
+        .set(bearer(aliToken))
+        .expect(200);
+      expect(others.body.meta.total).toBe(0);
     });
   });
 });

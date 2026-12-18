@@ -1,0 +1,10 @@
+# Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+# Day 12: what the ML service needs at RUNTIME. No torch / ultralytics:
+# the trained network is in the .onnx file and onnxruntime runs it
+# (about 150 MB installed instead of about 2 GB).
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+python-multipart>=0.0.9   # lets FastAPI read multipart file uploads
+onnxruntime>=1.18,<2
+numpy>=1.26,<3
+pillow>=10.3,<14

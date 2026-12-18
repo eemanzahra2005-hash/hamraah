@@ -24,6 +24,7 @@ import {
   bookingReducer,
   buildDetails,
   buildQuoteBody,
+  detailsFromUrl,
   initialBooking,
   STEP,
   STEPS,
@@ -74,6 +75,8 @@ export default function BookingWizard() {
   const service = services.items.find((item) => item.code === state.serviceCode)
   const provider = state.quote?.providers.find((item) => item.providerId === state.providerId)
   const voiceFirst = searchParams.get('voice') === '1'
+  // Day 12: opened by "Book this service" on the warning-lights page
+  const fromWarningLights = searchParams.get('from') === 'warning-lights'
 
   // ---------- Data the wizard needs ----------
   useEffect(() => {
@@ -123,8 +126,9 @@ export default function BookingWizard() {
     const vehicleId = fromUrl?.id ?? (items.length === 1 ? items[0].id : undefined)
     const code = searchParams.get('service')?.toUpperCase()
     const serviceCode = Object.keys(SERVICE_STYLE).includes(code) ? code : undefined
+    const details = serviceCode ? detailsFromUrl(serviceCode, searchParams) : undefined
     const step = voiceFirst || !vehicleId ? STEP.vehicle : serviceCode ? STEP.details : STEP.service
-    dispatch({ type: 'PRESELECT', vehicleId, serviceCode, step })
+    dispatch({ type: 'PRESELECT', vehicleId, serviceCode, details, step })
   }, [vehiclesState.status, vehiclesState.items, searchParams, voiceFirst])
 
   // A new step: scroll up and move the keyboard focus to its heading, so a
@@ -230,6 +234,16 @@ export default function BookingWizard() {
         subtitle="Seven quick steps. Your request goes to the best provider near you."
         back={{ to: '/customer', label: 'Overview' }}
       />
+
+      {fromWarningLights && state.serviceCode && (
+        <div className="alert alert-info d-flex align-items-center gap-2 mb-0" role="status">
+          <i className="bi bi-exclamation-octagon-fill" aria-hidden="true" />
+          <span>
+            Filled in from your warning-light scan. Check the details, then choose where you are.{' '}
+            <Link to="/customer/warning-lights">Back to the scan</Link>
+          </span>
+        </div>
+      )}
 
       <ProgressSteps steps={STEPS} current={state.step} onStepClick={(step) => dispatch({ type: 'GO_TO', step })} />
 

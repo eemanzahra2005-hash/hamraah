@@ -8,7 +8,13 @@ import {
   VehicleType,
 } from '../common/enums';
 import type { VoiceLang } from './ai.constants';
-import type { IntentProvider, VoiceIntent } from './intent-provider.interface';
+import type {
+  AiProvider,
+  VoiceIntent,
+  WarningExplanation,
+  WarningLightFact,
+} from './intent-provider.interface';
+import { explainByRules } from './warning-explanation';
 
 // ---------- Keywords ----------
 // English, Roman Urdu (Urdu typed in English letters, with its common
@@ -147,9 +153,16 @@ const hasAny = (padded: string, words: string[]) =>
 // available, and it is Gemini's fallback. Simple keyword scoring: the
 // service with the most points wins.
 @Injectable()
-export class RuleBasedIntentProvider implements IntentProvider {
+export class RuleBasedIntentProvider implements AiProvider {
   detect(text: string, lang: VoiceLang): Promise<VoiceIntent> {
     return Promise.resolve(this.read(text, lang));
+  }
+
+  // Day 12: template sentences built from the light facts (offline)
+  explainWarningLights(
+    lights: WarningLightFact[],
+  ): Promise<WarningExplanation> {
+    return Promise.resolve({ text: explainByRules(lights), provider: 'rules' });
   }
 
   read(text: string, lang: VoiceLang): VoiceIntent {

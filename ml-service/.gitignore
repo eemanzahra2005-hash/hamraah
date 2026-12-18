@@ -1,0 +1,11 @@
+# Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+# The virtual environment: every developer creates their own
+# (py -3.11 -m venv .venv), it is never committed
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+# Colab downloads unpacked here by mistake
+training/runs/
+training/datasets/

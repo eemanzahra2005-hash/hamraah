@@ -1,6 +1,7 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import {
   ADDRESS_LENGTH,
+  BATTERY_SERVICES,
   FUEL_LITRES,
   MECHANIC_NOTES,
   MECHANIC_PROBLEMS,
@@ -46,6 +47,28 @@ export function defaultDetails(serviceCode) {
   }
 }
 
+// Day 12: details passed in the URL by "Book this service" on the warning-
+// lights page, e.g. ?service=MECHANIC&problem=OVERHEATING&notes=Dashboard...
+// A URL can be typed by anyone, so nothing is trusted: only values the form
+// itself offers are kept, everything else stays at its default.
+export function detailsFromUrl(serviceCode, params) {
+  const details = {}
+  const problem = params.get('problem')
+  if (serviceCode === 'MECHANIC') {
+    if (MECHANIC_PROBLEMS.some((option) => option.value === problem)) details.problem = problem
+    const notes = params.get('notes')?.trim()
+    if (notes && notes.length >= MECHANIC_NOTES.min) details.notes = notes.slice(0, MECHANIC_NOTES.max)
+  }
+  if (serviceCode === 'TYRE' && TYRE_PROBLEMS.some((option) => option.value === problem)) {
+    details.problem = problem
+  }
+  const battery = params.get('batteryService')
+  if (serviceCode === 'BATTERY' && BATTERY_SERVICES.some((option) => option.value === battery)) {
+    details.batteryService = battery
+  }
+  return details
+}
+
 export const initialBooking = {
   step: STEP.vehicle,
   vehicleId: '',
@@ -65,12 +88,13 @@ const clearQuote = { quote: null, providerId: '' }
 export function bookingReducer(state, action) {
   switch (action.type) {
     case 'PRESELECT':
-      // From the URL (?vehicle=...&service=FUEL) or the only vehicle
+      // From the URL (?vehicle=...&service=FUEL) or the only vehicle.
+      // Day 12: action.details = checked details from the URL (detailsFromUrl)
       return {
         ...state,
         vehicleId: action.vehicleId ?? state.vehicleId,
         serviceCode: action.serviceCode ?? state.serviceCode,
-        details: action.serviceCode ? defaultDetails(action.serviceCode) : state.details,
+        details: action.serviceCode ? { ...defaultDetails(action.serviceCode), ...action.details } : state.details,
         step: action.step ?? state.step,
       }
 

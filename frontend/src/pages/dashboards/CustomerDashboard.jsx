@@ -38,6 +38,7 @@ const QUICK_SERVICES = [
 
 // Customer home (Day 8): everything the customer needs at a glance.
 // - quick "Book help" buttons open the wizard with the service chosen
+// - Day 12: "Warning light" opens the dashboard-photo detector
 // - the active request card follows Socket.io "request:status" events
 // - weather alerts for the city centre, or the exact GPS point once allowed
 // - recent requests, wallet balance, SOS contacts and the big SOS button
@@ -99,7 +100,7 @@ export default function CustomerDashboard() {
       <section className={styles.banner} aria-label="Book a service">
         <div className={styles.bannerText}>
           <h2>Need help on the road?</h2>
-          <p>Pick a service, or just say it in Urdu or English. In danger? Press SOS.</p>
+          <p>Pick a service, say it in Urdu or English, or scan a warning light. In danger? Press SOS.</p>
         </div>
         <nav className={styles.bannerActions} aria-label="Book help">
           {QUICK_SERVICES.map((service) => (
@@ -111,6 +112,11 @@ export default function CustomerDashboard() {
           <Link to="/customer/book?voice=1" className={`${styles.quick} ${styles.quickVoice}`}>
             <i className="bi bi-mic-fill" aria-hidden="true" />
             By voice
+          </Link>
+          {/* Day 12: photo of the dashboard -> what the warning light means */}
+          <Link to="/customer/warning-lights" className={`${styles.quick} ${styles.quickVoice}`}>
+            <i className="bi bi-exclamation-octagon-fill" aria-hidden="true" />
+            Warning light
           </Link>
         </nav>
       </section>

@@ -24,7 +24,15 @@ cd frontend
 npm install
 cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
 npm run dev
+
+# Terminal 3 (Day 12, optional) – warning-light detector (http://localhost:8000)
+cd ml-service
+.venv\Scripts\activate     # first time: see ml-service/README.md
+uvicorn app.main:app --port 8000
 ```
+
+Without Terminal 3 every page works; the warning-light page then says the detector is offline (the backend needs
+`ML_SERVICE_URL=http://localhost:8000` in `backend/.env`).
 
 Demo logins (password `Demo@123` for all of them): `admin@hamraah.pk`, `ayesha@hamraah.pk` (customer),
 `usman@hamraah.pk` (provider), `tariq@hamraah.pk` (partner). In development the login page shows buttons that fill
@@ -62,6 +70,7 @@ src/
     paymentsApi.js  usersApi.js  notificationsApi.js  safetyApi.js        (Day 8)
     providerApi.js                                                         (Day 10)
     adminApi.js and partnersApi.js rewritten for the two portals             (Day 11)
+    warningLightsApi.js                                                      (Day 12)
   app/store.js           Redux Toolkit store
   features/              Redux slices: auth, bookings, vehicles, notifications (Day 8)
   context/               ThemeContext / ThemeProvider, ToastContext / ToastProvider, SocketContext / SocketProvider,
@@ -80,7 +89,8 @@ src/
   pages/                 Landing (5 sections), Auth (Login, Register), dashboards (4 roles), NotFound
     customer/            Day 8: booking/ (wizard + 7 steps + voice), request/ (request page cards,
                          Day 9: DemoSimulation), Requests, RequestDetail, Vehicles, Contacts, Wallet, Profile,
-                         Leaderboard
+                         Leaderboard; Day 12: warning-lights/ (WarningLightsPage, DetectionCanvas,
+                         ResultPanel, LightGuide, ScanHistory)
     Track/               Day 8: public share-trip page (/track/:shareToken); Day 9: live map
     provider/            Day 10: ProviderShell, ApprovalGate, ApprovalStatus, Dashboard, IncomingOfferModal,
                          OnboardingWizard, DocumentSlot, WorkDetails, Jobs, Earnings, Reviews, Profile,
@@ -91,9 +101,11 @@ src/
                          Reviews; adminHooks.js (useKeyedFetch, useUrlFilters, useSearchBox), adminConfig.js
   config/                roles, sidebar navigation, service icons / landing features,
                          booking (Day 8: limits and options from the DTOs), requestStatus (Day 8),
-                         providerDocuments + receipt (Day 10: upload rules that mirror the backend)
+                         providerDocuments + receipt (Day 10: upload rules that mirror the backend),
+                         warningLights (Day 12: severity colours, icons, detector states, booking link)
   utils/                 validators (mirror the backend DTOs), formatting, paymentPreference (Day 8),
-                         browserNotify + invoice (Day 10), csv (Day 11: CSV export)
+                         browserNotify + invoice (Day 10), csv (Day 11: CSV export),
+                         image (Day 12: turn and shrink a phone photo before upload)
   styles/                _variables.scss (Bootstrap customisation) + main.scss
 ```
 
@@ -337,6 +349,47 @@ slow answer never replaces a newer list. The previous rows stay on screen, dimme
   → RFC 4180 cells, with a guard against spreadsheet formulas (`=`, `+`, `-`, `@` get a leading `'`) → a Blob with
   a UTF-8 BOM, so Excel shows Urdu names correctly.
 
+### Warning-light detector (Day 12)
+
+`/customer/warning-lights` (sidebar **Warning lights**, dashboard quick action **Warning light**). The customer
+photographs the dashboard; Hamraah marks every warning light on the photo, says how urgent it is and what to do,
+and offers the right service in one click. The photo goes React → NestJS → the Python ML service (`ml-service/`,
+YOLOv8 as ONNX) and the answer comes back the same way.
+
+* **Detector state first.** The page asks `GET /warning-lights/status` before showing the upload box. READY →
+  "Detector ready" pill and scanning. MODEL_NOT_TRAINED → a blue banner "The detector is still being trained";
+  UNAVAILABLE → a grey banner "The detector is offline right now". Both have **Check again**, and the guide and the
+  history still work, so the page is useful before the model exists. A 503 in the middle of a scan re-checks
+  the state, so the banner appears without a reload.
+* **Take or upload a photo.** Two hidden file inputs: **Take photo** has `capture="environment"` (a phone opens
+  the back camera), **Upload photo** opens the gallery; a desktop can also **drag and drop**. Tips under the box:
+  ignition on, no glare, fill the frame.
+* **Prepared in the browser** (`utils/image.js`): `createImageBitmap(file, { imageOrientation: 'from-image' })`
+  applies the EXIF rotation, and a big photo is drawn on a `<canvas>` at most 1600 px wide and sent as JPEG
+  (a 12-megapixel phone photo becomes a few hundred KB, far below the 5 MB limit; HEIC becomes JPEG). A small JPG /
+  PNG / WEBP is sent as it is.
+* **Scan.** It starts by itself after choosing (only when the detector is READY): an upload progress bar and a
+  sweeping scan line over the photo. Every scan gets a number in a ref (`scanId`), so an answer that arrives after
+  a newer photo was chosen is ignored.
+* **Boxes on the photo** (`DetectionCanvas.jsx`): a `<canvas>` lies exactly over the `<img>`. The server gives
+  boxes in the photo's **real** pixels; the canvas scales them by *shown size / real size* and by
+  `devicePixelRatio` (sharp on phones), redraws on resize (`ResizeObserver`), and moves a label below or inside
+  its box when it would cover another label. Box colour = severity. Hovering or focusing a card highlights its box
+  and fades the others.
+* **Result cards** (`ResultPanel.jsx`): a summary in the colour of the worst light (**red** `#DC2626` STOP_NOW
+  "Stop safely as soon as you can", **yellow** `#CA8A04` with navy text SERVICE_SOON "Drive carefully and get it
+  checked soon", **blue** `#0EA5E9` INFO "Nothing urgent"; never orange), the short explanation (tagged *Google
+  Gemini* or *Hamraah rules*), then one card per light, worst first: icon, name, severity pill, confidence,
+  meaning and the "what to do" steps.
+* **Book this service** opens the booking wizard with the suggested service in the URL
+  (`/customer/book?service=MECHANIC&from=warning-lights&problem=OVERHEATING&notes=...`). `detailsFromUrl()` in
+  `bookingReducer.js` reads only the values the wizard accepts (a known problem, tyre problem or battery service;
+  notes 5-500 characters), the `PRESELECT` action fills them in, and a note says "Filled in from your
+  warning-light scan" with a link back. The customer still checks everything and presses Book.
+* **Light guide** (`LightGuide.jsx`): the 13 lights from the backend's JSON as open/close cards, each with its own
+  Book button. **Scan history** (`ScanHistory.jsx`): 5 per page, refreshed after each scan.
+* Phone: the result column moves under the photo and scrolls into view after a scan; no sideways scroll at 390 px.
+
 ### Backend routes used on Day 7
 
 | Method | Route | Where |
@@ -436,6 +489,22 @@ offers (a many-to-many table, with pump and workshop rules), `GET/PATCH /partner
 `daily` partner earnings, and the partner's own invoice copy without the customer's contact details. One fix:
 the job lists' `?service=&from=&to=` gave 400 (the Day 10 provider jobs filter); they now share `QueryJobsDto`.
 +20 unit tests, +9 e2e tests, +22 Postman requests.
+
+### Backend routes used on Day 12
+
+| Method | Route | Where |
+|---|---|---|
+| GET | `/api/warning-lights/status` | Page load and **Check again** (detector READY / MODEL_NOT_TRAINED / UNAVAILABLE) |
+| POST | `/api/warning-lights/scan` | After a photo is chosen (multipart field `image`, upload progress, 60 s timeout) |
+| GET | `/api/warning-lights/guide` | Light guide |
+| GET | `/api/warning-lights/scans?page=&limit=5` | Scan history |
+| POST | `/api/requests/quote`, `/api/requests` | Booking wizard, opened by **Book this service** (Day 8 routes) |
+
+**Backend changes for Day 12** (see `backend/README.md`): the 4 routes above in a new `WarningLightsModule`, an
+`ML_SERVICE` injection token (`HttpMlService`, or a fallback that answers "detector unavailable"),
+`data/warning-lights.json`, the `WarningScan` table, and a short explanation from `AI_PROVIDER` (Gemini, or the
+rules). +56 unit tests, +5 e2e tests, +7 Postman requests. New program: `ml-service/` (Python FastAPI + ONNX
+Runtime, 27 pytest tests) and its Colab training notebook.
 
 ## Design system
 
@@ -569,7 +638,37 @@ reason). The newest callback now lives in a ref and the effect runs only when th
 mode the navy part of a chart and the navy stat card were almost invisible; they now use `--hm-chart-navy`, a
 lighter navy in dark mode.
 
+## Course outline coverage (Day 12)
+
+| Topic | Where to show it |
+|---|---|
+| Components and props | `WarningLightsPage` → `DetectionCanvas`, `ResultPanel` (+ `LightCard`, `SeverityPill`), `LightGuide`, `ScanHistory`; `activeKey` lifted to the page so a card and its box highlight together |
+| `useState` / `useEffect` with cleanup | detector status and guide with `AbortController`; `URL.revokeObjectURL` when the photo changes; `ResizeObserver.disconnect()` in `DetectionCanvas` |
+| `useRef` | the two hidden file inputs (`.click()`), the results section (`scrollIntoView`), the `<img>` and `<canvas>`, and `scanId`: a number that is not state, so an old answer can be ignored without a re-render |
+| `useCallback` | `recheck` (used inside `runScan`), `runScan`, `draw` in `DetectionCanvas` (used by two effects) |
+| "Adjust state when a prop changes" | `ScanHistory.jsx`: a new `refreshKey` resets the page to 1 during render, no extra effect |
+| Canvas API | `DetectionCanvas.jsx` (boxes scaled from real to shown pixels, `devicePixelRatio`, label collision check); `utils/image.js` (downscale + `toBlob` JPEG) |
+| Browser APIs | `<input capture="environment">` (camera), drag and drop (`dataTransfer.files`), `createImageBitmap` (EXIF rotation), `matchMedia`, `requestAnimationFrame` |
+| File upload | `FormData` with field `image`, axios `onUploadProgress`, type and size checked before sending |
+| URL as state / routing | **Book this service** → `/customer/book?service=...&from=warning-lights&...`; `detailsFromUrl()` validates the URL values before they enter the reducer; new lazy route in `AppRoutes.jsx`, sidebar link in `config/navigation.js` |
+| Error handling | `api/errors.js`: a 503 with a message shows the server's friendly text; three detector states with their own banner |
+| CSS variables + Sass | one `--tone` variable per card / pill / summary, set by `.danger` / `.warning` / `.info` classes (kept last in the file so they win); `color-mix()` for the tinted backgrounds |
+| CSS Grid / Flexbox | guide grid (`auto-fill, minmax(17rem, 1fr)`), photo + results columns, card rows |
+| Animation | the scan line `@keyframes sweep`; turned off by the global `prefers-reduced-motion` rule |
+| Accessibility | `role="alert"` on the result summary, `aria-busy` while loading, labelled sections, the canvas is `aria-hidden` (the cards carry the same facts as text), cards are focusable and highlight their box on focus |
+| Responsive | the results move under the photo on phones and scroll into view; no sideways scroll at 390 px |
+
 ## Files to read first (viva)
+
+Day 12 (warning-light detector):
+
+1. `src/pages/customer/warning-lights/WarningLightsPage.jsx` – detector state, photo choice, scan, stale answers ignored
+2. `src/pages/customer/warning-lights/DetectionCanvas.jsx` – drawing the boxes over the photo at the right scale
+3. `src/utils/image.js` – EXIF rotation and shrinking a phone photo before upload
+4. `src/config/warningLights.js` – severity colours (no orange), icons, detector states, the booking link
+5. `detailsFromUrl()` in `src/pages/customer/booking/bookingReducer.js` – "Book this service" prefill, validated
+6. Backend: `backend/src/warning-lights/warning-lights.service.ts`, `http-ml.service.ts`, `warning-lights.module.ts` (`ML_SERVICE` factory)
+7. Python: `ml-service/app/processing.py` (letterbox, YOLOv8 decoding, NMS) and `ml-service/app/main.py`
 
 Day 11 (partner and admin portals):
 
@@ -741,3 +840,25 @@ Day 7 (setup):
     `/provider/jobs?service=FUEL` (400 before Day 11).
 * Found and fixed during the check: the dialog focus bug and the dark-mode navy (see the course outline section
   above); chart day labels were cut off in the 30-day view (now every 5th label may spill over its neighbours).
+
+## Day 12 checks
+
+* `npm run lint`: 0 warnings. `npm run build`: passes (the page is its own lazy chunk, about 22 kB JS and 7 kB
+  CSS). Backend: lint clean, 449 unit tests, 61 e2e tests and Newman (270 requests, 412 assertions, 0 failures)
+  pass. `ml-service`: 27 pytest tests pass.
+* Full chain on test ports: ML service on 8100 with a **fake YOLOv8 ONNX model** (3 classes, built by the tests'
+  `build_fake_model()`), backend on 4100 (`hamraah_test`, no Gemini key), the production build served on 5174,
+  headless Edge. 34 checks passed, no console errors:
+  * **Ready** (23): dashboard quick action and sidebar link; "Detector ready" pill; the guide has 13 lights; two
+    file inputs, the camera one with `capture="environment"`; `backend/postman/sample-dashboard.jpg` uploaded →
+    the canvas is painted and as wide as the photo; 3 cards in severity order; the SERVICE_SOON headline; the
+    rules' explanation; pill colours `rgb(202, 138, 4)` (yellow) and `rgb(14, 165, 233)` (sky); the scan in the
+    history; hovering a card highlights its box; **Book this service** opens the wizard with MECHANIC, problem
+    OTHER and the notes filled in, and the "Filled in from your warning-light scan" note; no sideways scroll at
+    390 px.
+  * **Service dropped during a scan** (3): the friendly 503 message, then the "offline" banner by itself.
+  * **ML service stopped** (4) and **running without a model** (4): the grey "offline" and blue "still being
+    trained" banners, no upload box, the guide still there.
+* Found and fixed during the check: the summary and the cards ignored their tone (the default `--tone` came
+  after the tone classes in the SCSS; the tone classes are now last); box labels covered each other when two
+  lights were close (labels now try above, below, then inside the box); the legend pills wrapped on narrow screens.

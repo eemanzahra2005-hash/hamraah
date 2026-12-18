@@ -22,6 +22,11 @@ export function getErrorMessage(error, fallback = 'Something went wrong. Please 
   if (status === 429) {
     return 'Too many attempts. Please wait a minute and try again.'
   }
+  // Day 12: a 503 is a planned "try again later" (e.g. the warning-light
+  // detector is not trained yet): its message is written for the user
+  if (status === 503 && typeof data?.message === 'string' && data.message) {
+    return data.message
+  }
   if (status >= 500) {
     return 'The server had a problem. Please try again in a moment.'
   }

@@ -137,13 +137,37 @@ describe('toRequestView (what each person sees)', () => {
       makeRequest(RequestStatus.ON_THE_WAY),
       'CUSTOMER',
     );
-    expect(live.provider?.location).toEqual({ lat: 33.7121, lng: 73.0583 });
+    // Day 9: with heading and time (unknown for the profile position)
+    expect(live.provider?.location).toEqual({
+      lat: 33.7121,
+      lng: 73.0583,
+      heading: null,
+      at: null,
+    });
 
     const done = toRequestView(
       makeRequest(RequestStatus.COMPLETED),
       'CUSTOMER',
     );
     expect(done.provider?.location).toBeNull();
+  });
+
+  it('Day 9: the position saved ON the request wins over the profile one', () => {
+    const at = new Date('2026-12-17T10:00:00Z');
+    const request = Object.assign(makeRequest(RequestStatus.ON_THE_WAY), {
+      providerLat: 33.709,
+      providerLng: 73.052,
+      providerHeading: 250,
+      providerLocationAt: at,
+    });
+    expect(toRequestView(request, 'CUSTOMER').provider?.location).toEqual({
+      lat: 33.709,
+      lng: 73.052,
+      heading: 250,
+      at,
+    });
+    // the provider does not need their own position back
+    expect(toRequestView(request, 'PROVIDER').provider?.location).toBeNull();
   });
 });
 

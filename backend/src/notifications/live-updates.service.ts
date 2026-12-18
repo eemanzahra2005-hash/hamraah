@@ -20,9 +20,30 @@ import { RealtimeGateway } from './realtime.gateway';
 import {
   ADMINS_ROOM,
   requestRoom,
+  trackRoom,
   userRoom,
   WS_EVENTS,
 } from './realtime.constants';
+
+// Day 9: one live position of the provider ("provider:location").
+// Built by LiveTrackingService (requests module) after the position is
+// saved. The Day 5 fields (requestId, providerId, lat, lng, at) keep their
+// names; the rest is new.
+export interface TrackingEvent {
+  requestId: string;
+  providerId: string;
+  lat: number;
+  lng: number;
+  heading: number | null; // 0-360, 0 = north (rotates the map arrow)
+  at: Date;
+  distanceKm: number; // road distance still to drive
+  etaMinutes: number; // 0 once arrived
+  nearby: boolean; // closer than 300 m (straight line)
+  pathIndex: number | null; // the route segment it is on; null = off route
+  source: 'osrm' | 'haversine' | null; // how distance and ETA were worked out
+  simulated: boolean; // true = sent by the demo simulation
+  demo?: { step: number; steps: number }; // simulation progress
+}
 
 // Day 6: what admins see about one SOS (live event and GET /admin/sos)
 export interface SosEvent {
@@ -88,6 +109,7 @@ export class LiveUpdatesService {
       });
       if (!request) return;
       const providerUserId = request.provider?.user.id;
+      const at = new Date();
 
       this.gateway.emit(
         [
@@ -103,9 +125,15 @@ export class LiveUpdatesService {
           noProviderAvailable: request.noProviderAvailable,
           etaMinutes: request.etaMinutes,
           finalPrice: request.finalPrice,
-          at: new Date(),
+          at,
         },
       );
+      // Day 9: the share-trip page gets the same event name, but only the
+      // status (no note, no price)
+      this.gateway.emit([trackRoom(request.id)], WS_EVENTS.REQUEST_STATUS, {
+        status: request.status,
+        at,
+      });
 
       const message = this.customerMessage(request, note ?? null);
       if (message) {
@@ -294,17 +322,48 @@ export class LiveUpdatesService {
         select: { id: true },
       });
       if (!job) return null;
+      const at = new Date();
       this.gateway.emit([requestRoom(job.id)], WS_EVENTS.PROVIDER_LOCATION, {
         requestId: job.id,
         providerId,
         lat,
         lng,
-        at: new Date(),
+        at,
+      });
+      // Day 9: also to the share-trip page (position only, no ids)
+      this.gateway.emit([trackRoom(job.id)], WS_EVENTS.PROVIDER_LOCATION, {
+        lat,
+        lng,
+        at,
       });
       return job.id;
     } catch (error) {
       this.logError('provider location', error);
       return null;
+    }
+  }
+
+  // Day 9: PATCH /requests/:id/location and the demo simulation.
+  // The position is already saved on the request; this only broadcasts it:
+  // - room request:<id> (customer, admin, partner): the full event
+  // - room track:<id> (share-trip page): the same WITHOUT the request and
+  //   provider ids, which a family member does not need
+  // No notification is saved: a position every 2 seconds is not news.
+  providerTracked(event: TrackingEvent): void {
+    try {
+      this.gateway.emit(
+        [requestRoom(event.requestId)],
+        WS_EVENTS.PROVIDER_LOCATION,
+        event,
+      );
+      const { requestId, providerId: _providerId, ...forGuests } = event;
+      this.gateway.emit(
+        [trackRoom(requestId)],
+        WS_EVENTS.PROVIDER_LOCATION,
+        forGuests,
+      );
+    } catch (error) {
+      this.logError('provider tracking', error);
     }
   }
 

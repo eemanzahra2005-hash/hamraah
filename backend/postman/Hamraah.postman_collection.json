@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Hamraah API (Day 6)",
-    "description": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C\n\nAuth, Users, Vehicles, Emergency Contacts, (Day 3) Partners, Providers and Admin, (Day 4) Requests, and (Day 5) Wallet, Payments, Reviews, Leaderboard, Invoices and Notifications, (Day 6) Weather, SOS and AI.\n\n1. Start the API (npm run start:dev) and run the seed (npm run seed).\n2. Check the collection variable baseUrl (default http://localhost:4000/api).\n3. Run the folders in order (Auth first): the login requests save the tokens into {{token}}, {{adminToken}}, {{partnerToken}} and {{providerToken}}. The Admin folder needs the Users, Partners and Providers folders to have run first; the Requests folder needs all of them.\n\nEvery request has a status-code test. Login and register are limited to 5 requests per minute, so wait one minute before running the whole collection again.\n\nDay 5: run the new folders after Requests (they reuse its customer, its finished fuel job and Usman). The receipt OCR request uploads postman/sample-fuel-receipt.png: set Postman's working directory to the backend/postman folder (Settings -> General), or pick the file by hand; with newman add --working-dir postman. Run npm run seed first (commission setting, flagged provider Nasir).\n\nRun the whole collection in order with the Collection Runner (or newman). Optional: import Hamraah.postman_environment.json and pick the \"Hamraah (local)\" environment; it only sets baseUrl (the tokens stay collection variables, saved by the login requests).\n\nDay 6: the SOS and AI folders reuse the Requests-folder customer, Usman and the admin. The Weather folder needs no token and no earlier folder (it calls Open-Meteo; without internet it still answers 200 with source \"unavailable\").",
+    "name": "Hamraah API (Day 9)",
+    "description": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C\n\nAuth, Users, Vehicles, Emergency Contacts, (Day 3) Partners, Providers and Admin, (Day 4) Requests, and (Day 5) Wallet, Payments, Reviews, Leaderboard, Invoices and Notifications, (Day 6) Weather, SOS and AI, and (Day 9) Live tracking.\n\n1. Start the API (npm run start:dev) and run the seed (npm run seed).\n2. Check the collection variable baseUrl (default http://localhost:4000/api).\n3. Run the folders in order (Auth first): the login requests save the tokens into {{token}}, {{adminToken}}, {{partnerToken}} and {{providerToken}}. The Admin folder needs the Users, Partners and Providers folders to have run first; the Requests folder needs all of them.\n\nEvery request has a status-code test. Login and register are limited to 5 requests per minute, so wait one minute before running the whole collection again.\n\nDay 5: run the new folders after Requests (they reuse its customer, its finished fuel job and Usman). The receipt OCR request uploads postman/sample-fuel-receipt.png: set Postman's working directory to the backend/postman folder (Settings -> General), or pick the file by hand; with newman add --working-dir postman. Run npm run seed first (commission setting, flagged provider Nasir).\n\nRun the whole collection in order with the Collection Runner (or newman). Optional: import Hamraah.postman_environment.json and pick the \"Hamraah (local)\" environment; it only sets baseUrl (the tokens stay collection variables, saved by the login requests).\n\nDay 6: the SOS and AI folders reuse the Requests-folder customer, Usman and the admin. The Weather folder needs no token and no earlier folder (it calls Open-Meteo; without internet it still answers 200 with source \"unavailable\").\n\nDay 9: the Live tracking folder (provider location, route + ETA, the public share-page route, the demo simulation) runs last and reuses the Requests-folder customer, Usman and the admin. Two Payments-folder requests show that the customer may now upload the fuel receipt too.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -177,6 +177,14 @@
     },
     {
       "key": "sosId",
+      "value": ""
+    },
+    {
+      "key": "trackRequestId",
+      "value": ""
+    },
+    {
+      "key": "trackShareToken",
       "value": ""
     }
   ],
@@ -8048,6 +8056,121 @@
           }
         },
         {
+          "name": "Another customer uploads the receipt (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 400) {",
+                  "    pm.test.skip('Pick postman/sample-fuel-receipt.png in Body -> form-data', function () {});",
+                  "    return;",
+                  "}",
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{payRequestId}}/fuel-receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{payRequestId}}",
+                "fuel-receipt"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{otherToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Day 9: the CUSTOMER of the request may upload the pump receipt too (the rider may forget). Same rules: COMPLETED, once unless UNREADABLE. File: postman/sample-fuel-receipt.png (newman: --working-dir postman).",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "receipt",
+                  "type": "file",
+                  "src": "sample-fuel-receipt.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Customer: upload after MATCH (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 400) {",
+                  "    pm.test.skip('Pick postman/sample-fuel-receipt.png in Body -> form-data', function () {});",
+                  "    return;",
+                  "}",
+                  "pm.test('Status code is 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test('The customer passes the ownership check, then the MATCH rule', function () {",
+                  "    pm.expect(pm.response.json().message).to.include('already checked');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{payRequestId}}/fuel-receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{payRequestId}}",
+                "fuel-receipt"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Day 9: the CUSTOMER of the request may upload the pump receipt too (the rider may forget). Same rules: COMPLETED, once unless UNREADABLE. File: postman/sample-fuel-receipt.png (newman: --working-dir postman).",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "receipt",
+                  "type": "file",
+                  "src": "sample-fuel-receipt.png"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Admin: requests with a receipt MISMATCH",
           "event": [
             {
@@ -10883,6 +11006,941 @@
                   "type": "string"
                 }
               ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Live tracking",
+      "description": "Day 9: live tracking. Book -> accept -> the provider shares GPS points (PATCH /requests/:id/location, only the assigned provider) -> route + ETA for the customer and the public share page -> demo simulation (admin, or DEMO_MODE=true) -> cancel, after which tracking answers 409. Reuses the Requests-folder customer, Usman, the admin and {{otherToken}}; run it after the other folders.",
+      "item": [
+        {
+          "name": "Book: fuel to track live",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set('trackRequestId', r.id);",
+                  "pm.collectionVariables.set('trackShareToken', r.shareToken);",
+                  "pm.test('A share token for the public page', function () {",
+                  "    pm.expect(r.shareToken).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleId\": \"{{reqVehicleId}}\",\n  \"serviceCode\": \"FUEL\",\n  \"details\": {\n    \"litres\": 3,\n    \"fuelType\": \"{{reqFuelType}}\"\n  },\n  \"lat\": 33.7077,\n  \"lng\": 73.0498,\n  \"address\": \"F-6 Markaz, near Super Market, Islamabad\",\n  \"preferredProviderId\": \"{{usmanProviderId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Provider: accept",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('ACCEPTED: live tracking starts', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('ACCEPTED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "accept"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Customer sends the provider's location (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/location",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "location"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": 33.7105,\n  \"lng\": 73.0552\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Provider: location with a text lat (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/location",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "location"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": \"33.71\",\n  \"lng\": 73.0552\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Provider: location in Lahore (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/location",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "location"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": 31.5204,\n  \"lng\": 74.3587\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Provider: heading 400 (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/location",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "location"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": 33.7105,\n  \"lng\": 73.0552,\n  \"heading\": 400\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Provider: share location + heading (live event)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.test('Saved on the request, with the distance and ETA left', function () {",
+                  "    pm.expect(r.heading).to.eql(250);",
+                  "    pm.expect(r.nearby).to.eql(false);",
+                  "    pm.expect(r.simulated).to.eql(false);",
+                  "    pm.expect(r.distanceKm).to.be.above(0);",
+                  "    pm.expect(r.etaMinutes).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/location",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "location"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": 33.7105,\n  \"lng\": 73.0552,\n  \"heading\": 250\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Day 9: the ASSIGNED provider sends a GPS point (heading optional, 0-360). It is saved on the request (providerLat/Lng/Heading/LocationAt) and broadcast as \"provider:location\" to the request room (customer) and the track room (share page), with the road distance, ETA and \"nearby\" (< 300 m)."
+          }
+        },
+        {
+          "name": "Customer: route + ETA (provider -> customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.test('A route line, its distance and the ETA', function () {",
+                  "    pm.expect(r.requestId).to.eql(pm.collectionVariables.get('trackRequestId'));",
+                  "    pm.expect(r.status).to.eql('ACCEPTED');",
+                  "    pm.expect(r.path.length).to.be.at.least(2);",
+                  "    pm.expect(r.source).to.be.oneOf(['osrm', 'haversine']);",
+                  "    pm.expect(r.routeDistanceKm).to.be.above(0);",
+                  "    pm.expect(r.etaMinutes).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "route"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "OSRM road route ([lat, lng] points), or the Haversine straight line when OSRM is down. Planned once and kept in memory; planned again only when the provider leaves it (150 m)."
+          }
+        },
+        {
+          "name": "Another customer: route (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "route"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{otherToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Public: share-page route (no token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.test('The same route, without ids', function () {",
+                  "    pm.expect(r).to.not.have.property('requestId');",
+                  "    pm.expect(r.path.length).to.be.at.least(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/track/{{trackShareToken}}/route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "track",
+                "{{trackShareToken}}",
+                "route"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Public: share page with the live ETA",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.test('Provider position, heading, distance and nearby', function () {",
+                  "    pm.expect(r.provider.location.heading).to.eql(250);",
+                  "    pm.expect(r.nearby).to.eql(false);",
+                  "    pm.expect(r.distanceKm).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/track/{{trackShareToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "track",
+                "{{trackShareToken}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Customer: may I start the demo?",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.test('Allowed only when DEMO_MODE=true (customers)', function () {",
+                  "    pm.expect(r.allowed).to.eql(r.demoMode);",
+                  "    pm.expect(r.running).to.eql(false);",
+                  "    pm.expect(r.intervalMs).to.eql(2000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/demo/simulate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "demo",
+                "simulate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin: start the demo (status unchanged)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.test('Moves Usman along the route every 2 s', function () {",
+                  "    pm.expect(r.running).to.eql(true);",
+                  "    pm.expect(r.intervalMs).to.eql(2000);",
+                  "    pm.expect(r.steps).to.be.within(10, 45);",
+                  "    pm.expect(r.autoStatus).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/demo/simulate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "demo",
+                "simulate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"autoStatus\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Day 9 demo simulation: the server moves the assigned provider along the route every 2 seconds and emits the same socket events as a real phone. ADMIN always; the customer and provider of the request too when DEMO_MODE=true in backend/.env. autoStatus (default true) also sets ON_THE_WAY at the start and ARRIVED at the end."
+          }
+        },
+        {
+          "name": "Admin: start it again (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/demo/simulate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "demo",
+                "simulate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Admin: stop the demo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const r = pm.response.json();",
+                  "pm.test('Stopped', function () {",
+                  "    pm.expect(r.running).to.eql(false);",
+                  "    pm.expect(r.stopped).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/demo/simulate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "demo",
+                "simulate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Customer: cancel (tracking ends)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('CANCELLED', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "cancel"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Testing live tracking\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Route after the trip ended (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test('Says the trip has ended', function () {",
+                  "    pm.expect(pm.response.json().message).to.include('ended');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "route"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Location after the trip ended (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/requests/{{trackRequestId}}/location",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "{{trackRequestId}}",
+                "location"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": 33.7105,\n  \"lng\": 73.0552\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }

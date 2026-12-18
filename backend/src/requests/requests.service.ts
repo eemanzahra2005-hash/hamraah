@@ -549,8 +549,10 @@ export class RequestsService {
     }
   }
 
-  // Who is asking? 403 if they may not see this request
-  private async viewerFor(
+  // Who is asking? 403 if they may not see this request.
+  // Day 9: public, so live tracking (GET /requests/:id/route) uses the
+  // very same rule instead of a copy of it.
+  async viewerFor(
     request: Pick<ServiceRequest, 'customerId' | 'providerId' | 'partnerId'>,
     user: AuthUser,
   ): Promise<RequestViewer> {

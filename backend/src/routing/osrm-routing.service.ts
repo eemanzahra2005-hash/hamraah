@@ -3,7 +3,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { GeoPoint } from '../geo/geo.service';
 import { HaversineRoutingService } from './haversine-routing.service';
 import { OSRM_BASE_URL, OSRM_TIMEOUT_MS } from './routing.constants';
-import { RouteEstimate, RoutingService } from './routing-service.interface';
+import {
+  LatLngTuple,
+  RouteEstimate,
+  RoutePath,
+  RoutingService,
+} from './routing-service.interface';
 
 // The part of OSRM's "table" answer we use. With N sources and 1
 // destination, both matrices are N rows x 1 column; null = no road route.
@@ -11,6 +16,18 @@ interface OsrmTableResponse {
   code: string; // "Ok" on success
   distances?: (number | null)[][]; // metres
   durations?: (number | null)[][]; // seconds
+}
+
+// Day 9: the part of OSRM's "route" answer we use. With
+// geometries=geojson the road shape is a GeoJSON LineString, whose
+// coordinates are [longitude, latitude] pairs.
+interface OsrmRouteResponse {
+  code: string;
+  routes?: {
+    distance: number; // metres
+    duration: number; // seconds
+    geometry?: { type: string; coordinates: [number, number][] };
+  }[];
 }
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -43,6 +60,48 @@ export class OsrmRoutingService implements RoutingService {
       );
       return this.fallback.routesTo(origins, destination);
     }
+  }
+
+  // Day 9: the road line from the provider to the customer, for the live
+  // map. Same rule as routesTo(): any OSRM problem falls back to Haversine
+  // (a straight line), so the map never stays empty.
+  async routeBetween(from: GeoPoint, to: GeoPoint): Promise<RoutePath> {
+    try {
+      return await this.fetchRoute(from, to);
+    } catch (error) {
+      this.logger.warn(
+        `OSRM route failed (${(error as Error).message}), drawing a straight line`,
+      );
+      return this.fallback.routeBetween(from, to);
+    }
+  }
+
+  // GET /route/v1/driving/{from};{to}?overview=full&geometries=geojson
+  // overview=full = every point of the road (not a simplified line)
+  private async fetchRoute(from: GeoPoint, to: GeoPoint): Promise<RoutePath> {
+    const url =
+      `${OSRM_BASE_URL}/route/v1/driving/` +
+      `${from.lng},${from.lat};${to.lng},${to.lat}` +
+      '?overview=full&geometries=geojson';
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(OSRM_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const body = (await response.json()) as OsrmRouteResponse;
+    const route = body.routes?.[0];
+    const coordinates = route?.geometry?.coordinates;
+    if (body.code !== 'Ok' || !route || !coordinates?.length) {
+      throw new Error(`OSRM answered "${body.code}"`);
+    }
+    return {
+      distanceKm: round2(route.distance / 1000),
+      durationMinutes: Math.max(1, Math.ceil(route.duration / 60)),
+      source: 'osrm',
+      // GeoJSON [lng, lat] -> Leaflet [lat, lng]
+      path: coordinates.map(([lng, lat]): LatLngTuple => [lat, lng]),
+    };
   }
 
   // GET /table/v1/driving/{dest};{origin1};{origin2}...

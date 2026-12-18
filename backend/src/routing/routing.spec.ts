@@ -119,6 +119,80 @@ describe('Routing', () => {
       expect(await osrm.routesTo([], blueArea)).toEqual([]);
       expect(fetchMock).not.toHaveBeenCalled();
     });
+
+    // ---------- Day 9: routeBetween (the line on the live map) ----------
+
+    it('routeBetween: asks the OSRM route service and turns GeoJSON [lng, lat] into [lat, lng]', async () => {
+      fetchMock.mockResolvedValue(
+        okResponse({
+          code: 'Ok',
+          routes: [
+            {
+              distance: 1723,
+              duration: 171.3,
+              geometry: {
+                type: 'LineString',
+                coordinates: [
+                  [73.0583, 33.7121],
+                  [73.0597, 33.7115],
+                  [73.0612, 33.7108],
+                ],
+              },
+            },
+          ],
+        }),
+      );
+
+      const route = await osrm.routeBetween(usman, blueArea);
+
+      const url = String(fetchMock.mock.calls[0][0]);
+      expect(url).toContain(
+        '/route/v1/driving/73.0583,33.7121;73.0612,33.7108',
+      );
+      expect(url).toContain('overview=full&geometries=geojson');
+      expect(route).toEqual({
+        distanceKm: 1.72,
+        durationMinutes: 3,
+        source: 'osrm',
+        path: [
+          [33.7121, 73.0583],
+          [33.7115, 73.0597],
+          [33.7108, 73.0612],
+        ],
+      });
+    });
+
+    it('routeBetween: falls back to a straight Haversine line when OSRM fails', async () => {
+      fetchMock.mockRejectedValue(new Error('getaddrinfo ENOTFOUND'));
+      const route = await osrm.routeBetween(usman, blueArea);
+      expect(route.source).toBe('haversine');
+      expect(route.path).toEqual([
+        [usman.lat, usman.lng],
+        [blueArea.lat, blueArea.lng],
+      ]);
+    });
+
+    it('routeBetween: an answer without a road line also falls back', async () => {
+      fetchMock.mockResolvedValue(okResponse({ code: 'NoRoute', routes: [] }));
+      expect((await osrm.routeBetween(usman, blueArea)).source).toBe(
+        'haversine',
+      );
+    });
+  });
+
+  describe('HaversineRoutingService.routeBetween (Day 9)', () => {
+    it('is the estimate plus a 2-point straight line', async () => {
+      const route = await haversine.routeBetween(blueArea, saddar);
+      expect(route).toEqual({
+        distanceKm: 16.45,
+        durationMinutes: 33,
+        source: 'haversine',
+        path: [
+          [blueArea.lat, blueArea.lng],
+          [saddar.lat, saddar.lng],
+        ],
+      });
+    });
   });
 
   describe('choosing the implementation (useFactory)', () => {

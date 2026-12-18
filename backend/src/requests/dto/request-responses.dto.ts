@@ -1,7 +1,7 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 // Response shapes for Swagger (@ApiOkResponse({ type })) and as TypeScript
 // types of what the services return.
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
   FuelType,
   PartnerType,
@@ -10,6 +10,7 @@ import {
   ServiceCode,
 } from '../../common/enums';
 import type { PriceLineCode } from '../../pricing/pricing-strategy.interface';
+import { TrackingRouteDto } from './tracking.dto';
 
 export class PriceLineDto {
   @ApiProperty({ example: 'DISTANCE' })
@@ -135,10 +136,21 @@ export class TrackProviderDto {
 
   @ApiProperty({
     nullable: true,
-    example: { lat: 33.7121, lng: 73.0583 },
-    description: 'Only while the job is running',
+    example: {
+      lat: 33.7121,
+      lng: 73.0583,
+      heading: 135,
+      at: '2026-12-17T10:00:00.000Z',
+    },
+    description:
+      'Only while the job is running. Day 9: heading (0-360, 0 = north) and the time it was sent.',
   })
-  location: { lat: number; lng: number } | null;
+  location: {
+    lat: number;
+    lng: number;
+    heading: number | null;
+    at: Date | null;
+  } | null;
 }
 
 // GET /api/track/:shareToken: what family members may see. No customer
@@ -156,7 +168,21 @@ export class TrackResponseDto {
   })
   etaMinutes: number | null;
 
+  // Day 9: live tracking
+  @ApiProperty({
+    example: 1.4,
+    nullable: true,
+    description: 'Road km left (0 once arrived)',
+  })
+  distanceKm: number | null;
+
+  @ApiProperty({ description: 'The provider is closer than 300 m' })
+  nearby: boolean;
+
   @ApiProperty() updatedAt: Date;
+
+  @ApiProperty({ nullable: true }) completedAt: Date | null;
+  @ApiProperty({ nullable: true }) cancelledAt: Date | null;
 
   @ApiProperty({
     nullable: true,
@@ -165,3 +191,9 @@ export class TrackResponseDto {
   })
   linkExpiresAt: Date | null;
 }
+
+// Day 9: GET /api/track/:shareToken/route = the customer's route view
+// (GET /api/requests/:id/route) without the request id
+export class TrackRouteDto extends OmitType(TrackingRouteDto, [
+  'requestId',
+] as const) {}

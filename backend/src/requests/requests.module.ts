@@ -13,10 +13,13 @@ import { SettingsModule } from '../settings/settings.module';
 import { UsersModule } from '../users/users.module';
 import { VehiclesModule } from '../vehicles/vehicles.module';
 import { AdminRequestsController } from './admin-requests.controller';
+import { DemoSimulationService } from './demo-simulation.service';
 import { DispatchService } from './dispatch.service';
 import { RequestOffer } from './entities/request-offer.entity';
 import { RequestStatusHistory } from './entities/request-status-history.entity';
 import { ServiceRequest } from './entities/service-request.entity';
+import { LiveTrackingController } from './live-tracking.controller';
+import { LiveTrackingService } from './live-tracking.service';
 import { PartnerRequestsController } from './partner-requests.controller';
 import { ProviderJobsService } from './provider-jobs.service';
 import { RequestsController } from './requests.controller';
@@ -34,7 +37,9 @@ import { TrackingService } from './tracking.service';
       RequestOffer,
     ]),
     PricingModule, // PRICING_STRATEGY (injection token, useClass)
-    RoutingModule, // ROUTING_SERVICE (injection token, useFactory)
+    // ROUTING_SERVICE (injection token, useFactory) and, Day 9, the offline
+    // HaversineRoutingService for quick live-tracking estimates
+    RoutingModule,
     GeoModule, // GeoService: 15 km straight-line filter
     ProvidersModule, // who is online / approved, my provider profile
     PartnersModule, // my business (partner list, access check)
@@ -47,6 +52,7 @@ import { TrackingService } from './tracking.service';
   ],
   controllers: [
     RequestsController, // /api/requests/...
+    LiveTrackingController, // Day 9: /api/requests/:id/location, route, demo
     TrackingController, // /api/track/:shareToken (public)
     PartnerRequestsController, // /api/partners/me/requests
     AdminRequestsController, // /api/admin/requests
@@ -56,6 +62,8 @@ import { TrackingService } from './tracking.service';
     ProviderJobsService,
     DispatchService,
     TrackingService,
+    LiveTrackingService, // Day 9: save + broadcast positions, route, ETA
+    DemoSimulationService, // Day 9: drive the provider for a demo
   ],
   exports: [RequestsService],
 })

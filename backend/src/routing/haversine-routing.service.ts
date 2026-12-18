@@ -2,7 +2,11 @@
 import { Injectable } from '@nestjs/common';
 import { GeoPoint, GeoService } from '../geo/geo.service';
 import { CITY_SPEED_KMH, ROAD_FACTOR } from './routing.constants';
-import { RouteEstimate, RoutingService } from './routing-service.interface';
+import {
+  RouteEstimate,
+  RoutePath,
+  RoutingService,
+} from './routing-service.interface';
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -31,5 +35,18 @@ export class HaversineRoutingService implements RoutingService {
     return Promise.resolve(
       origins.map((origin) => this.estimate(origin, destination)),
     );
+  }
+
+  // Day 9: without road data the "route" is the straight line itself:
+  // two points, start and end. The map still shows where help is coming
+  // from, and the demo simulation still has a line to move along.
+  routeBetween(from: GeoPoint, to: GeoPoint): Promise<RoutePath> {
+    return Promise.resolve({
+      ...this.estimate(from, to),
+      path: [
+        [from.lat, from.lng],
+        [to.lat, to.lng],
+      ],
+    });
   }
 }

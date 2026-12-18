@@ -15,6 +15,7 @@ import {
   NotificationType,
   ReceiptCheckStatus,
   RequestStatus,
+  Role,
   ServiceCode,
 } from '../common/enums';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -70,7 +71,8 @@ export class FuelReceiptsService {
     @Inject(OCR_SERVICE) private readonly ocr: OcrService,
   ) {}
 
-  // ---------- POST /api/requests/:id/fuel-receipt (PROVIDER) ----------
+  // ---------- POST /api/requests/:id/fuel-receipt ----------
+  // (PROVIDER who delivered it, or, Day 9, the CUSTOMER who ordered it)
 
   async upload(user: AuthUser, requestId: string, file: Express.Multer.File) {
     const request = await this.requestsRepo.findOne({
@@ -78,12 +80,7 @@ export class FuelReceiptsService {
       relations: { serviceType: true },
     });
     if (!request) throw new NotFoundException('Request not found');
-    const provider = await this.providersService.findByUser(user.id);
-    if (!provider || request.providerId !== provider.id) {
-      throw new ForbiddenException(
-        'Only the provider who delivered this fuel can upload its receipt',
-      );
-    }
+    await this.assertMayUpload(user, request);
     this.assertCanUpload(request, request.receiptCheck);
 
     // 1. Save the photo (the admin may need to look at it later)
@@ -148,7 +145,10 @@ export class FuelReceiptsService {
     return {
       requestId,
       message: RESULT_MESSAGE[check.status],
-      receiptCheck: toReceiptCheckView(check, 'PROVIDER'),
+      receiptCheck: toReceiptCheckView(
+        check,
+        user.role === Role.CUSTOMER ? 'CUSTOMER' : 'PROVIDER',
+      ),
     };
   }
 
@@ -206,6 +206,23 @@ export class FuelReceiptsService {
   }
 
   // ---------- Helpers ----------
+
+  // Day 9: who may upload. The customer of THIS request, or the provider
+  // who delivered it. Anyone else (another customer, another rider) = 403.
+  private async assertMayUpload(user: AuthUser, request: ServiceRequest) {
+    if (user.role === Role.CUSTOMER) {
+      if (request.customerId === user.id) return;
+      throw new ForbiddenException(
+        'You can only upload the receipt of your own fuel request',
+      );
+    }
+    const provider = await this.providersService.findByUser(user.id);
+    if (!provider || request.providerId !== provider.id) {
+      throw new ForbiddenException(
+        'Only the provider who delivered this fuel can upload its receipt',
+      );
+    }
+  }
 
   // Business rules for an upload (checked before the OCR and again inside
   // the transaction):

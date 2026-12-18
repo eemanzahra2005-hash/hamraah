@@ -8,6 +8,7 @@ import { requestsApi } from '../../api/requestsApi'
 import { SOCKET_EVENTS } from '../../api/socket'
 import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
+import { LiveTracking } from '../../components/LiveTracking/LiveTracking'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { PriceBreakdown } from '../../components/PriceBreakdown/PriceBreakdown'
@@ -16,7 +17,14 @@ import { SosButton } from '../../components/SosButton/SosButton'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
 import { StatusTimeline } from '../../components/StatusTimeline/StatusTimeline'
 import { describeDetails } from '../../config/booking'
-import { CANCELLABLE_STATUSES, FEE_STATUSES, STATUS_INFO, isActiveStatus } from '../../config/requestStatus'
+import {
+  CANCELLABLE_STATUSES,
+  DRIVING_STATUSES,
+  FEE_STATUSES,
+  STATUS_INFO,
+  TRACKING_STATUSES,
+  isActiveStatus,
+} from '../../config/requestStatus'
 import {
   bookingStatusReceived,
   cancelBooking,
@@ -25,9 +33,11 @@ import {
   retryBooking,
   selectBookings,
 } from '../../features/bookings/bookingsSlice'
+import { useRequestTracking } from '../../hooks/useRequestTracking'
 import { useSocket, useSocketEvent } from '../../hooks/useSocket'
 import { useToast } from '../../hooks/useToast'
 import { formatPKR, shortId } from '../../utils/format'
+import { DemoSimulation } from './request/DemoSimulation'
 import { OtpCard, Panel, ProviderCard, ReceiptCheckCard, RequestFacts, ShareCard } from './request/RequestCards'
 import { PaymentPanel } from './request/PaymentPanel'
 import { ReviewPanel } from './request/ReviewPanel'
@@ -46,6 +56,9 @@ const POLL_RECEIPT_MS = 30_000 // the fuel receipt check sends the customer no l
 // Live: the page joins the request's Socket.io room; every "request:status"
 // or "payment:updated" event reloads the three calls. If the socket is down
 // it polls instead, so the page still moves on (just a little later).
+// Day 9: from ACCEPTED to IN_PROGRESS a LIVE MAP replaces the Day 8
+// placeholder (useRequestTracking + LiveTracking), and every status change
+// shows a toast.
 export default function RequestDetailPage() {
   const { id } = useParams()
   const dispatch = useDispatch()
@@ -63,6 +76,9 @@ export default function RequestDetailPage() {
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState('') // 'cancel' | 'retry' | 'invoice'
+  // A status change the customer caused (cancel, search again) already has
+  // its own toast: this one is not announced a second time
+  const quietStatus = useRef(null)
 
   // ---------- Load (and reload) ----------
   useEffect(() => {
@@ -116,6 +132,40 @@ export default function RequestDetailPage() {
 
   const request = current?.id === id ? current : null
   const status = request?.status
+
+  // ---------- Day 9: live tracking ----------
+  // Map data, ETA and the socket's provider:location events (custom hook)
+  const live = useRequestTracking({ requestId: id, status })
+
+  // A toast on EVERY status change, whether it came by socket or by
+  // polling: we compare with the last status we saw for THIS request
+  const lastSeen = useRef({ id: null, status: null })
+  useEffect(() => {
+    if (!status) return
+    const before = lastSeen.current
+    lastSeen.current = { id, status }
+    if (before.id !== id || before.status === status) return
+    if (quietStatus.current === status) {
+      quietStatus.current = null
+      return
+    }
+    const step = STATUS_INFO[status] ?? STATUS_INFO.REQUESTED
+    const show = status === 'COMPLETED' ? toast.success : status === 'CANCELLED' ? toast.warning : toast.info
+    show(step.text, step.label)
+  }, [id, status, toast])
+
+  // "Provider is nearby" (under 300 m) also gets ONE toast, when it starts
+  const nearby = live.driving && live.nearby
+  const wasNearby = useRef(false)
+  useEffect(() => {
+    if (nearby && !wasNearby.current) {
+      toast.info(
+        'Less than 300 m away. Get ready to meet them.',
+        `${current?.provider?.name ?? 'Your provider'} is nearby`,
+      )
+    }
+    wasNearby.current = nearby
+  }, [nearby, toast, current?.provider?.name])
   const payData = payments?.requestId === id ? payments : null
   const waitingForMoney = status === 'COMPLETED' && payData && !payData.summary.fullyPaid
   const pollEvery = !request
@@ -145,6 +195,7 @@ export default function RequestDetailPage() {
 
   const cancel = async () => {
     setBusy('cancel')
+    quietStatus.current = 'CANCELLED'
     try {
       const result = await dispatch(cancelBooking({ id, reason: reason.trim() })).unwrap()
       const fee = Number(result.cancellation?.fee) || 0
@@ -165,6 +216,7 @@ export default function RequestDetailPage() {
 
   const retry = async () => {
     setBusy('retry')
+    quietStatus.current = 'SEARCHING'
     try {
       await dispatch(retryBooking(id)).unwrap()
       toast.info('We are asking the providers nearby again.', 'Searching again')
@@ -272,7 +324,10 @@ export default function RequestDetailPage() {
   const cancelled = status === 'CANCELLED'
   const dispatchInfo = request.dispatch
   const noProvider = status === 'SEARCHING' && dispatchInfo?.noProviderAvailable
-  const showEta = ['ACCEPTED', 'ON_THE_WAY'].includes(status) && request.etaMinutes !== null
+  // The hero's ETA: the live one (Day 9) when known, else the one saved at accept
+  const etaMinutes = live.etaMinutes ?? request.etaMinutes
+  const showEta = DRIVING_STATUSES.includes(status) && etaMinutes !== null
+  const showMap = TRACKING_STATUSES.includes(status) && request.provider
   const canCancel = CANCELLABLE_STATUSES.includes(status)
   const feeWarning = FEE_STATUSES.includes(status) && !request.otp?.locked
   const detailsText = describeDetails(request.service.code, request.details)
@@ -314,8 +369,8 @@ export default function RequestDetailPage() {
         </div>
         {showEta && (
           <div className={page.eta}>
-            <strong>{request.etaMinutes} min</strong>
-            <span>Estimated arrival</span>
+            <strong>{etaMinutes === 0 ? 'Now' : `${etaMinutes} min`}</strong>
+            <span>{live.etaMinutes !== null ? 'Live arrival time' : 'Estimated arrival'}</span>
           </div>
         )}
       </section>
@@ -344,20 +399,21 @@ export default function RequestDetailPage() {
         </div>
       )}
 
+      {/* Day 9: the live map (replaces the Day 8 placeholder) */}
+      {showMap && (
+        <LiveTracking
+          tracking={live}
+          status={status}
+          providerName={request.provider.name}
+          vehicleType={request.provider.vehicleType}
+          customer={request}
+        >
+          <DemoSimulation requestId={id} status={status} demo={live.demo} />
+        </LiveTracking>
+      )}
+
       <div className="row g-3">
         <div className="col-lg-8 d-flex flex-column gap-3">
-          {active && (
-            <div className={page.mapPlaceholder} role="note">
-              <div>
-                <i className="bi bi-map" aria-hidden="true" />
-                <strong>Live map tracking comes on Day 9</strong>
-                <span className="small">
-                  The provider's position on the map will appear here. The status above already updates live.
-                </span>
-              </div>
-            </div>
-          )}
-
           <Panel title="Timeline" icon="bi-list-check">
             <StatusTimeline history={history.id === id ? history.rows : []} status={status} />
           </Panel>
@@ -385,7 +441,7 @@ export default function RequestDetailPage() {
           )}
 
           {request.service.code === 'FUEL' && !cancelled && (
-            <ReceiptCheckCard check={request.receiptCheck} status={status} />
+            <ReceiptCheckCard check={request.receiptCheck} status={status} requestId={id} onUploaded={reload} />
           )}
         </div>
 

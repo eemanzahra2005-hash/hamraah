@@ -3,7 +3,10 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { PriceInput } from '../pricing/pricing-strategy.interface';
 import { ServiceType } from '../service-types/entities/service-type.entity';
-import { RequestDetails } from './entities/service-request.entity';
+import {
+  RequestDetails,
+  ServiceRequest,
+} from './entities/service-request.entity';
 
 // 5 wrong OTP tries lock it (a 4-digit code has only 10,000 values, so
 // unlimited tries would let someone guess it)
@@ -11,6 +14,18 @@ export const MAX_OTP_ATTEMPTS = 5;
 
 // The public tracking link works until 2 hours after the job ends
 export const SHARE_LINK_HOURS = 2;
+
+// When the share link stops working; null = the job has not ended yet.
+// Day 9: one function for the REST page (TrackingService) and the guest
+// socket (RealtimeGateway), so both apply the same rule.
+export function shareLinkExpiresAt(
+  request: Pick<ServiceRequest, 'completedAt' | 'cancelledAt'>,
+): Date | null {
+  const closedAt = request.completedAt ?? request.cancelledAt;
+  return closedAt
+    ? new Date(closedAt.getTime() + SHARE_LINK_HOURS * 60 * 60 * 1000)
+    : null;
+}
 
 // "0427": node:crypto's randomInt is cryptographically secure, unlike
 // Math.random(), so the next code cannot be predicted from earlier ones.

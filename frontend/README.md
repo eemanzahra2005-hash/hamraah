@@ -64,14 +64,16 @@ src/
   features/              Redux slices: auth, bookings, vehicles, notifications (Day 8)
   context/               ThemeContext / ThemeProvider, ToastContext / ToastProvider, SocketContext / SocketProvider
   hooks/                 useLocalStorage, useDebounce, useOnlineStatus, useGeolocation, useTheme, useToast,
-                         useSocket + useSocketEvent, useSpeechRecognition (Day 8)
+                         useSocket + useSocketEvent, useSpeechRecognition (Day 8), useRequestTracking (Day 9)
   routes/                AppRoutes, ProtectedRoute, RoleRoute, GuestRoute
   layouts/               PublicLayout, AuthLayout, DashboardLayout
   components/            Reusable UI, each with its own *.module.scss
+                         (Day 9: TrackingMap = the Leaflet map, LiveTracking = map + ETA side panel)
   pages/                 Landing (5 sections), Auth (Login, Register), dashboards (4 roles), NotFound
-    customer/            Day 8: booking/ (wizard + 7 steps + voice), request/ (request page cards),
-                         Requests, RequestDetail, Vehicles, Contacts, Wallet, Profile, Leaderboard
-    Track/               Day 8: public share-trip page (/track/:shareToken)
+    customer/            Day 8: booking/ (wizard + 7 steps + voice), request/ (request page cards,
+                         Day 9: DemoSimulation), Requests, RequestDetail, Vehicles, Contacts, Wallet, Profile,
+                         Leaderboard
+    Track/               Day 8: public share-trip page (/track/:shareToken); Day 9: live map
   config/                roles, sidebar navigation, service icons / landing features,
                          booking (Day 8: limits and options from the DTOs), requestStatus (Day 8)
   utils/                 validators (mirror the backend DTOs), formatting, paymentPreference (Day 8)
@@ -138,7 +140,7 @@ form shows its map.
   lines are `::before` / `::after`), OTP, provider, price breakdown, share link (copy / WhatsApp), SOS, cancel
   with a reason (fee warning from ACCEPTED on), payment (the amount always comes from the server), PDF invoice
   (downloaded as a Blob with the token), 1-5 star review, and the fuel receipt OCR result
-  (MATCH / MISMATCH / UNREADABLE). Full map tracking is Day 9: the page has a placeholder for it.
+  (MATCH / MISMATCH / UNREADABLE). Day 9 replaced the map placeholder with the live map (below).
 * **Notification bell** (`components/NotificationBell`): list + unread count from `GET /notifications/me`,
   new ones live from `notification:new` (polled every 30 s when offline). No pop-up when the page on screen
   already shows the change (the open request, or a wallet change on the wallet page).
@@ -148,9 +150,53 @@ address, plate, make or model, `ILIKE`, max 60 characters) for the search box of
 `backend/src/requests/dto/query-requests.dto.ts`, `requests.service.ts` (`paginate()`), one e2e test and one
 Postman request.
 
-**Fuel receipts:** the backend lets only the assigned **provider** upload the pump receipt
-(`POST /requests/:id/fuel-receipt`), so the customer cannot fake their own. The customer page shows the OCR
-result as soon as it exists.
+**Fuel receipts:** on Day 8 only the assigned **provider** could upload the pump receipt
+(`POST /requests/:id/fuel-receipt`). Day 9 lets the **customer** of the request upload it too (see below).
+
+### Live tracking (Day 9)
+
+* **`hooks/useRequestTracking.js`** (custom hook, used by both map pages): `useRequestTracking({ requestId,
+  status })` on the request page, `useRequestTracking({ shareToken, status, onStatus })` on the share page.
+  * Data in one `useReducer`: the route (`GET /requests/:id/route` or `GET /track/:token/route`), then every
+    `provider:location` event moves the provider and updates distance, ETA, `nearby` and `pathIndex`.
+  * Socket: the dashboard's shared socket, or on the share page its **own guest socket**
+    (`createGuestSocket(shareToken)` → `io(url, { auth: { shareToken } })`), opened in an effect and closed in
+    its cleanup.
+  * Failures: `connection` is `live`, `connecting`, `reconnecting` (shown as the "Reconnecting…" badge) or
+    `offline`. While not live it **polls** the route every 10 s; back online it loads once (events may have
+    been missed). A status change reloads the route; leaving the page aborts the call (`AbortController`).
+    Off the route (`pathIndex: null`) it asks for a new route, at most every 15 s.
+* **`components/TrackingMap`** (react-leaflet, loaded with `React.lazy`):
+  * **OpenStreetMap** tiles (free, no API key; CARTO's dark basemap was tried first, but it now shows "API KEY
+    REQUIRED"). In the dark theme the same tiles turn dark with CSS filters (`invert` + `hue-rotate`) on the
+    tile pane only, so the markers and the route keep their brand colours.
+  * Customer pin and provider marker are `L.divIcon`s in brand colours (navy pin; royal blue → sky disc with
+    the vehicle icon and a pulse ring). The marker's arrow **turns with the heading**, the short way round.
+  * The provider **glides** to each new point with `requestAnimationFrame` (1.8 s; the demo sends a point
+    every 2 s); `prefers-reduced-motion` turns that off. The marker is made with Leaflet directly in an effect
+    and removed in the cleanup.
+  * Route polyline: the part still ahead in royal blue (dashed when it is the straight-line fallback), the part
+    already driven faint. **Auto-fit** around customer, provider and route; the camera follows the provider and
+    zooms in as it gets closer. Dragging or zooming stops following and shows a **Recenter** button.
+    A `ResizeObserver` calls `invalidateSize()` when the box changes size.
+* **`components/LiveTracking`**: map + side panel. On desktop the map is on the left and a 320 px panel on the
+  right; on phones the **map takes the full screen height** (`100svh` minus the top bar) and the panel goes
+  below. The panel has the live **ETA and distance left** with a progress bar, the **"Provider is nearby"**
+  banner (under 300 m), the provider and "updated 5 s ago". Skeletons while loading.
+* **Request page**: the live map from ACCEPTED to IN_PROGRESS, the hero's ETA is the live one, the status
+  timeline reloads on every `request:status`, a **toast on every status change** (socket or polling; not twice
+  for the customer's own cancel) and one when the provider gets near. Copy link + WhatsApp share stay in the
+  side column.
+* **Demo simulation** (`request/DemoSimulation.jsx`): "Simulate the drive" / "Stop" while ACCEPTED or
+  ON_THE_WAY, shown only when `GET /requests/:id/demo/simulate` says `allowed` (admins, or everyone on the
+  request with `DEMO_MODE=true` in `backend/.env`).
+* **Share page** (`/track/:shareToken`, no login): the same read-only live map, status, provider first name
+  and vehicle type (no names, phones or prices); polls every 15 s only while the guest socket is down; a
+  friendly **"Trip ended"** card for COMPLETED / CANCELLED and for an expired link (410).
+* **Customer fuel receipt upload** (`request/RequestCards.jsx` → `ReceiptUpload`): on a COMPLETED fuel job
+  without a receipt check (or with an UNREADABLE one), the customer picks a JPG / PNG / WEBP photo (checked
+  for type and 5 MB first), sees a preview (object URL, freed in the effect cleanup) and gets the OCR result:
+  **MATCH**, **MISMATCH** or **UNREADABLE**.
 
 ### Backend routes used on Day 7
 
@@ -188,6 +234,17 @@ result as soon as it exists.
 | POST | `/api/ai/voice-intent` | Voice booking |
 | GET | `/api/leaderboard?period=&service=`, `/api/providers/:id/reviews` | Top providers page |
 | Socket.io | `request:join` / `request:leave` (sent), `request:status`, `payment:updated`, `notification:new` (received) | Request page, dashboard, bell |
+
+### Backend routes used on Day 9
+
+| Method | Route | Where |
+|---|---|---|
+| GET | `/api/requests/:id/route` | `useRequestTracking` (request page): route line, distance, ETA; polling fallback |
+| GET | `/api/track/:shareToken/route` | `useRequestTracking` (share page) |
+| GET / POST / DELETE | `/api/requests/:id/demo/simulate` | `DemoSimulation` (request page) |
+| POST | `/api/requests/:id/fuel-receipt` | `ReceiptUpload` (customer, multipart field `receipt`) |
+| Socket.io | `provider:location`, `request:status` (received; guest socket with `auth: { shareToken }` on the share page) | Both map pages |
+| PATCH | `/api/requests/:id/location` | Not called by the customer app: the provider's phone (or the demo simulation) sends it |
 
 ## Design system
 
@@ -254,7 +311,35 @@ result as soon as it exists.
 | Skeletons, empty states, toasts | `Skeleton`, `EmptyState`, `useToast` on every page |
 | Responsive design | wizard nav sticky on phones, stacked cards; checked at 390px (no sideways scroll) and 1366px |
 
+## Course outline coverage (Day 9)
+
+| Topic | Where to show it |
+|---|---|
+| Custom hook combining socket + REST + state | `hooks/useRequestTracking.js` (`useReducer`, refs for the latest values, cleanup of socket, timers and calls) |
+| `useReducer` | `trackingReducer` in `useRequestTracking.js` (one event changes position, distance, ETA together) |
+| Effects with cleanup | guest socket `disconnect()`, `cancelAnimationFrame`, `marker.remove()`, `ResizeObserver.disconnect()`, `clearInterval`, `AbortController`, `URL.revokeObjectURL` |
+| `useRef` for imperative libraries | `TrackingMap.jsx` (`ProviderMarker`: the Leaflet marker, the shown point, the arrow angle) |
+| `useMemo` / `useCallback` | `TrackingMap.jsx` (route split, camera points, `fit`), `LiveTracking.jsx` |
+| Real-time with Socket.io | `api/socket.js` (`createGuestSocket`), `useRequestTracking.js`, reconnect badge and polling fallback |
+| Maps | `components/TrackingMap` (react-leaflet, `L.divIcon`, polylines, `fitBounds`, `useMap`, dark tiles by CSS filter) |
+| Animation | `requestAnimationFrame` glide, rotating arrow (`transform: rotate`), pulse ring (`@keyframes`), `prefers-reduced-motion` |
+| Code splitting | `React.lazy(() => import('../TrackingMap/TrackingMap'))` in `LiveTracking.jsx` |
+| CSS Grid + media queries | `LiveTracking.module.scss` (map + 320 px panel, full-height map on phones with `100svh`) |
+| Pseudo-elements | `LiveTracking.module.scss` (connection dot), `TrackingMap.module.scss` (heading triangle with borders) |
+| CSS filters | `TrackingMap.module.scss` (dark map: `invert()` + `hue-rotate()` on the tile pane, `drop-shadow()` on the arrow) |
+| Forms + file upload | `ReceiptUpload` in `RequestCards.jsx` (type / size check, preview, `FormData`) |
+| Public route, no login | `pages/Track/TrackPage.jsx` |
+
 ## Files to read first (viva)
+
+Day 9 (live tracking):
+
+1. `src/hooks/useRequestTracking.js` – the custom hook: socket, route, ETA, reconnect and polling
+2. `src/components/TrackingMap/TrackingMap.jsx` – the map: gliding marker, heading arrow, route, camera
+3. `src/components/LiveTracking/LiveTracking.jsx` (+ `.module.scss`) – map + ETA panel, responsive layout
+4. `src/pages/customer/RequestDetailPage.jsx` – where it is used; status toasts
+5. `src/pages/Track/TrackPage.jsx` and `src/api/socket.js` (`createGuestSocket`) – the public share page
+6. Backend: `backend/src/requests/live-tracking.service.ts`, `route-math.ts`, `demo-simulation.service.ts`
 
 Day 8 (customer portal):
 
@@ -309,3 +394,27 @@ Day 7 (setup):
   * Requests search and filter, leaderboard with badges and reviews, contacts, JazzCash top-up, profile edit
     and password change (still logged in afterwards), public track page logged out (and a bad link),
     phone width without sideways scrolling, light and dark mode.
+
+## Day 9 checks
+
+* `npm run lint`: 0 warnings. `npm run build`: passes (the map is its own lazy chunk). Backend: lint clean,
+  362 unit tests, 40 e2e tests and Newman (230 requests, 342 assertions, 0 failures) pass.
+* Headless Edge against a test copy of the backend (port 4100, `hamraah_test`, `DEMO_MODE=true`, OSRM routing):
+  a new customer books fuel, Usman accepts, the fuel is prepaid; the customer page and the share page (a second,
+  logged-out browser context at 390 px) are open side by side. 38 checks passed:
+  * Customer page: map with customer pin, provider marker and OSRM route; ETA card (7 min, 4.9 km); "Live"
+    badge; Copy link + WhatsApp; "Simulate the drive" shown because `DEMO_MODE=true`.
+  * Share page without login: the same live map, guest socket "Live", full-height map on a phone (747 of
+    844 px), no sideways scroll.
+  * The API was stopped: both pages showed **"Reconnecting…"**; it was started again: both went back to "Live"
+    on their own.
+  * "Simulate the drive": ON_THE_WAY toast, the marker moved on **both** pages, "Demo drive: point 3 of 45",
+    the ETA went 7 → 2 min, the **"is nearby"** banner appeared, then ARRIVED (toast + hero) on both pages.
+  * Dark and light theme: the tiles are filtered in dark mode and plain in light mode, and follow the switch.
+    Dragging the map shows **Recenter**; clicking it re-fits and hides it.
+  * After OTP → IN_PROGRESS → COMPLETED: COMPLETED toast, the map is gone, the share page shows **"Trip ended"**.
+  * The customer uploads `backend/postman/sample-fuel-receipt.png`: preview, then the **MATCH** toast and card.
+  * No console errors, apart from the browser's "connection refused" lines while the API was deliberately down.
+* Found and fixed during the check: CARTO tiles now need an API key (switched to OpenStreetMap + CSS filter);
+  the receipt toast read `status` instead of `receiptCheck.status`; the share page (Day 8) sat under the fixed
+  public navbar (now padded by its 72 px).

@@ -11,15 +11,21 @@
 // routing uses the offline Haversine estimate and the voice intent the
 // keyword rules.
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { join } from 'node:path';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { ACCESS_TOKEN_TTL_SECONDS } from '../src/auth/auth.constants';
 import { createDatabaseIfMissing } from '../src/database/create-database';
 import { databaseNameFor } from '../src/database/database-name';
 import { seedDemoData } from '../src/database/seed';
+import { UploadsService } from '../src/uploads/uploads.service';
+import { User } from '../src/users/entities/user.entity';
 
 const DEMO_PASSWORD = 'Demo@123';
 // The customer waits in F-6; Usman (fuel rider, seeded) is in Blue Area
@@ -53,10 +59,32 @@ describe('Hamraah API (e2e)', () => {
     return res.body.accessToken as string;
   };
 
+  // Day 9: an access token for a seeded user WITHOUT calling /auth/login.
+  // Login allows 5 calls a minute per IP and this flow already makes 5, so
+  // tokens for the extra users (another provider, another customer) are
+  // signed here exactly like AuthService does: same payload, same secret.
+  const tokenFor = async (email: string) => {
+    const user = await app
+      .get(DataSource)
+      .getRepository(User)
+      .findOneByOrFail({ email });
+    return app.get(JwtService).signAsync(
+      { sub: user.id, email: user.email, role: user.role },
+      {
+        secret: app.get(ConfigService).getOrThrow<string>('JWT_ACCESS_SECRET'),
+        expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      },
+    );
+  };
+  const sleep = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
   beforeAll(async () => {
     // Offline and predictable: no OSRM, no Gemini
     process.env.ROUTING_PROVIDER = 'haversine';
     process.env.GEMINI_API_KEY = '';
+    // Day 9: the demo simulation is admin-only here, whatever .env says
+    process.env.DEMO_MODE = 'false';
 
     const testDb = databaseNameFor(process.env); // NODE_ENV=test here
     await createDatabaseIfMissing(testDb);
@@ -271,6 +299,134 @@ describe('Hamraah API (e2e)', () => {
     });
   });
 
+  // Day 9: the job is ACCEPTED, so live tracking is on
+  describe('4b. Live tracking (Day 9)', () => {
+    const location = (token: string, body: object) =>
+      api()
+        .patch(`/api/requests/${state.requestId}/location`)
+        .set(bearer(token))
+        .send(body);
+    // On Usman's way from Blue Area to F-6
+    const onTheRoad = { lat: 33.7105, lng: 73.0552 };
+
+    it('403: a customer cannot send a provider location (RolesGuard)', async () => {
+      await location(state.customerToken, onTheRoad).expect(403);
+    });
+
+    it('403: another approved provider (Bilal) cannot move this job', async () => {
+      const bilalToken = await tokenFor('bilal@hamraah.pk');
+      const res = await location(bilalToken, onTheRoad).expect(403);
+      expect(res.body.message).toBe(
+        'Only the provider assigned to this job can share its location',
+      );
+    });
+
+    it('400: not numbers, outside Islamabad/Rawalpindi, or a heading over 360 (DTO)', async () => {
+      const token = state.providerToken;
+      await location(token, { lat: '33.71', lng: 73.05 }).expect(400);
+      await location(token, { lat: 31.5204, lng: 74.3587 }).expect(400); // Lahore
+      await location(token, { ...onTheRoad, heading: 400 }).expect(400);
+      await location(token, { ...onTheRoad, speed: 40 }).expect(400); // unknown field
+    });
+
+    it('the assigned provider (Usman): saved on the request, with distance and ETA left', async () => {
+      const res = await location(state.providerToken, {
+        ...onTheRoad,
+        heading: 250,
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        requestId: state.requestId,
+        providerId: state.providerId,
+        ...onTheRoad,
+        heading: 250,
+        nearby: false,
+        simulated: false,
+      });
+      expect(res.body.distanceKm).toBeGreaterThan(0);
+      expect(res.body.etaMinutes).toBeGreaterThanOrEqual(1);
+
+      // saved on the request: the customer sees it on GET /requests/:id
+      const view = await api()
+        .get(`/api/requests/${state.requestId}`)
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(view.body.provider.location).toMatchObject({
+        ...onTheRoad,
+        heading: 250,
+        at: expect.any(String),
+      });
+    });
+
+    it('GET /requests/:id/route: the line for the map, distance and ETA (offline Haversine here)', async () => {
+      const res = await api()
+        .get(`/api/requests/${state.requestId}/route`)
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(res.body).toMatchObject({
+        status: 'ACCEPTED',
+        customer: customerSpot,
+        provider: { ...onTheRoad, heading: 250 },
+        source: 'haversine',
+        pathIndex: 0,
+      });
+      expect(res.body.path).toEqual([
+        [onTheRoad.lat, onTheRoad.lng],
+        [customerSpot.lat, customerSpot.lng],
+      ]);
+      expect(res.body.distanceKm).toBeGreaterThan(0);
+    });
+
+    it('the share page: GET /track/:token/route without a login, and without the request id', async () => {
+      const res = await api()
+        .get(`/api/track/${state.shareToken}/route`)
+        .expect(200);
+      expect(res.body.path).toHaveLength(2);
+      expect(res.body).not.toHaveProperty('requestId');
+
+      const trip = await api()
+        .get(`/api/track/${state.shareToken}`)
+        .expect(200);
+      expect(trip.body.provider.location).toMatchObject(onTheRoad);
+      expect(trip.body).toMatchObject({ nearby: false });
+    });
+
+    it('demo simulation: 403 for the customer (DEMO_MODE off), the admin drives Usman, then stops', async () => {
+      await api()
+        .post(`/api/requests/${state.requestId}/demo/simulate`)
+        .set(bearer(state.customerToken))
+        .send({})
+        .expect(403);
+
+      state.adminToken = await login('admin@hamraah.pk');
+      // autoStatus false: the fuel is not paid yet, so ON_THE_WAY would be 409
+      const started = await api()
+        .post(`/api/requests/${state.requestId}/demo/simulate`)
+        .set(bearer(state.adminToken))
+        .send({ autoStatus: false })
+        .expect(200);
+      expect(started.body).toMatchObject({ running: true, intervalMs: 2000 });
+      await api()
+        .post(`/api/requests/${state.requestId}/demo/simulate`)
+        .set(bearer(state.adminToken))
+        .send({})
+        .expect(409); // already running
+
+      await sleep(2500); // one tick
+      const view = await api()
+        .get(`/api/requests/${state.requestId}`)
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(view.body.provider.location.lat).not.toBe(onTheRoad.lat);
+
+      const stopped = await api()
+        .delete(`/api/requests/${state.requestId}/demo/simulate`)
+        .set(bearer(state.adminToken))
+        .expect(200);
+      expect(stopped.body).toMatchObject({ running: false, stopped: true });
+      expect(view.body.status).toBe('ACCEPTED'); // autoStatus false
+    });
+  });
+
   describe('5. Payment of the fuel, then the status flow with the OTP', () => {
     const step = (status: string, extra: object = {}) =>
       api()
@@ -320,6 +476,45 @@ describe('Hamraah API (e2e)', () => {
       const res = await step('COMPLETED', { litresDelivered: 3 }).expect(200);
       expect(res.body.status).toBe('COMPLETED');
       expect(res.body.finalPrice).toBeGreaterThan(0);
+    });
+  });
+
+  describe('5b. After the job (Day 9)', () => {
+    it('409: no more location updates or route once the job is COMPLETED', async () => {
+      await api()
+        .patch(`/api/requests/${state.requestId}/location`)
+        .set(bearer(state.providerToken))
+        .send({ lat: 33.7077, lng: 73.0498 })
+        .expect(409);
+      const res = await api()
+        .get(`/api/requests/${state.requestId}/route`)
+        .set(bearer(state.customerToken))
+        .expect(409);
+      expect(res.body.message).toBe('This trip has ended (COMPLETED)');
+    });
+
+    it('fuel receipt: another customer gets 403, the request’s customer uploads it (OCR result)', async () => {
+      const receipt = join(__dirname, '../postman/sample-fuel-receipt.png');
+      const aliToken = await tokenFor('ali@hamraah.pk');
+      await api()
+        .post(`/api/requests/${state.requestId}/fuel-receipt`)
+        .set(bearer(aliToken))
+        .attach('receipt', receipt)
+        .expect(403);
+
+      const res = await api()
+        .post(`/api/requests/${state.requestId}/fuel-receipt`)
+        .set(bearer(state.customerToken))
+        .attach('receipt', receipt)
+        .expect(200);
+      expect(['MATCH', 'MISMATCH', 'UNREADABLE']).toContain(
+        res.body.receiptCheck.status,
+      );
+      expect(res.body.receiptCheck).not.toHaveProperty('ocrText');
+      // the test photo is not kept in backend/uploads
+      await app
+        .get(UploadsService)
+        .deleteDocument(res.body.receiptCheck.imageUrl);
     });
   });
 
@@ -474,7 +669,8 @@ describe('Hamraah API (e2e)', () => {
     });
 
     it('ADMIN lists the OPEN alert and resolves it; twice is 409; a customer gets 403', async () => {
-      state.adminToken = await login('admin@hamraah.pk');
+      // Day 9: the admin already logged in in part 4b (5 logins a minute)
+      state.adminToken ||= await login('admin@hamraah.pk');
       const list = await api()
         .get('/api/admin/sos?status=OPEN')
         .set(bearer(state.adminToken))

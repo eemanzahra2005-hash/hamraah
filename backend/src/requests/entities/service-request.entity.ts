@@ -193,6 +193,24 @@ export class ServiceRequest extends AppBaseEntity {
   @Column({ type: 'int', nullable: true })
   etaMinutes: number | null;
 
+  // Day 9: live tracking. The LAST position the assigned provider sent
+  // during this job, saved on the request itself, so a customer who opens
+  // (or reloads) the page sees the marker at once, and the polling
+  // fallback has something to read when the socket is down.
+  @Column({ type: 'double precision', nullable: true })
+  providerLat: number | null;
+
+  @Column({ type: 'double precision', nullable: true })
+  providerLng: number | null;
+
+  // Direction of travel, 0-360 degrees (0 = north): rotates the map arrow
+  @Column({ type: 'real', nullable: true })
+  providerHeading: number | null;
+
+  // When that position was sent ("updated 5 s ago" on the map)
+  @Column({ type: 'timestamptz', nullable: true })
+  providerLocationAt: Date | null;
+
   // 4-digit code the customer tells the provider on arrival, to confirm the
   // right person came. select: false = like passwordHash, it is NOT loaded
   // by normal queries, so it cannot leak into a provider's response by

@@ -30,6 +30,9 @@ export function timeAgo(iso, now = Date.now()) {
   return relative.format(Math.round(seconds / 86_400), 'day')
 }
 
+// Day 9: road distance left: "350 m" under 1 km, "2.4 km" above
+export const formatDistance = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`)
+
 // "1b9d6bcd-..." -> "#1B9D6BCD" (the backend uses the same short number on invoices)
 export const shortId = (id = '') => `#${id.slice(0, 8).toUpperCase()}`
 

@@ -55,6 +55,9 @@ export function chooseRoutingService(
       },
     },
   ],
-  exports: [ROUTING_SERVICE],
+  // Day 9: HaversineRoutingService too. Live tracking needs a quick,
+  // OFFLINE remaining-distance estimate on every location update (every
+  // few seconds); asking OSRM that often would break its fair-use limit.
+  exports: [ROUTING_SERVICE, HaversineRoutingService],
 })
 export class RoutingModule {}

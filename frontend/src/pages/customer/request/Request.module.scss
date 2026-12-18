@@ -144,35 +144,8 @@
   font-weight: 800;
 }
 
-// ---------- Map placeholder (live map = Day 9) ----------
-.mapPlaceholder {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-height: 200px;
-  padding: 1.5rem;
-  border-radius: var(--hm-radius-lg);
-  border: 2px dashed var(--hm-border);
-  background-color: var(--hm-surface-muted);
-  // A light street grid drawn with two gradients (no image)
-  background-image:
-    linear-gradient(rgba(37, 99, 235, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(37, 99, 235, 0.06) 1px, transparent 1px);
-  background-size: 28px 28px;
-  text-align: center;
-  color: var(--hm-muted);
-
-  i {
-    font-size: 2rem;
-    color: var(--hm-primary);
-  }
-
-  strong {
-    display: block;
-    margin-top: 0.5rem;
-    color: var(--hm-heading);
-  }
-}
+// (Day 8 had a map placeholder here; Day 9 replaced it with
+// components/LiveTracking)
 
 // ---------- Provider ----------
 .person {

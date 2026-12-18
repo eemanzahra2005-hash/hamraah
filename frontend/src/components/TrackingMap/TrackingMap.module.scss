@@ -1,0 +1,155 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// Day 9: the live tracking map (TrackingMap.jsx)
+
+// The map fills whatever box the page gives it (height: 100%)
+.map {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+  overflow: hidden;
+}
+
+.container {
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+  z-index: 0; // keep Leaflet's panes below the navbar, toasts and modals
+  background: var(--hm-surface-muted); // shown while tiles load
+}
+
+// ---------- Customer pin (navy teardrop with a car) ----------
+.customerPin {
+  background: none;
+  border: 0;
+
+  span {
+    position: absolute;
+    left: 2px;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50% 50% 50% 0;
+    background: var(--hm-navy);
+    border: 3px solid #fff;
+    box-shadow: 0 4px 12px rgba(11, 31, 58, 0.4);
+    transform: rotate(-45deg);
+  }
+
+  // The icon turns back upright inside the rotated square
+  i {
+    transform: rotate(45deg);
+    color: #fff;
+    font-size: 0.875rem;
+  }
+}
+
+// ---------- Provider marker ----------
+.provider {
+  background: none;
+  border: 0;
+}
+
+// Royal blue -> sky disc with the vehicle icon
+.disc {
+  position: absolute;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #2563eb, #0ea5e9);
+  border: 3px solid #fff;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.55);
+  color: #fff;
+  font-size: 1rem;
+}
+
+// The heading arrow: a box as big as the marker, turned around its centre
+// (JS sets transform: rotate(<heading>deg)); the triangle sits on its top
+.heading {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.6s ease;
+
+  &[hidden] {
+    display: none;
+  }
+
+  span {
+    position: absolute;
+    left: 50%;
+    top: -3px;
+    width: 0;
+    height: 0;
+    margin-left: -7px;
+    border-left: 7px solid transparent;
+    border-right: 7px solid transparent;
+    border-bottom: 10px solid var(--hm-navy);
+    filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+  }
+}
+
+// A soft sky-blue ring that keeps pulsing: "this one is live"
+.pulse {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: rgba(14, 165, 233, 0.35);
+  animation: pulse 2s ease-out infinite;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+  .heading {
+    transition: none;
+  }
+}
+
+// ---------- Recenter button (shown once the user moved the map) ----------
+.recenter {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 1.75rem; // above the attribution line
+  z-index: 1000; // above Leaflet's panes, inside the map box
+}
+
+// ---------- Dark theme ----------
+// Dark tiles with CSS FILTERS: invert the colours, turn the hue back so
+// water and parks keep their colour family, then soften. Only the TILE
+// pane is filtered; the markers and the route are in other panes.
+[data-bs-theme='dark'] .map :global(.leaflet-tile-pane) {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
+}
+
+// Leaflet's own controls in the dark theme
+[data-bs-theme='dark'] .map {
+  :global(.leaflet-bar a) {
+    background: var(--hm-surface);
+    color: var(--hm-heading);
+    border-color: var(--hm-border);
+  }
+
+  :global(.leaflet-control-attribution) {
+    background: rgba(7, 20, 42, 0.75);
+    color: var(--hm-muted);
+
+    a {
+      color: #93c5fd;
+    }
+  }
+}

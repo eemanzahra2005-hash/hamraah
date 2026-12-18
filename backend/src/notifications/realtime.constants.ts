@@ -31,3 +31,9 @@ export const requestRoom = (requestId: string) => `request:${requestId}`;
 // Day 6: every admin's socket joins this room, so an SOS reaches all
 // admins who are online with ONE emit
 export const ADMINS_ROOM = 'admins';
+
+// Day 9: family members who opened the share-trip link (no account).
+// A SEPARATE room from request:<id>, because they must get less: only the
+// provider's position, the ETA and the status (no payments, no prices, no
+// ids). Their socket can join this room and nothing else.
+export const trackRoom = (requestId: string) => `track:${requestId}`;

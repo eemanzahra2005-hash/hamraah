@@ -23,6 +23,8 @@ const SWAGGER_TAGS: [string, string][] = [
   ['Admin', 'ADMIN: approvals, requests, dashboard'],
   ['Requests', 'Quote, book, dispatch, job steps, OTP'],
   ['Tracking', 'Public tracking link for family'],
+  // Day 9: provider location, route + ETA, demo simulation
+  ['Live tracking', 'Provider GPS, route + ETA, demo simulation'],
   ['Payments', 'Pay a request, cash, refunds'],
   ['Wallet', 'CUSTOMER: balance and top-up'],
   ['Earnings', 'Provider and partner earnings'],

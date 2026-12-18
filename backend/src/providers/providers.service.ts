@@ -194,6 +194,12 @@ export class ProvidersService {
       currentLat: lat,
       currentLng: lng,
     });
+    // Day 9: during a job the position is also saved ON the request (its
+    // last location + time), like PATCH /requests/:id/location does
+    await this.requestsRepo.update(
+      { providerId: provider.id, status: In([...JOB_STATUSES]) },
+      { providerLat: lat, providerLng: lng, providerLocationAt: new Date() },
+    );
     // Day 5: if I am on a job, everyone watching it (room request:<id>) gets
     // a "provider:location" event, so the customer's map moves in real time.
     // Saved first and broadcast second: a broken socket never loses the

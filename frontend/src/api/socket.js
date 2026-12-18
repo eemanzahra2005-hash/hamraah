@@ -35,3 +35,17 @@ export function createSocket() {
     reconnectionDelayMax: 10_000,
   })
 }
+
+// Day 9: a READ-ONLY connection for the public share-trip page (no login).
+// The share token from the link is the permission: the gateway puts this
+// socket in ONE room, track:<requestId>, which only receives the provider's
+// position, the ETA and the status. forceNew = never share a connection
+// with a logged-in socket in the same tab.
+export function createGuestSocket(shareToken) {
+  return io(SOCKET_URL, {
+    auth: { shareToken },
+    transports: ['websocket'],
+    forceNew: true,
+    reconnectionDelayMax: 10_000,
+  })
+}

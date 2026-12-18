@@ -1,0 +1,10 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// Day 9: the public share page (/track/:shareToken)
+
+// The public navbar is position: fixed and 72px tall (AppNavbar), so the
+// page starts below it (the landing hero does the same)
+.page {
+  max-width: 1140px;
+  padding-top: calc(72px + var(--hm-space-3));
+  padding-bottom: var(--hm-space-4);
+}

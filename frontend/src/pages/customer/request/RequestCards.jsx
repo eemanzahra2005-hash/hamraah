@@ -1,5 +1,8 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { getErrorMessage } from '../../../api/errors'
+import { requestsApi } from '../../../api/requestsApi'
+import { LoadingButton } from '../../../components/LoadingButton/LoadingButton'
 import { Stars } from '../../../components/RatingInput/RatingInput'
 import { useToast } from '../../../hooks/useToast'
 import { backendFileUrl, formatDateTime, formatPKR, humanize, initials } from '../../../utils/format'
@@ -156,10 +159,17 @@ const RECEIPT_TEXT = {
   UNREADABLE: 'The receipt photo could not be read clearly. Hamraah support will check it by hand.',
 }
 
+// The same limits as the backend (receipt-upload.ts): checked here first,
+// so the customer gets the message before a 5 MB upload, not after it
+const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const MAX_RECEIPT_MB = 5
+
 // FUEL only: the result of the OCR check of the pump receipt. The rider
 // uploads the photo (POST /requests/:id/fuel-receipt); OCR reads the litres
 // and the amount and compares them with the order.
-export function ReceiptCheckCard({ check, status }) {
+// Day 9: the CUSTOMER may upload it too (e.g. the rider forgot), and may
+// send a clearer photo when the last one was UNREADABLE.
+export function ReceiptCheckCard({ check, status, requestId, onUploaded }) {
   if (!check) {
     if (status !== 'COMPLETED') return null
     return (
@@ -169,6 +179,7 @@ export function ReceiptCheckCard({ check, status }) {
           Waiting for the rider to upload the pump receipt. Hamraah reads it with OCR and checks the litres and the
           amount against your order.
         </p>
+        <ReceiptUpload requestId={requestId} onUploaded={onUploaded} />
       </Panel>
     )
   }
@@ -214,7 +225,99 @@ export function ReceiptCheckCard({ check, status }) {
         Read on {formatDateTime(check.checkedAt)} · OCR confidence {check.ocrConfidence ?? '—'}% · tolerance{' '}
         {check.tolerancePercent}%
       </p>
+      {check.status === 'UNREADABLE' && !check.review && status === 'COMPLETED' && (
+        <ReceiptUpload requestId={requestId} onUploaded={onUploaded} again />
+      )}
     </Panel>
+  )
+}
+
+// The upload form: pick a photo, see a preview, send it, show the result
+function ReceiptUpload({ requestId, onUploaded, again = false }) {
+  const toast = useToast()
+  const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  // The preview is an object URL (the photo stays on the device). The
+  // cleanup frees the OLD one when another photo is chosen, and the last one
+  // when the card closes, so no memory leaks
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview)
+    },
+    [preview],
+  )
+
+  const choose = (event) => {
+    const picked = event.target.files?.[0] ?? null
+    let problem = ''
+    if (picked && !RECEIPT_TYPES.includes(picked.type)) problem = 'Choose a JPG, PNG or WEBP photo of the receipt.'
+    else if (picked && picked.size > MAX_RECEIPT_MB * 1024 * 1024) {
+      problem = `The photo must be ${MAX_RECEIPT_MB} MB or smaller.`
+    }
+    if (problem) event.target.value = ''
+    const ok = problem ? null : picked
+    setError(problem)
+    setFile(ok)
+    setPreview(ok ? URL.createObjectURL(ok) : null)
+  }
+
+  const upload = async (event) => {
+    event.preventDefault()
+    if (!file) return
+    setBusy(true)
+    try {
+      // The answer is the request's receipt part: { requestId, receiptCheck: { status, ... } }
+      const result = await requestsApi.uploadReceipt(requestId, file)
+      const status = result.receiptCheck?.status
+      const show = { MATCH: toast.success, MISMATCH: toast.error, UNREADABLE: toast.warning }[status] ?? toast.info
+      show(RECEIPT_TEXT[status] ?? 'The receipt was checked.', status ? `Receipt: ${status}` : 'Receipt checked')
+      onUploaded?.(result) // the page reloads and shows the result card
+    } catch (failure) {
+      setError(getErrorMessage(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const inputId = `receipt-photo-${again ? 'again' : 'first'}`
+  return (
+    <form onSubmit={upload} className="mt-3 pt-3 border-top" noValidate>
+      <label htmlFor={inputId} className="form-label small fw-semibold">
+        {again ? 'Send a clearer photo' : 'Have the receipt? Upload it yourself'}
+      </label>
+      <input
+        id={inputId}
+        type="file"
+        accept={RECEIPT_TYPES.join(',')}
+        className={`form-control form-control-sm ${error ? 'is-invalid' : ''}`}
+        onChange={choose}
+        aria-describedby={`${inputId}-help`}
+        disabled={busy}
+      />
+      {error ? (
+        <div id={`${inputId}-help`} className="invalid-feedback">
+          {error}
+        </div>
+      ) : (
+        <div id={`${inputId}-help`} className="form-text">
+          JPG, PNG or WEBP, at most {MAX_RECEIPT_MB} MB. Litres and amount must be readable.
+        </div>
+      )}
+      {preview && <img src={preview} alt="Preview of the chosen receipt" className={`${styles.receiptImage} mt-2`} />}
+      <LoadingButton
+        type="submit"
+        variant="primary"
+        className="btn-sm mt-2"
+        loading={busy}
+        loadingText="Reading the receipt…"
+        disabled={!file}
+      >
+        <i className="bi bi-upload" aria-hidden="true" /> Check receipt
+      </LoadingButton>
+    </form>
   )
 }
 

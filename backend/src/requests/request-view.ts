@@ -78,6 +78,46 @@ export function toReceiptCheckView(
   return viewer === 'ADMIN' ? { ...rest, ocrText } : rest;
 }
 
+// Day 9: where the provider is, with the direction of travel and the time
+export interface ProviderPosition {
+  lat: number;
+  lng: number;
+  heading: number | null; // 0-360, 0 = north
+  at: Date | null; // when it was sent (null = not known)
+}
+
+// Day 9: the position saved ON the request during this job, else the
+// provider profile's position (e.g. right after accepting, before the
+// first update). null = no position at all.
+export function providerPositionOf(
+  request: ServiceRequest,
+): ProviderPosition | null {
+  if (
+    typeof request.providerLat === 'number' &&
+    typeof request.providerLng === 'number'
+  ) {
+    return {
+      lat: request.providerLat,
+      lng: request.providerLng,
+      heading: request.providerHeading ?? null,
+      at: request.providerLocationAt ?? null,
+    };
+  }
+  const profile = request.provider;
+  if (
+    typeof profile?.currentLat === 'number' &&
+    typeof profile.currentLng === 'number'
+  ) {
+    return {
+      lat: profile.currentLat,
+      lng: profile.currentLng,
+      heading: null,
+      at: null,
+    };
+  }
+  return null;
+}
+
 // The full request. Rules:
 // - otpCode and shareToken: ONLY the customer (never providers or partners)
 // - the customer's phone: the assigned provider (to call) and the admin
@@ -138,8 +178,8 @@ export function toRequestView(
           ratingAvg: provider.ratingAvg,
           ratingCount: provider.ratingCount,
           location:
-            jobIsLive && viewer !== 'PROVIDER' && provider.currentLat !== null
-              ? { lat: provider.currentLat, lng: provider.currentLng }
+            jobIsLive && viewer !== 'PROVIDER'
+              ? providerPositionOf(request)
               : null,
         }
       : null,

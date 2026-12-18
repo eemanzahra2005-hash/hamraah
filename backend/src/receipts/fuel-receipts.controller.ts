@@ -35,18 +35,20 @@ export class FuelReceiptsController {
 
   // OCR uses real CPU, so a stricter limit than the global one
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @Roles(Role.PROVIDER)
+  // Day 9: the CUSTOMER too (the rider often hands them the slip).
+  // @RequireApproved only checks providers; customers pass straight through.
+  @Roles(Role.PROVIDER, Role.CUSTOMER)
   @RequireApproved()
   @Post('requests/:id/fuel-receipt')
   @HttpCode(HttpStatus.OK)
   @ReceiptUpload()
   @ApiOperation({
     summary:
-      'PROVIDER (assigned): upload the pump receipt photo of a COMPLETED fuel job; OCR checks litres and amount (5% tolerance)',
+      'PROVIDER (assigned) or CUSTOMER (own request): upload the pump receipt photo of a COMPLETED fuel job; OCR checks litres and amount (5% tolerance)',
     description:
       'Result: MATCH, MISMATCH (partner + admin notified) or UNREADABLE (admin reviews it; a clearer photo may be uploaded again).',
   })
-  @ApiForbiddenResponse({ description: 'Not your job' })
+  @ApiForbiddenResponse({ description: 'Not your job / not your request' })
   @ApiConflictResponse({
     description: 'Not COMPLETED yet, or already checked (MATCH / MISMATCH)',
   })

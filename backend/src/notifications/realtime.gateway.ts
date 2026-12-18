@@ -28,21 +28,28 @@ import {
   ACTIVE_STATUSES,
   JOB_STATUSES,
 } from '../requests/request-state-machine';
+import { shareLinkExpiresAt } from '../requests/request-utils';
 import { viewerOf, ViewerIds } from '../requests/request-view';
 import { UsersService } from '../users/users.service';
 import {
   ADMINS_ROOM,
   FRONTEND_ORIGIN,
   requestRoom,
+  trackRoom,
   userRoom,
   WS_EVENTS,
   WS_MESSAGES,
 } from './realtime.constants';
 
-// The logged-in user is kept on the socket (socket.data) after the check
+// The logged-in user is kept on the socket (socket.data) after the check.
+// Day 9: OR, for a share-trip guest, the one request it may follow.
 interface SocketData {
   user?: AuthUser;
+  guestRequestId?: string;
 }
+
+// Share tokens are 32 characters (request-utils.ts); the column allows 64
+const MAX_SHARE_TOKEN_LENGTH = 64;
 type AppSocket = Socket<
   DefaultEventsMap,
   DefaultEventsMap,
@@ -65,6 +72,11 @@ type AppSocket = Socket<
 //    so a client never hears about a change that was rolled back.
 // If the socket cannot connect, the frontend can poll GET /notifications/me
 // and GET /requests/:id instead: everything is also in the database.
+// 4. Day 9 GUESTS: the public share-trip page has no login. It connects
+//    with io(url, { auth: { shareToken } }) instead of a JWT. A valid,
+//    unexpired share token lets the socket into ONE room, track:<id>,
+//    which only receives the provider's position, the ETA and the status.
+//    A guest cannot join any other room (request:join refuses it).
 @WebSocketGateway({ cors: { origin: FRONTEND_ORIGIN, credentials: true } })
 export class RealtimeGateway
   implements OnGatewayInit<Server>, OnGatewayConnection<AppSocket>
@@ -94,11 +106,51 @@ export class RealtimeGateway
   // "connect_error" with the message.
   afterInit(server: Server) {
     server.use((socket, next) => {
-      this.authenticate(socket as AppSocket).then(
+      this.check(socket as AppSocket).then(
         () => next(),
         (error: Error) => next(error),
       );
     });
+  }
+
+  // Day 9: a JWT makes the socket a logged-in user (as before). Without a
+  // JWT, a share token makes it a guest of one shared trip.
+  private async check(socket: AppSocket): Promise<void> {
+    const shareToken = this.shareTokenFrom(socket);
+    if (!this.tokenFrom(socket) && shareToken) {
+      socket.data.guestRequestId = await this.authenticateGuest(shareToken);
+      return;
+    }
+    await this.authenticate(socket);
+  }
+
+  // Day 9: the same rules as GET /api/track/:shareToken: the link must
+  // exist and must not have expired (2 hours after the job ended).
+  // Returns the id of the request the guest may follow.
+  async authenticateGuest(shareToken: string): Promise<string> {
+    if (shareToken.length > MAX_SHARE_TOKEN_LENGTH) {
+      throw new Error('Tracking link not found');
+    }
+    // shareToken is a select: false column, but WHERE can still use it
+    const request = await this.requestsRepo.findOne({
+      where: { shareToken },
+      select: { id: true, completedAt: true, cancelledAt: true },
+    });
+    if (!request) {
+      throw new Error('Tracking link not found');
+    }
+    const expiresAt = shareLinkExpiresAt(request);
+    if (expiresAt && expiresAt.getTime() <= Date.now()) {
+      throw new Error('This tracking link has expired');
+    }
+    return request.id;
+  }
+
+  private shareTokenFrom(socket: AppSocket): string | undefined {
+    const auth = socket.handshake.auth as { shareToken?: unknown } | undefined;
+    return typeof auth?.shareToken === 'string' && auth.shareToken
+      ? auth.shareToken
+      : undefined;
   }
 
   // The same checks as JwtAuthGuard: valid signature and expiry with the
@@ -146,6 +198,13 @@ export class RealtimeGateway
 
   // Runs after the middleware accepted the socket
   async handleConnection(socket: AppSocket) {
+    // Day 9: a guest only ever gets its one track room
+    const { guestRequestId } = socket.data;
+    if (guestRequestId) {
+      await socket.join(trackRoom(guestRequestId));
+      socket.emit(WS_EVENTS.CONNECTED, { guest: true });
+      return;
+    }
     const user = socket.data.user;
     if (!user) {
       socket.disconnect(true);
@@ -174,7 +233,11 @@ export class RealtimeGateway
     @MessageBody() body: { requestId?: unknown } | undefined,
   ) {
     const requestId = this.requestIdFrom(body);
-    const user = socket.data.user as AuthUser;
+    const user = socket.data.user;
+    if (!user) {
+      // Day 9: a share-link guest has no account to check against
+      throw new WsException('Log in to follow a request');
+    }
     const request = await this.requestsRepo.findOne({
       where: { id: requestId },
       select: { id: true, customerId: true, providerId: true, partnerId: true },

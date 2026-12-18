@@ -83,8 +83,9 @@ The API runs at **http://localhost:4000/api**, and the Swagger docs are at **htt
 | `DB_NAME_TEST` | `hamraah_test` | Day 6, optional (default `hamraah_test`). The database of `npm run test:e2e`. **The e2e tests delete everything in it**, so it must not be `DB_NAME` (the tests stop before connecting if it is). |
 | `GEMINI_API_KEY` | empty | Day 6, optional. Empty = voice intent uses the offline keyword rules. With a key (free from aistudio.google.com) the sentence is sent to Google Gemini. |
 | `GEMINI_MODEL` | `gemini-flash-latest` | Day 6, optional. The Gemini model name, in case Google renames its models. |
+| `DEMO_MODE` | `false` | Day 9, optional (default `false`). `false`: only an ADMIN may start the live-tracking demo simulation. `true`: the request's customer and assigned provider may start it too (for a viva or a demo). Keep it `false` on a real server. |
 
-## API at a glance (all 79 routes)
+## API at a glance (all 85 routes)
 
 Every route, grouped by NestJS module, in the order of a booking. This list was generated from the compiled controllers' decorator metadata (`@Public`, `@Roles`, `@RequireApproved`), so it matches what the guards really check. The sections after it give the details, the bodies and the error cases.
 
@@ -155,7 +156,7 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | PATCH | `/api/admin/providers/:id/verify` | ADMIN | Approve or reject a provider |
 | GET | `/api/admin/stats` | ADMIN | Users per role, pending approvals, providers online, receipts, revenue |
 
-**RequestsModule** (Day 4: 4 controllers)
+**RequestsModule** (Day 4: 4 controllers; Day 9: 5, plus 1 tracking route)
 
 | Method | Route | Role | Purpose |
 |---|---|---|---|
@@ -171,7 +172,13 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | POST | `/api/requests/:id/reject` | PROVIDER (approved) | Reject an offer; it goes to the next provider |
 | PATCH | `/api/requests/:id/status` | PROVIDER (approved, assigned) | Next step only: ON_THE_WAY → ARRIVED → IN_PROGRESS → COMPLETED |
 | POST | `/api/requests/:id/verify-otp` | PROVIDER (approved, assigned) | Check the code the customer reads out, before IN_PROGRESS |
-| GET | `/api/track/:shareToken` | Public | Share-trip link: status, provider first name, live location, ETA |
+| GET | `/api/track/:shareToken` | Public | Share-trip link: status, provider first name, live location, ETA (Day 9: also the distance left and `nearby`) |
+| GET | `/api/track/:shareToken/route` | Public | Day 9: the route line, distance and ETA for the share page's map (no ids) |
+| PATCH | `/api/requests/:id/location` | PROVIDER (approved, assigned) | Day 9: send a GPS point (+ heading); saved on the request and broadcast live |
+| GET | `/api/requests/:id/route` | Logged in (customer, provider, partner or admin of that request) | Day 9: route polyline provider → customer, distance and ETA left (OSRM, Haversine fallback) |
+| GET | `/api/requests/:id/demo/simulate` | Logged in (same as above) | Day 9: may I start the demo simulation, and is it running? |
+| POST | `/api/requests/:id/demo/simulate` | ADMIN (or, with `DEMO_MODE=true`, the customer or the assigned provider) | Day 9: move the provider along the route every 2 s (same socket events as a real phone) |
+| DELETE | `/api/requests/:id/demo/simulate` | Same as POST | Day 9: stop the demo simulation |
 | GET | `/api/partners/me/requests` | PARTNER (approved) | Requests handled by my riders and mechanics |
 | GET | `/api/admin/requests` | ADMIN | All requests, filtered by status, service and dates |
 | GET | `/api/admin/requests/:id` | ADMIN | One request with its full timeline and every offer |
@@ -197,7 +204,7 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | GET | `/api/leaderboard` | Public | Top providers by score, with the weekly badges |
 | GET | `/api/providers/me/badges` | PROVIDER (approved) | My badges this week and my rank |
 | GET | `/api/requests/:id/invoice` | CUSTOMER, PROVIDER, ADMIN (of that request) | PDF invoice of a COMPLETED request |
-| POST | `/api/requests/:id/fuel-receipt` | PROVIDER (approved, assigned) | Upload the pump receipt photo; OCR checks litres and amount |
+| POST | `/api/requests/:id/fuel-receipt` | PROVIDER (approved, assigned) or (Day 9) CUSTOMER (owner) | Upload the pump receipt photo; OCR checks litres and amount |
 | PATCH | `/api/admin/requests/:id/receipt-check` | ADMIN | Decide an UNREADABLE receipt by hand |
 
 **NotificationsModule** (Day 5; Socket.io events are listed under [Notifications and live updates](#notifications-and-live-updates-day-5))
@@ -226,7 +233,7 @@ A token is the key Nest uses to find a provider. The 6 custom tokens are `Symbol
 | Token | Bound with | Class behind it | Injected into | What it does |
 |---|---|---|---|---|
 | `PRICING_STRATEGY` (Day 4) | `useClass` | `StandardPricingStrategy` | `RequestsService`, `DispatchService`, `ProviderJobsService` | Builds the price lines: base fee, distance, fuel (litres × price + delivery), night surcharge. A festival discount would be a new class, not an edit. |
-| `ROUTING_SERVICE` (Day 4) | `useFactory`, reads `ROUTING_PROVIDER` | `OsrmRoutingService` or `HaversineRoutingService` | `RequestsService`, `DispatchService`, `TrackingService` | Road distance and ETA. OSRM falls back to Haversine × 1.3 if the server fails; an unknown setting stops the app at startup. |
+| `ROUTING_SERVICE` (Day 4) | `useFactory`, reads `ROUTING_PROVIDER` | `OsrmRoutingService` or `HaversineRoutingService` | `RequestsService`, `DispatchService`, (Day 9) `LiveTrackingService` | Road distance and ETA. OSRM falls back to Haversine × 1.3 if the server fails; an unknown setting stops the app at startup. Day 9: `routeBetween()` also returns the route **line** (OSRM `/route` with GeoJSON geometry, or a 2-point straight line). |
 | `PAYMENT_GATEWAY` (Day 5) | `useClass` | `SimulatedGateway` | `PaymentsService`, `WalletService` | Charges a card, JazzCash or Easypaisa (card `4000 0000 0000 0002` is declined). A real gateway replaces it in one line. |
 | `OCR_SERVICE` (Day 5) | `useClass` | `TesseractOcrService` | `FuelReceiptsService` | Reads the text of a fuel receipt photo, offline. |
 | `WEATHER_SERVICE` (Day 6) | `useClass` | `OpenMeteoWeatherService` | `AlertsService` | Weather and air quality, cached 15 minutes per point. The tests give fake weather through the same token. |
@@ -469,6 +476,38 @@ The response has a `breakdown` array (one line per item, with quantity and unit 
 
 The customer gets the link as `trackUrl` when booking. The token is 32 random characters (`crypto.randomBytes`). The link stops working (**410 Gone**) **2 hours after** the request is completed or cancelled. An unknown token returns **404**.
 
+### Live tracking (Day 9)
+
+From ACCEPTED to IN_PROGRESS the customer (and anyone with the share link) sees the provider move on a map, with the road distance and the ETA that are left.
+
+| Method | URL | Access | Description |
+|---|---|---|---|
+| PATCH | `/api/requests/:id/location` | PROVIDER (approved, **assigned**), 60/min | Body `{ lat, lng, heading? }` (`TrackLocationDto`: inside the service area, heading 0-360, no unknown fields). Saved **on the request** (`providerLat`, `providerLng`, `providerHeading`, `providerLocationAt`) and on the provider profile, in one transaction; then broadcast. Answers the same event the browsers get. **403** for any other provider, **409** before ACCEPTED or after the job. |
+| GET | `/api/requests/:id/route` | The customer, provider, partner or admin of the request, 30/min | `{ requestId, status, customer, provider, path: [[lat, lng], ...], routeDistanceKm, routeDurationMinutes, distanceKm, etaMinutes, nearby, pathIndex, source }`. **409** before a provider accepted, when no location was shared yet, or after the trip (`This trip has ended (COMPLETED)`). |
+| GET | `/api/track/:shareToken/route` | Public, 30/min | The same, without the request id, for the share page |
+| GET / POST / DELETE | `/api/requests/:id/demo/simulate` | see below | Demo simulation: info, start (`{ autoStatus?: boolean }`), stop |
+
+How it works (`LiveTrackingService`, `route-math.ts`):
+
+1. **The route** is planned once with `ROUTING_SERVICE.routeBetween()` (OSRM `/route/v1/driving/...?overview=full&geometries=geojson`, 4 s timeout; GeoJSON's `[lng, lat]` is turned into Leaflet's `[lat, lng]`). If OSRM fails, the Haversine fallback gives a straight 2-point line (`source: "haversine"`). The route is **kept in memory** per request (2 h), so a GPS point every 2 seconds never calls OSRM again.
+2. **Progress:** every new point is projected onto the route line (`progressOnPath`); the part still ahead, as a fraction of the line, times OSRM's distance and duration gives `distanceKm` and `etaMinutes`. `pathIndex` is the segment the provider is on, so the map can draw only the part still to drive.
+3. **Off the route:** more than **150 m** from the line → a new route is planned from where the provider is now (`pathIndex: null` until then).
+4. **Nearby:** less than **300 m** (straight line) from the customer → `nearby: true` (the "Provider is nearby" banner). Under 50 m the ETA is 0.
+5. **Heading:** the phone's heading if it sent one; otherwise the bearing from the last point (only after a move of at least 5 m, so GPS noise does not spin the arrow).
+6. At ARRIVED and IN_PROGRESS there is nothing left to drive: no line, 0 km, 0 min. COMPLETED or CANCELLED: the route is forgotten and the routes answer **409**.
+
+**Demo simulation** (`DemoSimulationService`): moves the assigned provider along the OSRM route **every 2 seconds** (10 to 45 points, about 50 m apart) through the **same** `moveProvider()` as a real phone, so the map, the ETA, the share page and the socket events behave exactly as in real life (`simulated: true`, `demo: { step, steps }`). `autoStatus` (default `true`) moves ACCEPTED → ON_THE_WAY at the start and ON_THE_WAY → ARRIVED at the end, through `ProviderJobsService.updateStatus()` as the provider, so every rule still applies (e.g. the fuel must be paid before ON_THE_WAY). An ADMIN may always start it; with `DEMO_MODE=true` the request's customer and provider may too (otherwise **403**). **409** if it is already running, the job is not ACCEPTED / ON_THE_WAY, or the provider is already at the customer. The `setInterval` is registered in `SchedulerRegistry` and cleared when the run ends, is stopped, or the app shuts down (`OnModuleDestroy`).
+
+**Socket events** (Day 9 additions):
+
+| Event | Room | Payload |
+|---|---|---|
+| `provider:location` | `request:<id>` | `{ requestId, providerId, lat, lng, heading, at, distanceKm, etaMinutes, nearby, pathIndex, source, simulated, demo? }` (the Day 5 `PATCH /providers/me/location` still sends `{ requestId, providerId, lat, lng, at }` and now also saves the point on the running job) |
+| `provider:location` | `track:<id>` | the same **without** `requestId` and `providerId` |
+| `request:status` | `track:<id>` | `{ status, at }` |
+
+**Guest sockets** for the public share page: `io(url, { auth: { shareToken } })` without a JWT. The gateway checks the token (exists, at most 64 characters, not expired) and puts the socket **only** in `track:<id>`: it cannot join any other room (`request:join` answers "Log in to follow a request"), and it never gets ids, names, phones or prices.
+
 ### Partner and admin request lists (Day 4)
 
 | Method | URL | Access | Description |
@@ -579,7 +618,7 @@ The real trip time is from `ON_THE_WAY` (or `ACCEPTED`) to `ARRIVED`, read from 
 
 | Method | URL | Access | Description |
 |---|---|---|---|
-| POST | `/api/requests/:id/fuel-receipt` | PROVIDER (assigned), approved, 10/min | `multipart/form-data`, field **`receipt`**: a JPG, PNG or WEBP photo of the pump receipt, at most **5 MB** (`ParseFilePipe`). Only for **FUEL** requests (**400** otherwise) that are **COMPLETED** (**409** before). |
+| POST | `/api/requests/:id/fuel-receipt` | PROVIDER (assigned), approved, 10/min; Day 9: also the CUSTOMER of the request | `multipart/form-data`, field **`receipt`**: a JPG, PNG or WEBP photo of the pump receipt, at most **5 MB** (`ParseFilePipe`). Only for **FUEL** requests (**400** otherwise) that are **COMPLETED** (**409** before). Day 9: another customer gets **403** ("You can only upload the receipt of your own fuel request"), another provider **403**. |
 | PATCH | `/api/admin/requests/:id/receipt-check` | ADMIN | Decide an **UNREADABLE** receipt by hand. Body `{ status: MATCH \| MISMATCH, note, litresRead?, amountRead? }`. **409** if the receipt is not UNREADABLE. |
 | GET | `/api/admin/requests?receipt=MISMATCH` | ADMIN | Requests whose receipt did not match (also `MATCH` or `UNREADABLE`) |
 
@@ -623,7 +662,7 @@ socket.emitWithAck('request:join', { requestId }); // follow one request
 | `connected` | the socket | After login: my user id and my rooms |
 | `request:status` | `request:<id>`, the customer, the provider | ACCEPTED, ON_THE_WAY, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED, searching again |
 | `offer:new` | `user:<provider>` | A job to accept within 45 s |
-| `provider:location` | `request:<id>` | The assigned provider moved (live map) |
+| `provider:location` | `request:<id>` (Day 9: also `track:<id>`) | The assigned provider moved (live map); Day 9 payload under [Live tracking](#live-tracking-day-9) |
 | `payment:updated` | `request:<id>`, the customer, the provider | Paid, failed, cash confirmed, refunded |
 | `notification:new` | `user:<id>` | A new row in `GET /api/notifications/me` |
 | `sos:new` (Day 6) | `admins` | A customer pressed SOS: the alert with the customer's name, phone, map link and message |
@@ -802,6 +841,17 @@ Access tokens are **stateless**: after logout, the access token keeps working un
 | Test database | `databaseNameFor()` refuses a `DB_NAME_TEST` equal to `DB_NAME`, and the e2e test checks the name of the **connected** database before it drops any table, so the tests can never wipe `hamraah_db`. |
 | Rate limiting | SOS 10/min (enough for a real emergency, but it cannot flood the admins), voice intent 20/min |
 
+## Security (Day 9)
+
+| What | How |
+|---|---|
+| Who may move the marker | `PATCH /requests/:id/location` needs the PROVIDER role, an approved profile **and** `request.providerId` = this provider. Another provider gets **403**, a customer **403** (role), a finished job **409**. Coordinates go through `TrackLocationDto` (`@IsInServiceArea`, heading 0-360, `forbidNonWhitelisted`). |
+| Who may see the route | `GET /requests/:id/route` uses the same `viewerFor()` rule as `GET /requests/:id`, so nobody can read another customer's location. |
+| Share-page guests | The guest socket only joins `track:<id>`, and the `track:` payloads drop `requestId` and `providerId`. An expired link (2 h after the end) is refused at the handshake, like `GET /track/:token` (**410**). |
+| Demo simulation | Admin only unless `DEMO_MODE=true` is set on purpose in `.env`; it goes through the normal status rules, at most one run per request, and every timer is cleared on stop or shutdown. |
+| Customer receipt upload | The customer must own the request (`customerId`), the same file checks as the provider (type from the real bytes, 5 MB), and the raw OCR text stays admin-only. |
+| Rate limiting | Location 60/min (one point per second is plenty), route 30/min (the server caches the route anyway). |
+
 ## Demo data and logins
 
 `npm run seed` reads `data/*.json` with Node `fs` and prints the full login table at the end.
@@ -877,7 +927,7 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 
 ## Tests
 
-`npm test` runs **312** unit tests in 32 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6). No database and no internet are needed. `npm run test:e2e` runs 30 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
+`npm test` runs **362** unit tests in 36 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9). No database and no internet are needed. `npm run test:e2e` runs 40 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -916,6 +966,12 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `src/sos/sos.service.spec.ts` | Day 6 SOS with mocked repositories: without a job (admins told, no tracking link, a text per contact); during a job (partner told, link shared); a finished job gives no link and no partner; someone else's request gives 404 and saves nothing; resolve changes only an OPEN alert, then 409 or 404 |
 | `src/sos/sos-messages.spec.ts` | Day 6: the 3 emergency numbers; the Google Maps link; `03xx` to `923xx` for WhatsApp; the text with and without the tracking link and message; the SMS and WhatsApp links |
 | `src/database/database-name.spec.ts` | Day 6: `DB_NAME` normally, `DB_NAME_TEST` (default `hamraah_test`) under Jest, and a stop when both names are the same or `DB_NAME` is missing |
+| `src/requests/route-math.spec.ts` | Day 9 **route maths**: length of a line, bearing (north 0°, east 90°...), projecting a point onto the line (which segment, how far along, how far off), points along the line, sampling N points for the demo |
+| `src/requests/live-tracking.service.spec.ts` | Day 9 with mocked repositories and routing: another provider gets 403, a finished job 409, an unknown id 404; a location is saved in a transaction and sent with distance / ETA / heading; the phone's heading wins, GPS noise keeps the last one; the route is planned once and reused; 3/4 along → 0.6 km and 2 min; `nearby` and 0 min near the customer; leaving the route plans a new one; ARRIVED has no line; 409 without a location; `routeForViewer` uses the request's viewer rule |
+| `src/requests/demo-simulation.service.spec.ts` | Day 9 with **fake timers**: one point per 50 m (10 to 45 points); `DEMO_MODE` off → only the admin, `DEMO_MODE=true` → also the request's own customer (not another one); ON_THE_WAY at the start, a point every 2 s, ARRIVED at the end; `autoStatus: false` only moves; **409** when already running or the provider has arrived; `stop()`; a cancel during the drive stops it; `onModuleDestroy` clears every timer |
+| `src/notifications/realtime.gateway.spec.ts` | Day 9 **guest sockets**: a valid share token joins only `track:<id>` and gets `{ guest: true }`; an unknown, too long or expired (2 h after the end) token is refused; a guest cannot `request:join` |
+| `src/routing/routing.spec.ts` (Day 9 part) | OSRM `/route` URL with `overview=full&geometries=geojson`, `[lng, lat]` → `[lat, lng]`, fallback to the Haversine straight line on a network error or `NoRoute` |
+| `src/requests/request-view.spec.ts` (Day 9 part) | The position saved on the request wins over the profile one; the provider never gets their own location back |
 
 ### End-to-end tests (Day 6)
 
@@ -937,14 +993,16 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | 7. Review | **400** for 6 stars, 201 for 5, **409** the second time; **403** for a provider |
 | 8. SOS | During a new job: admins and partner told, numbers, map link, tracking link, WhatsApp link; Tariq has an SOS notification; **400** from Lahore, **403** for a provider; admin lists and resolves, **409** the second time, **403** for a customer |
 | 9. Voice intent | Roman Urdu sentence → FUEL, 3 L, "F-7 Markaz" (rules); **400** for `lang: "fr"`, **403** for a provider |
+| 4b. Live tracking (Day 9) | **403** for the customer and for another provider (Bilal) sending a location; **400** for a text lat, Lahore, heading 400 and an unknown field; Usman's point is saved with heading, distance and ETA and shows in `GET /requests/:id`; the route (2-point Haversine line offline); the public share route without ids; the demo: **403** for the customer (`DEMO_MODE=false`), the admin starts it, **409** the second time, the provider really moves, stop |
+| 5b. After the job (Day 9) | **409** for a location and a route after COMPLETED; the fuel receipt: **403** for another customer, **200** for the request's own customer (MATCH / MISMATCH / UNREADABLE, no raw OCR text) |
 
-All 30 pass in about 20 seconds.
+All 40 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **210 requests in 17 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, and from Day 6 **Weather**, **SOS** and **AI**.
+Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **230 requests in 18 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, and from Day 9 **Live tracking**.
 
-**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 8, after adding the `?search=` request) had **210 requests, 310 assertions, 0 failures, 0 skipped**:
+**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 9) had **230 requests, 342 assertions, 0 failures, 0 skipped**:
 
 ```bash
 npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postman_environment.json --working-dir postman
@@ -970,6 +1028,9 @@ npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postma
 - Day 6, **SOS** (10): the Requests folder's customer adds an emergency contact and presses SOS (it saves `{{sosId}}` and checks the numbers 1122 / 130 / 15, the map link and the WhatsApp link); **401** without a token, **400** from Lahore, **403** for a provider; the admin lists the OPEN alerts and resolves it, then **409** the second time; **403** when the customer opens the admin list; the customer gets the "Your SOS was handled" notification.
 - Day 6, **AI** (6): a Roman Urdu fuel sentence, an English front-left puncture, an Urdu-script "car will not start", a sentence with no service (`null`), **400** for `lang: "fr"` and **403** for a provider. With a Gemini key the exact values can differ, so the detail checks only run when `provider` is `"rules"`; the shape checks always run.
 - Day 6: the SOS and AI folders make no login calls (they reuse the earlier tokens), so a full run still calls login 5 times.
+- Day 9, **Live tracking** (18): books a fuel job with Usman (saves `{{trackRequestId}}` and `{{trackShareToken}}`), Usman accepts; **403** when the customer sends a location; **400** for a text lat, Lahore and heading 400; Usman's point with heading 250 (distance, ETA, `nearby: false`); the customer's route (`source` `osrm` or `haversine`); **403** for another customer; the public share-page route (no `requestId`) and share page (heading, distance); demo info (`allowed` = `demoMode` for a customer); the admin starts the demo with `autoStatus: false`, **409** the second time, stops it; the customer cancels; then route and location answer **409** ("This trip has ended"). No login calls.
+- Day 9, in the **Payments** folder: "Another customer uploads the receipt (**403**)" and "Customer: upload after MATCH (**409**)" show that the customer may now upload the fuel receipt of their own request (same rules as the provider).
+- Socket.io (Day 9): to watch the live map events, connect a **New → Socket.IO** request to `http://localhost:4000` with the customer's token, send `request:join` `{ "requestId": "..." }` and listen to `provider:location`; or, like the share page, connect with the auth payload `{ "shareToken": "..." }` and no token.
 
 ## Project structure
 
@@ -980,9 +1041,9 @@ backend/
 ├── uploads/                  # Day 3: uploaded documents and (Day 5) receipt photos (git-ignored), served at /uploads
 ├── invoices/                 # Day 5: a copy of every PDF invoice (git-ignored)
 ├── postman/                  # Hamraah.postman_collection.json, (Day 5) sample-fuel-receipt.png, (Day 6) Hamraah.postman_environment.json
-├── test/                     # Day 6: app.e2e-spec.ts (supertest, 31 tests) and jest-e2e.json
+├── test/                     # Day 6: app.e2e-spec.ts (supertest, 40 tests) and jest-e2e.json
 └── src/
-    ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (23 tags), port
+    ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (24 tags), port
     ├── app.setup.ts          # Day 6: the /api prefix and the global ValidationPipe, shared by main.ts and the e2e test
     ├── app.module.ts         # Root module: ConfigModule, TypeORM, Throttler, global guards/filter
     ├── app.controller.ts     # GET /api/health
@@ -1017,10 +1078,13 @@ backend/
     │   ├── requests.service.ts       # quote, book, customer views, cancel, retry, partner/admin lists
     │   ├── provider-jobs.service.ts  # offers, accept (row lock), reject, status steps, OTP
     │   ├── dispatch.service.ts       # one offer at a time, 45 s timers, sweep, ranking
-    │   ├── tracking.service.ts       # public share link
+    │   ├── tracking.service.ts       # public share link (Day 9: + its route)
+    │   ├── live-tracking.service.ts  # Day 9: provider location, route + ETA left, nearby (+ unit tests)
+    │   ├── route-math.ts             # Day 9: projection onto the route line, bearing, points along it (pure)
+    │   ├── demo-simulation.service.ts # Day 9: moves the provider along the route every 2 s
     │   ├── request-state-machine.ts  # allowed transitions (+ unit tests)
     │   ├── request-view.ts           # who sees what
-    │   └── *.controller.ts           # requests, tracking, partners/me/requests, admin/requests
+    │   └── *.controller.ts           # requests, tracking, partners/me/requests, admin/requests, (Day 9) live-tracking
     ├── payments/             # Day 5: Payment, Wallet, WalletTransaction, Earning
     │   ├── gateway/                  # PAYMENT_GATEWAY token, PaymentGateway interface, SimulatedGateway
     │   ├── payments.service.ts       # pay, cash received, refunds (+ payment-rules.ts, pure)
@@ -1063,6 +1127,8 @@ Every table has a UUID `id`, `createdAt` and `updatedAt`, which come from `AppBa
 | `Notification` (`notifications`) | Day 5: many-to-one with `User` (CASCADE); `type` enum, `title`, `body`, `data` (JSONB, e.g. the request id), `readAt`; index on (`userId`, `createdAt`) |
 | `SosAlert` (`sos_alerts`) | Day 6: many-to-one with `User` (the customer, CASCADE), with `ServiceRequest` (nullable, `SET NULL`) and with `User` (`resolvedBy`, the admin, `SET NULL`); `lat`, `lng`, `message`, `status` (`OPEN` / `RESOLVED`), `resolvedAt`, `resolutionNote`; index on (`status`, `createdAt`) for the admin list |
 | `Setting` (`settings`) | Unique key with a value |
+
+Day 9 added the provider's last position **on the request**: `ServiceRequest.providerLat`, `providerLng` (double precision), `providerHeading` (real, 0-360) and `providerLocationAt` (timestamptz), all nullable. Saving it on the job (not only on the profile) keeps the history of where the job's provider was, and lets the share page read one row.
 
 Day 5 also added: `ProviderProfile.isFlagged` (indexed) and `flaggedAt`, and `ServiceRequest.receiptCheck` (JSONB: OCR result, expected values, notes, photo URL and the admin's review), searched with the JSONB `->>` operator for `?receipt=`.
 
@@ -1198,6 +1264,24 @@ Day 3: `Partner` and `ProviderProfile` extend the abstract **`VerifiableEntity`*
 | API documentation | Swagger tags **SOS** and **AI**, plus a description for all 23 tags in booking-flow order |
 | API testing | Postman folders **SOS** (10) and **AI** (6), an exported **environment** file, and a full run: 209 requests, 308 assertions, 0 failures |
 
+## Course outline coverage (Day 9)
+
+| Course topic | Where it is used |
+|---|---|
+| Dependency injection | `LiveTrackingService` gets `ROUTING_SERVICE` (token) **and** `HaversineRoutingService` (class, now exported by `RoutingModule`); `DemoSimulationService` reuses `LiveTrackingService.moveProvider()` and `ProviderJobsService.updateStatus()`, so the demo goes through the same rules as a real phone |
+| Interfaces and polymorphism | `RoutingService.routeBetween()` added to the interface; `OsrmRoutingService` (GeoJSON line) and `HaversineRoutingService` (2-point line) both implement it, and OSRM falls back to Haversine |
+| Controllers, pipes, DTOs | `LiveTrackingController` (5 routes), `ParseUUIDPipe`, `TrackLocationDto extends LocationDto` (`@IsInServiceArea`, optional heading 0-360), `StartSimulationDto`; Swagger DTOs `TrackingEventDto`, `TrackingRouteDto`, `TrackRouteDto` (`OmitType`) |
+| Guards and authorisation | `@Roles(PROVIDER)` + `@RequireApproved()` + "assigned provider" check in the service; `viewerFor()` reused for the route; `DEMO_MODE` decides who may start the demo; customer-owner check for the receipt upload |
+| TypeORM | 4 new nullable columns; a **transaction** that updates the request and the provider profile together, events sent after commit; `update()` with `In([...JOB_STATUSES])` from the Day 5 location route |
+| WebSockets | A new `track:<id>` **room**; **guest sockets** authenticated with a share token in the socket.io middleware; reduced payloads for guests |
+| Scheduling | `setInterval` registered in `SchedulerRegistry`, cleared on stop and in `OnModuleDestroy` |
+| Calling an external API | OSRM `/route/v1/driving` with `overview=full&geometries=geojson`, `AbortSignal.timeout()`, error handling and fallback |
+| Algorithms | Haversine (shared `haversineKm()`), initial bearing, projection of a point onto a polyline, fraction of the route left × OSRM distance / duration |
+| Configuration | `DEMO_MODE` in `.env.example` (read through `ConfigService`) |
+| Unit testing | 50 new tests: pure route maths, mocked repositories / `DataSource.transaction`, Jest **fake timers** (`advanceTimersByTimeAsync`) for the 2-second demo, the gateway's guest checks |
+| End-to-end testing | 9 new supertest cases: location permission (403 / 400 / 200), route, share route, demo (403 / 200 / 409 / stop), after-the-job 409s and the customer receipt upload |
+| API testing | Postman folder **Live tracking** (18) + 2 receipt requests; full run 230 requests, 342 assertions, 0 failures |
+
 ## Course outline coverage (full backend)
 
 The whole backend in one table: each course topic, where to find it, and the day it was added.
@@ -1227,7 +1311,7 @@ The whole backend in one table: each course topic, where to find it, and the day
 | AI | Voice intent (Gemini structured output or offline keyword rules) and OCR of fuel receipts (Tesseract) | 5-6 |
 | Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`) | 1-6 |
 | Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated | 2-6 |
-| API documentation | Swagger UI at `/api/docs`: 23 tags with descriptions, bearer login, examples and response schemas | 1-6 |
+| API documentation | Swagger UI at `/api/docs`: 24 tags with descriptions (Day 9: Live tracking), bearer login, examples and response schemas | 1-6, 9 |
 | Unit testing | Jest: 312 tests in 32 files, no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
 | End-to-end testing | supertest: 31 tests on the real app and a separate database | 6, 8 |
 | API testing | Postman: 210 requests in 17 folders, an environment file, 310 assertions, runnable with the Collection Runner or Newman | 2-6, 8 |

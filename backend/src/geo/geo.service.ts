@@ -17,29 +17,36 @@ export interface WithDistance<T> {
 // Mean radius of the Earth used by the Haversine formula
 export const EARTH_RADIUS_KM = 6371;
 
+// Straight-line ("as the crow flies") distance between two points in km,
+// using the Haversine formula. The Earth is round, so plain Pythagoras on
+// latitude/longitude would be wrong: one degree of longitude is shorter
+// than one degree of latitude here (about 93 km instead of 111 km).
+// Day 9: a plain function as well, so the route maths in
+// requests/route-math.ts can use it without an injected service.
+export function haversineKm(from: GeoPoint, to: GeoPoint): number {
+  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLat = toRadians(to.lat - from.lat);
+  const dLng = toRadians(to.lng - from.lng);
+
+  // a = sin²(Δlat/2) + cos(lat1) · cos(lat2) · sin²(Δlng/2)
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(from.lat)) *
+      Math.cos(toRadians(to.lat)) *
+      Math.sin(dLng / 2) ** 2;
+  // c = central angle between the points (radians); distance = R · c
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_KM * c;
+}
+
 // Distance maths in one small injectable service, so the providers module
 // (and the requests module later) can use it through dependency injection,
 // and it can be unit tested on its own (geo.service.spec.ts).
 @Injectable()
 export class GeoService {
-  // Straight-line ("as the crow flies") distance between two points in km,
-  // using the Haversine formula. The Earth is round, so plain Pythagoras on
-  // latitude/longitude would be wrong: one degree of longitude is shorter
-  // than one degree of latitude here (about 93 km instead of 111 km).
+  // The Haversine distance in km (see haversineKm above)
   distanceKm(from: GeoPoint, to: GeoPoint): number {
-    const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-    const dLat = toRadians(to.lat - from.lat);
-    const dLng = toRadians(to.lng - from.lng);
-
-    // a = sin²(Δlat/2) + cos(lat1) · cos(lat2) · sin²(Δlng/2)
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(toRadians(from.lat)) *
-        Math.cos(toRadians(to.lat)) *
-        Math.sin(dLng / 2) ** 2;
-    // c = central angle between the points (radians); distance = R · c
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return EARTH_RADIUS_KM * c;
+    return haversineKm(from, to);
   }
 
   // Inside the Islamabad/Rawalpindi bounding box?

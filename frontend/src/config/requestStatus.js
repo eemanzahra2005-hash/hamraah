@@ -17,6 +17,14 @@ export const FEE_STATUSES = ['ACCEPTED', 'ON_THE_WAY', 'ARRIVED']
 
 export const isActiveStatus = (status) => ACTIVE_STATUSES.includes(status)
 
+// Day 9: a provider is assigned and the job runs: the live map is shown
+// (the backend's JOB_STATUSES; GET /requests/:id/route answers only then)
+export const TRACKING_STATUSES = ['ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']
+
+// Day 9: the provider is DRIVING to the customer: a route line, an ETA and
+// the "nearby" banner make sense (at ARRIVED / IN_PROGRESS they are there)
+export const DRIVING_STATUSES = ['ACCEPTED', 'ON_THE_WAY']
+
 // What each step means for the customer (timeline text)
 export const STATUS_INFO = {
   REQUESTED: { label: 'Requested', icon: 'bi-send-fill', text: 'Your request was received.' },

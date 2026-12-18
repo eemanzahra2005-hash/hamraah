@@ -40,5 +40,42 @@ export const requestsApi = {
   invoice: (id) => api.get(`/requests/${id}/invoice`, { responseType: 'blob' }).then((res) => res.data),
 
   // GET /api/track/:shareToken (public, no login): what family members see
+  // Day 9: + provider.location.heading/at, distanceKm, nearby, completedAt
   track: (shareToken, signal) => api.get(`/track/${shareToken}`, { signal }).then((res) => res.data),
+
+  // ---------- Day 9: live tracking ----------
+
+  // GET /api/requests/:id/route -> { status, customer: {lat,lng},
+  //   provider: {lat,lng,heading,at}, path: [[lat,lng],...], distanceKm,
+  //   etaMinutes, nearby, pathIndex, source: 'osrm'|'haversine' }
+  // 409 = nothing to track (no provider yet, trip ended, no location yet)
+  route: (id, signal) => api.get(`/requests/${id}/route`, { signal }).then((res) => res.data),
+
+  // GET /api/track/:shareToken/route: the same, public, without the request id
+  trackRoute: (shareToken, signal) => api.get(`/track/${shareToken}/route`, { signal }).then((res) => res.data),
+
+  // Demo simulation (backend DemoSimulationService):
+  // GET -> { demoMode, allowed, running, step, steps, intervalMs }
+  simulation: (id, signal) => api.get(`/requests/${id}/demo/simulate`, { signal }).then((res) => res.data),
+  // POST { autoStatus? } -> { running, steps, expectedSeconds, message }
+  startSimulation: (id, body = {}) => api.post(`/requests/${id}/demo/simulate`, body).then((res) => res.data),
+  // DELETE -> { running: false, stopped }
+  stopSimulation: (id) => api.delete(`/requests/${id}/demo/simulate`).then((res) => res.data),
+
+  // Day 9 (Day 8 leftover): POST /api/requests/:id/fuel-receipt, field
+  // "receipt" (JPG/PNG/WEBP, max 5 MB) -> { message, receiptCheck: { status:
+  // MATCH | MISMATCH | UNREADABLE, litresRead, amountRead, ... } }
+  // The instance sends JSON by default, which would turn FormData into JSON:
+  // naming multipart here keeps it a file upload (the browser adds the
+  // boundary itself). OCR can take a few seconds, hence the longer timeout.
+  uploadReceipt: (id, file) => {
+    const form = new FormData()
+    form.append('receipt', file)
+    return api
+      .post(`/requests/${id}/fuel-receipt`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 60_000,
+      })
+      .then((res) => res.data)
+  },
 }

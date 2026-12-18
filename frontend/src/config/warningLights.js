@@ -48,6 +48,8 @@ export const LIGHT_ICON = {
   TRACTION_CONTROL: 'bi-car-front-fill',
   SEATBELT: 'bi-person-check-fill',
   DOOR_OPEN: 'bi-door-open-fill',
+  // Day 12B: the trained model's "Master warning light" (triangle with "!")
+  MASTER_WARNING: 'bi-exclamation-triangle-fill',
 }
 export const lightIcon = (key) => LIGHT_ICON[key] ?? 'bi-exclamation-octagon-fill'
 

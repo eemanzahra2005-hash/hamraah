@@ -247,7 +247,7 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | Method | Route | Role | Purpose |
 |---|---|---|---|
 | GET | `/api/warning-lights/status` | CUSTOMER | Is the detector `READY`, `MODEL_NOT_TRAINED` or `UNAVAILABLE`? The classes it knows, and how many lights the guide has |
-| GET | `/api/warning-lights/guide` | CUSTOMER | The 13 lights of `data/warning-lights.json` (meaning, severity, what to do, suggested service), worst first. Works even when the detector is offline |
+| GET | `/api/warning-lights/guide` | CUSTOMER | The 14 lights of `data/warning-lights.json` (meaning, severity, what to do, suggested service), worst first. Works even when the detector is offline |
 | POST | `/api/warning-lights/scan` | CUSTOMER, 10/min | Upload a dashboard photo (`image`, JPG / PNG / WEBP, 5 MB). Answers the lights found with boxes, the worst severity, the service to book and a short explanation. **503** when the detector is offline or not trained yet |
 | GET | `/api/warning-lights/scans` | CUSTOMER | My earlier scans, newest first (`?page=&limit=`) |
 
@@ -814,7 +814,7 @@ One bad value in `PATCH /api/admin/settings` gives 400 and saves **nothing**, so
 | Method | URL | Access | Description |
 |---|---|---|---|
 | GET | `/api/warning-lights/status` | CUSTOMER | `{ status, message, classes, knownLights }`. The page asks this first, so it can show "still being trained" instead of an upload box that would fail. |
-| GET | `/api/warning-lights/guide` | CUSTOMER | The 13 lights from the JSON file, worst first, without the alias lists |
+| GET | `/api/warning-lights/guide` | CUSTOMER | The 14 lights from the JSON file, worst first, without the alias lists |
 | POST | `/api/warning-lights/scan` | CUSTOMER, 10/min | multipart/form-data, field **`image`**. **201** with the result; **400** no photo, not a real JPG/PNG/WEBP, over 5 MB, or a photo the detector cannot open; **503** detector offline or not trained |
 | GET | `/api/warning-lights/scans` | CUSTOMER | My scans, newest first, paginated like every list (`{ data, meta: { total, page, limit, totalPages } }`) |
 
@@ -824,7 +824,8 @@ One bad value in `PATCH /api/admin/settings` gives 400 and saves **nothing**, so
 POST /api/warning-lights/scan  (image)
   1. ParseFilePipe          size ≤ 5 MB and real JPG / PNG / WEBP bytes (magic numbers, not the file name)
   2. ML_SERVICE.predict()   POST {ML_SERVICE_URL}/predict → [{ class, confidence, box }] + image size
-  3. catalogue.match()      class name → light in data/warning-lights.json (unknown → safe default)
+  3. catalogue.isIgnored()  Day 12B: drop the speedometer digits 0-9 (ignoredClasses in the JSON)
+     catalogue.match()      class name → light in data/warning-lights.json (unknown → safe default)
   4. AI_PROVIDER            short explanation: Gemini, or the rules when there is no key or Gemini fails
   5. repository.save()      WarningScan row (customer, lights found, worst severity, service), no photo
 ```
@@ -871,6 +872,12 @@ POST /api/warning-lights/scan  (image)
 | Python service not running, or slower than 20 s | 503, the same message (the error is logged as a warning, not an error with a stack) |
 | Python service running, no `models/warning_lights.onnx` | 503 "The warning-light detector is not trained yet…" |
 | Python service answers 400 / 413 / 415 | 400 with its reason (e.g. a damaged photo) |
+
+**The trained model (Day 12B).** `../ml-service/models/warning_lights.onnx` was trained in Colab (YOLOv8n, test precision 0.84, recall 0.43, mAP@50 0.59 – details and sample predictions in [../ml-service/README.md](../ml-service/README.md)). It knows 19 classes:
+
+- 10 warning lights, each matched to its own light: ABS → ABS, Braking System Issue → BRAKE, Charging System Issue → BATTERY, Check Engine → CHECK_ENGINE, ESP → TRACTION_CONTROL, Engine Temperature Warning → COOLANT_TEMPERATURE, Low Oil Pressure → OIL_PRESSURE, SRS-Airbag → AIRBAG, Tire Pressure Warning → TYRE_PRESSURE, and **Master warning light → MASTER_WARNING**, a new 14th entry (before, it would have shown as "Unknown warning light").
+- 9 digit classes (`0`–`9`, without `5`): the dataset also labels the numbers of the speedometer. They are listed in `ignoredClasses` at the top of the JSON, and `WarningLightsService` drops those boxes **before** matching, so they are never saved, drawn or explained; `GET /status` leaves them out of `classes` too. A photo with only digits on it answers "no warning lights found".
+- A unit test reads `../ml-service/models/classes.json` and fails if a class is neither ignored nor matched, so the next training run cannot silently bring back "Unknown light" cards.
 
 ### Error format
 
@@ -1050,13 +1057,13 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `npm run db:create` | Create `hamraah_db` if it does not exist |
 | `npm run seed` | Build, then seed demo data (idempotent) |
 | `npm run build` | Compile to `dist/` |
-| `npm test` | 449 unit tests (no database, no internet) |
-| `npm run test:e2e` | Day 6: 61 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11, 5 from Day 12) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL). Day 12: a small fake ML service is started inside the test, so Python is not needed |
+| `npm test` | 464 unit tests (no database, no internet) |
+| `npm run test:e2e` | Day 6: 62 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11, 5 from Day 12, 1 from Day 12B) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL). Day 12: a small fake ML service is started inside the test, so Python is not needed |
 | `npm run lint` / `npm run format` | oxlint / Prettier |
 
 ## Tests
 
-`npm test` runs **449** unit tests in 45 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12). No database and no internet are needed. `npm run test:e2e` runs 61 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
+`npm test` runs **464** unit tests in 45 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12, 15 from Day 12B). No database and no internet are needed. `npm run test:e2e` runs 62 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -1139,9 +1146,9 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | 4 (Day 10 part) | `GET /requests/offers/mine` shows Usman the offer with his `earning` split (gross = fuel + service, provider + commission = service) |
 | 10. Provider portal (Day 10) | `GET /providers/me/jobs` (+ `?status=COMPLETED` and `?search=`), **403** for a PENDING provider on jobs and stats; `GET /providers/me/stats` (today, acceptance rate, no active job); earnings `daily` bars add up to the totals; typed documents: **400** for an unknown `type`, **400** for a PDF photo, 201 for `CNIC_FRONT`; `PATCH /providers/me` cleans the plate |
 | 11. Partner and admin portals (Day 11) | Job filters for provider and partner (`?service=fuel`, dates; **400** when `from` is after `to`); the partner downloads its rider's invoice (PDF), another partner gets **403**; partner `daily` earnings add up; a PENDING partner reads and edits its business (**400** for a pump without FUEL) but gets **403** on its providers; settings: 9 keys, **400** for 5 PKR, **403** for a customer, 300 PKR/litre shows in the next quote (3 L = 900), then put back; service prices (**400** for `PIZZA`); the dashboard; admin cancel of an accepted request (live list without phones, **403** for the customer, fee 0, **409** the second time); admin reviews |
-| 12. Warning-light detector (Day 12) | A fake ML service (`node:http`, a random free port) stands in for Python, so the real `HttpMlService` is used. Status MODEL_NOT_TRAINED, **403** for a provider; the guide has 13 lights; `ParseFilePipe`: **400** for no photo, for a text file named `.png` and for a photo over 5 MB, **403** for a provider (the fake service never receives these); not trained → **503** and nothing saved; trained → **201** with COOLANT_TEMPERATURE (STOP_NOW) first, LOW_FUEL second, MECHANIC / OVERHEATING suggested, the rules' explanation; the customer's history has the scan, another customer's is empty |
+| 12. Warning-light detector (Day 12) | A fake ML service (`node:http`, a random free port) stands in for Python, so the real `HttpMlService` is used. Status MODEL_NOT_TRAINED, **403** for a provider; the guide has 14 lights; `ParseFilePipe`: **400** for no photo, for a text file named `.png` and for a photo over 5 MB, **403** for a provider (the fake service never receives these); not trained → **503** and nothing saved; trained → **201** with COOLANT_TEMPERATURE (STOP_NOW) first, LOW_FUEL second, the fake digit box "7" dropped (Day 12B), MECHANIC / OVERHEATING suggested, the rules' explanation; the customer's history has the scan, another customer's is empty |
 
-All 61 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
+All 62 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
 
 ## Postman
 
@@ -1183,12 +1190,12 @@ npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postma
 
 ```
 backend/
-├── data/                     # Seed data (JSON), read with Node fs; (Day 12) warning-lights.json, the 13 lights
+├── data/                     # Seed data (JSON), read with Node fs; (Day 12) warning-lights.json, the 14 lights (+ ignored digit classes, Day 12B)
 ├── logs/app.log              # Request log written by LoggerMiddleware (git-ignored)
 ├── uploads/                  # Day 3: uploaded documents and (Day 5) receipt photos (git-ignored), served at /uploads
 ├── invoices/                 # Day 5: a copy of every PDF invoice (git-ignored)
 ├── postman/                  # Hamraah.postman_collection.json, (Day 5) sample-fuel-receipt.png, (Day 6) Hamraah.postman_environment.json, (Day 12) sample-dashboard.jpg
-├── test/                     # Day 6: app.e2e-spec.ts (supertest, 61 tests by Day 12) and jest-e2e.json
+├── test/                     # Day 6: app.e2e-spec.ts (supertest, 62 tests by Day 12B) and jest-e2e.json
 └── src/
     ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (25 tags), port
     ├── app.setup.ts          # Day 6: the /api prefix and the global ValidationPipe, shared by main.ts and the e2e test
@@ -1484,6 +1491,18 @@ Day 12 adds a third program, the Python ML service (`../ml-service`, see its REA
 | Configuration | `ML_SERVICE_URL` in `.env` / `.env.example` (empty = detector off, the app still starts) |
 | Testing | 56 unit tests, 5 e2e tests (61 in total) with a fake ML server in the test, Postman folder **Warning lights** (7); full run 270 requests, 412 assertions, 0 failures. The Python service has its own 27 `pytest` tests |
 
+## Course outline coverage (Day 12B)
+
+The model trained in Colab is in `../ml-service/models`; the backend only needed DATA changes and one filter:
+
+| Course topic | Where it is used |
+|---|---|
+| Node.js `fs` + configuration as data | `data/warning-lights.json` gets `ignoredClasses` (the digits 0-9 the dataset labels on the speedometer) and a 14th light, MASTER_WARNING. `WarningLightCatalogue` checks the new list at startup, like every other entry |
+| Services (business rules in one place) | `WarningLightsService.scan()` drops ignored classes **before** matching, so a digit is never saved, drawn or explained; `status()` hides them from the class list. The Python service stays generic (it returns every class) |
+| Data structures | The ignored names are a `Set` (one quick lookup per box) |
+| Testing | 15 new unit tests: every warning-light class of the trained model maps to its own light, the digits are ignored, and a **guard test** reads `../ml-service/models/classes.json` so a retrained model with an unknown class name fails the build. e2e: the fake ML service now also returns a digit box, which the API must drop (62 e2e). Newman with the real model: 270 requests, 412 assertions, 0 failures |
+| Testing (fix) | The Day 11 e2e date-filter test built "today" in UTC; the server reads Pakistan dates, so it failed every night from 00:00 to 05:00 PKT. It now uses `pktDateKey()` |
+
 ## Course outline coverage (full backend)
 
 The whole backend in one table: each course topic, where to find it, and the day it was added.
@@ -1514,8 +1533,8 @@ The whole backend in one table: each course topic, where to find it, and the day
 | Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`, `ML_SERVICE_URL`) | 1-6, 12 |
 | Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated | 2-6 |
 | API documentation | Swagger UI at `/api/docs`: 25 tags with descriptions (Day 9: Live tracking, Day 12: Warning lights), bearer login, examples and response schemas | 1-6, 9, 12 |
-| Unit testing | Jest: 449 tests in 45 files (Day 12), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
-| End-to-end testing | supertest: 61 tests on the real app and a separate database (Day 12: with a fake ML server) | 6, 8-12 |
+| Unit testing | Jest: 464 tests in 45 files (Day 12B), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
+| End-to-end testing | supertest: 62 tests on the real app and a separate database (Day 12: with a fake ML server) | 6, 8-12 |
 | API testing | Postman: 270 requests in 21 folders, an environment file, 412 assertions (Day 12), runnable with the Collection Runner or Newman | 2-6, 8 |
 
 ## Notes

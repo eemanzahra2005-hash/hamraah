@@ -52,6 +52,61 @@ Errors: **503 "Model not trained yet"** (no model file), 413 over 5 MB,
 `warning_lights.onnx` into `models/` and the next request loads it – no
 restart needed. How to train it: [training/TRAINING_GUIDE.md](training/TRAINING_GUIDE.md).
 
+## The trained model (Day 12B)
+
+`models/warning_lights.onnx` (12 MB) was trained in Google Colab with
+`training/train_warning_lights.ipynb`: **YOLOv8n, 50 epochs, 640 × 640**.
+The notebook's results are in [training/results/](training/results/).
+
+| Metric (test split, `metrics.json`) | Value | What it means |
+| ------------------------------------- | ----- | ------------- |
+| Precision | **0.84** | of the boxes the model draws, 84 % are the right light |
+| Recall | **0.43** | it finds 43 % of the lights in the test photos |
+| mAP@50 | **0.59** | average precision over all classes, a box counts if it overlaps the true box by ≥ 50 % |
+| mAP@50-95 | 0.39 | the same, averaged over stricter overlaps (50 % … 95 %) |
+
+**How to read it:** high precision, low recall. When the model names a light
+it is usually right, but it misses more than half of them (small or blurry
+symbols). That is why the customer page always shows the **light guide**
+below the scan (a missed light can still be looked up by hand), and a
+symbol the backend does not know gets safe default advice.
+
+![Sample predictions on test photos](training/results/sample_predictions.png)
+
+*Sample predictions of the trained model on test photos (from the Colab
+notebook). The last photo also shows digit boxes ("3", "9"): see below.*
+
+### Its 19 classes
+
+| Model class | Backend light (`backend/data/warning-lights.json`) |
+| ----------- | ------------------------------------------------- |
+| ABS | `ABS` |
+| Braking System Issue | `BRAKE` |
+| Charging System Issue | `BATTERY` |
+| Check Engine | `CHECK_ENGINE` |
+| ESP | `TRACTION_CONTROL` |
+| Engine Temperature Warning | `COOLANT_TEMPERATURE` |
+| Low Oil Pressure | `OIL_PRESSURE` |
+| Master warning light | `MASTER_WARNING` (new in Day 12B) |
+| SRS-Airbag | `AIRBAG` |
+| Tire Pressure Warning | `TYRE_PRESSURE` |
+| `0` `1` `2` `3` `4` `6` `7` `8` `9` | **ignored** – the dataset also labels the digits of the speedometer and odometer. They are not warning lights, so the backend drops them (`ignoredClasses` in the JSON) before anything is matched, saved or shown. |
+
+This service stays generic: it returns every class the model knows. The
+decision "a digit is not a warning light" belongs to the backend's
+knowledge file, and a unit test there checks that every class in
+`models/classes.json` is either ignored or matched to a light – so a
+retrained model with a new class name fails the test instead of showing
+"Unknown light" to customers.
+
+**Checked locally:** `GET /health` → `modelLoaded: true`, 19 classes,
+input 640. `POST /predict` with `backend/postman/sample-dashboard.jpg`
+finds the red battery symbol as *Charging System Issue* (0.83).
+
+**Dataset:** [Roboflow Universe – "Car Dashboard Icons"](https://universe.roboflow.com),
+licensed **CC BY 4.0** (free to use with credit). Some photos in the dataset
+carry stock-photo watermarks; they are the dataset's own images.
+
 ## How it works (for the viva)
 
 1. **Training (once, in Google Colab, on a GPU)** – `training/train_warning_lights.ipynb`
@@ -99,7 +154,8 @@ ml-service/
   app/detector.py      loads the ONNX model and its class names
   app/processing.py    letterbox, decode, IoU, NMS, scale back (numpy only)
   app/config.py        settings from environment variables
-  models/              put warning_lights.onnx (+ classes.json) here
+  models/              warning_lights.onnx + classes.json (the trained model)
   training/            Colab notebook + step-by-step training guide
+  training/results/    metrics.json + sample_predictions.png from Colab
   tests/               pytest
 ```

@@ -1,5 +1,8 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 // Day 12: the knowledge file and how model class names are matched to it.
+// Day 12B: the trained model's own class names (ml-service/models/classes.json).
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { ServiceCode, WarningSeverity } from '../common/enums';
 import {
   checkWarningLight,
@@ -12,7 +15,7 @@ describe('WarningLightCatalogue', () => {
   const catalogue = new WarningLightCatalogue(); // reads the real JSON file
   const keyOf = (className: string) => catalogue.match(className)?.key ?? null;
 
-  it('loads the 13 common lights from data/warning-lights.json, all valid', () => {
+  it('loads the 14 common lights from data/warning-lights.json, all valid', () => {
     const keys = catalogue.all().map((light) => light.key);
     expect(keys).toEqual(
       expect.arrayContaining([
@@ -29,8 +32,10 @@ describe('WarningLightCatalogue', () => {
         'TRACTION_CONTROL',
         'SEATBELT',
         'DOOR_OPEN',
+        'MASTER_WARNING', // Day 12B: a class of the trained model
       ]),
     );
+    expect(keys).toHaveLength(14);
     expect(new Set(keys).size).toBe(keys.length); // no key twice
     for (const light of catalogue.all()) {
       expect(light.whatToDo.length).toBeGreaterThan(0);
@@ -72,7 +77,7 @@ describe('WarningLightCatalogue', () => {
   });
 
   it('an unknown symbol gives null (the service then uses the safe default)', () => {
-    expect(keyOf('Master warning light')).toBeNull();
+    expect(keyOf('Glow plug')).toBeNull();
     expect(keyOf('washer fluid')).toBeNull();
     // whole words only: "absorber" must not match "abs"
     expect(keyOf('shock absorber')).toBeNull();
@@ -119,5 +124,61 @@ describe('WarningLightCatalogue', () => {
         'key, name and meaning are required',
       );
     });
+  });
+
+  // Day 12B: the 19 classes of the model trained in Colab. 10 are warning
+  // lights and must each get their OWN card (never "Unknown light"); the
+  // digits 0-9 of the speedometer are dropped.
+  describe('the trained model (ml-service/models/classes.json)', () => {
+    it.each([
+      ['ABS', 'ABS'],
+      ['Braking System Issue', 'BRAKE'],
+      ['Charging System Issue', 'BATTERY'],
+      ['Check Engine', 'CHECK_ENGINE'],
+      ['ESP', 'TRACTION_CONTROL'],
+      ['Engine Temperature Warning', 'COOLANT_TEMPERATURE'],
+      ['Low Oil Pressure', 'OIL_PRESSURE'],
+      ['Master warning light', 'MASTER_WARNING'],
+      ['SRS-Airbag', 'AIRBAG'],
+      ['Tire Pressure Warning', 'TYRE_PRESSURE'],
+    ])('"%s" -> %s', (className, key) => {
+      expect(keyOf(className)).toBe(key);
+      expect(catalogue.isIgnored(className)).toBe(false);
+    });
+
+    it('the digits 0-9 are ignored, warning lights and "Oil Warning Light" are not', () => {
+      for (const digit of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']) {
+        expect(catalogue.isIgnored(digit)).toBe(true);
+      }
+      expect(catalogue.isIgnored('10')).toBe(false); // only single digits
+      // "master warning" is the alias, not "warning light": an oil or a
+      // battery "warning light" must still find its own card
+      expect(keyOf('Oil Warning Light')).toBe('OIL_PRESSURE');
+      expect(keyOf('Battery Warning Light')).toBe('BATTERY');
+    });
+
+    // A guard for the next training run: if the new model has a class we
+    // cannot explain, this test names it (add an alias or ignore it).
+    const classesFile = path.join(
+      __dirname,
+      '..',
+      '..',
+      '..',
+      'ml-service',
+      'models',
+      'classes.json',
+    );
+    (fs.existsSync(classesFile) ? it : it.skip)(
+      'every class in classes.json is either ignored or matched to a light',
+      () => {
+        const classes = JSON.parse(
+          fs.readFileSync(classesFile, 'utf-8'),
+        ) as string[];
+        const unexplained = classes.filter(
+          (name) => !catalogue.isIgnored(name) && keyOf(name) === null,
+        );
+        expect(unexplained).toEqual([]);
+      },
+    );
   });
 });

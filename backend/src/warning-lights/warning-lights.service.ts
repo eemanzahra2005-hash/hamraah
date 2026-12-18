@@ -80,9 +80,14 @@ export class WarningLightsService {
   ) {}
 
   // GET /warning-lights/status: can the page offer the camera button?
+  // Day 12B: the class list shown to the customer leaves out the digits.
   async status(): Promise<MlHealth & { knownLights: number }> {
     const health = await this.ml.health();
-    return { ...health, knownLights: this.catalogue.all().length };
+    return {
+      ...health,
+      classes: health.classes.filter((name) => !this.catalogue.isIgnored(name)),
+      knownLights: this.catalogue.all().length,
+    };
   }
 
   // GET /warning-lights/guide: every light we can explain (works even
@@ -106,11 +111,15 @@ export class WarningLightsService {
     }
     const { prediction } = result;
 
-    // 1. Each box -> our light (or the safe "unknown" advice)
-    const found = prediction.detections.map((detection) => ({
-      detection,
-      light: this.catalogue.match(detection.class),
-    }));
+    // 1. Each box -> our light (or the safe "unknown" advice).
+    // Day 12B: boxes of an ignored class (the digits 0-9 of the speedometer)
+    // are dropped FIRST, so they are never matched, saved or shown.
+    const found = prediction.detections
+      .filter((detection) => !this.catalogue.isIgnored(detection.class))
+      .map((detection) => ({
+        detection,
+        light: this.catalogue.match(detection.class),
+      }));
     const detections: ScanDetection[] = found.map(({ detection, light }) =>
       this.toScanDetection(detection, light),
     );

@@ -29,6 +29,10 @@ export interface WarningLightInfo {
 }
 
 interface CatalogueFile {
+  // Day 12B: class names of the trained model that are NOT warning lights.
+  // The Roboflow dataset also labels the digits 0-9 of the speedometer and
+  // the odometer; a "7" must never reach the customer as a light.
+  ignoredClasses?: string[];
   lights: WarningLightInfo[];
   unknown: WarningLightInfo;
 }
@@ -103,6 +107,9 @@ export class WarningLightCatalogue {
   readonly unknown: WarningLightInfo;
   // alias -> light, e.g. "low tire pressure" -> TYRE_PRESSURE
   private readonly aliases: { alias: string; light: WarningLightInfo }[];
+  // Day 12B: normalised class names that are dropped (the digits 0-9).
+  // A Set: "is this name in it?" is one quick lookup.
+  private readonly ignored: Set<string>;
 
   constructor() {
     const file = JSON.parse(
@@ -110,6 +117,16 @@ export class WarningLightCatalogue {
     ) as CatalogueFile;
     file.lights.forEach(checkWarningLight);
     checkWarningLight(file.unknown);
+    const ignored = file.ignoredClasses ?? [];
+    if (
+      !Array.isArray(ignored) ||
+      !ignored.every((name) => typeof name === 'string')
+    ) {
+      throw new Error(
+        'data/warning-lights.json: ignoredClasses must be a list of class names',
+      );
+    }
+    this.ignored = new Set(ignored.map(normaliseClassName));
     this.lights = file.lights;
     this.unknown = file.unknown;
     this.aliases = this.lights.flatMap((light) =>
@@ -122,6 +139,11 @@ export class WarningLightCatalogue {
 
   all(): WarningLightInfo[] {
     return this.lights;
+  }
+
+  // Day 12B: true for a class the customer must never see (e.g. "3")
+  isIgnored(className: string): boolean {
+    return this.ignored.has(normaliseClassName(className));
   }
 
   // The model's class name -> our light. The class names depend on the

@@ -9,3 +9,6 @@ __pycache__/
 # Colab downloads unpacked here by mistake
 training/runs/
 training/datasets/
+# The Colab download (best.onnx + results). It is unpacked into models/ and
+# training/results/, so the 12 MB archive itself is not committed twice.
+training/*.zip

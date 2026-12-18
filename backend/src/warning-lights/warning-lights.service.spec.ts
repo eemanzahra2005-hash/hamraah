@@ -157,16 +157,49 @@ describe('WarningLightsService', () => {
 
   it('an unknown class gets the safe default advice (SERVICE_SOON, a mechanic)', async () => {
     predict.mockResolvedValue(
-      found({ class: 'Master warning light', confidence: 0.77, box: box(0) }),
+      found({ class: 'Glow plug', confidence: 0.77, box: box(0) }),
     );
     const result = await service.scan(customer, photo);
     expect(result.lights[0]).toMatchObject({
       key: 'UNKNOWN',
       known: false,
       severity: WarningSeverity.SERVICE_SOON,
-      classes: ['Master warning light'],
+      classes: ['Glow plug'],
     });
     expect(result.suggestedService?.code).toBe(ServiceCode.MECHANIC);
+  });
+
+  it('Day 12B: the digits 0-9 of the speedometer are dropped, never shown or saved', async () => {
+    predict.mockResolvedValue(
+      found(
+        { class: '9', confidence: 0.94, box: box(0) },
+        { class: 'Master warning light', confidence: 0.81, box: box(100) },
+        { class: '3', confidence: 0.57, box: box(200) },
+      ),
+    );
+    const result = await service.scan(customer, photo);
+    expect(result.detections.map((d) => d.class)).toEqual([
+      'Master warning light',
+    ]);
+    expect(result.lights).toHaveLength(1);
+    expect(result.lights[0]).toMatchObject({
+      key: 'MASTER_WARNING',
+      known: true,
+    });
+    const saved = scans.create.mock.calls[0][0] as Partial<WarningScan>;
+    expect(saved.detections).toHaveLength(1);
+  });
+
+  it('Day 12B: only digits on the photo = "no warning lights found"', async () => {
+    predict.mockResolvedValue(
+      found({ class: '7', confidence: 0.9, box: box(0) }),
+    );
+    const result = await service.scan(customer, photo);
+    expect(result).toMatchObject({
+      severity: null,
+      lights: [],
+      detections: [],
+    });
   });
 
   it('a light with nothing to book (seat belt) gives no suggestion', async () => {
@@ -276,13 +309,25 @@ describe('WarningLightsService', () => {
     });
     expect(await service.status()).toMatchObject({
       status: 'MODEL_NOT_TRAINED',
-      knownLights: 13,
+      knownLights: 14,
     });
 
     const guide = service.guide();
-    expect(guide).toHaveLength(13);
+    expect(guide).toHaveLength(14);
     expect(guide[0].severity).toBe(WarningSeverity.STOP_NOW); // worst first
     expect(guide.at(-1)?.severity).toBe(WarningSeverity.INFO);
     expect(guide[0]).not.toHaveProperty('aliases');
+  });
+
+  it('Day 12B: the status of a READY model lists its lights without the digits', async () => {
+    health.mockResolvedValue({
+      status: 'READY',
+      message: 'Ready',
+      classes: ['0', '1', '9', 'ABS', 'Check Engine'],
+    });
+    expect(await service.status()).toMatchObject({
+      status: 'READY',
+      classes: ['ABS', 'Check Engine'],
+    });
   });
 });

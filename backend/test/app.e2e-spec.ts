@@ -23,6 +23,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { ACCESS_TOKEN_TTL_SECONDS } from '../src/auth/auth.constants';
+import { pktDateKey } from '../src/common/period';
 import { createDatabaseIfMissing } from '../src/database/create-database';
 import { databaseNameFor } from '../src/database/database-name';
 import { seedDemoData } from '../src/database/seed';
@@ -49,8 +50,11 @@ function startFakeMlService(): Promise<string> {
       return send(200, {
         status: 'ok',
         modelLoaded: fakeMl.mode === 'ready',
+        // Day 12B: like the trained model, it also knows a digit class
         classes:
-          fakeMl.mode === 'ready' ? ['Engine Overheating', 'low_fuel'] : [],
+          fakeMl.mode === 'ready'
+            ? ['3', 'Engine Overheating', 'low_fuel']
+            : [],
       });
     }
     if (req.method === 'POST' && req.url === '/predict') {
@@ -66,6 +70,13 @@ function startFakeMlService(): Promise<string> {
         }
         send(200, {
           detections: [
+            // Day 12B: a digit of the speedometer, which the API must hide
+            {
+              class: '7',
+              classId: 7,
+              confidence: 0.97,
+              box: { x1: 40, y1: 40, x2: 50, y2: 60 },
+            },
             {
               class: 'low_fuel',
               classId: 1,
@@ -968,7 +979,10 @@ describe('Hamraah API (e2e)', () => {
         .query({ service: 'FUEL' })
         .set(bearer(state.providerToken))
         .expect(200);
-      const today = new Date().toISOString().slice(0, 10);
+      // Day 12B fix: the server reads from/to as PAKISTAN dates. The UTC
+      // date (toISOString) is still "yesterday" from 00:00 to 05:00 PKT,
+      // which made this test fail every night.
+      const today = pktDateKey(new Date());
       const fuel = await api()
         .get('/api/partners/me/requests')
         .query({ service: 'fuel', from: '2026-01-01', to: today })
@@ -1229,7 +1243,7 @@ describe('Hamraah API (e2e)', () => {
       expect(res.body).toMatchObject({
         status: 'MODEL_NOT_TRAINED',
         classes: [],
-        knownLights: 13,
+        knownLights: 14,
       });
       await api()
         .get('/api/warning-lights/status')
@@ -1237,12 +1251,12 @@ describe('Hamraah API (e2e)', () => {
         .expect(403);
     });
 
-    it('GET /warning-lights/guide: 13 lights, worst first, without the internal aliases', async () => {
+    it('GET /warning-lights/guide: 14 lights, worst first, without the internal aliases', async () => {
       const res = await api()
         .get('/api/warning-lights/guide')
         .set(bearer(state.customerToken))
         .expect(200);
-      expect(res.body).toHaveLength(13);
+      expect(res.body).toHaveLength(14);
       expect(res.body[0].severity).toBe('STOP_NOW');
       expect(res.body[0]).not.toHaveProperty('aliases');
     });
@@ -1310,7 +1324,11 @@ describe('Hamraah API (e2e)', () => {
         'COOLANT_TEMPERATURE',
         'LOW_FUEL',
       ]);
+      // Day 12B: 3 boxes came back, the digit "7" is not shown or saved
       expect(res.body.detections).toHaveLength(2);
+      expect(
+        res.body.detections.map((d: { class: string }) => d.class),
+      ).not.toContain('7');
       expect(res.body.suggestedService).toMatchObject({
         code: 'MECHANIC',
         details: { problem: 'OVERHEATING' },
@@ -1334,6 +1352,17 @@ describe('Hamraah API (e2e)', () => {
         .set(bearer(aliToken))
         .expect(200);
       expect(others.body.meta.total).toBe(0);
+    });
+
+    it('Day 12B: status of a ready model lists its classes without the digits', async () => {
+      const res = await api()
+        .get('/api/warning-lights/status')
+        .set(bearer(state.customerToken))
+        .expect(200);
+      expect(res.body).toMatchObject({
+        status: 'READY',
+        classes: ['Engine Overheating', 'low_fuel'],
+      });
     });
   });
 });

@@ -16,5 +16,6 @@ export class UpdatePartnerDto extends PartialType(
     'lat',
     'lng',
     'businessPhone',
+    'services', // Day 11
   ] as const),
 ) {}

@@ -62,6 +62,7 @@ $colors: map-remove($colors, 'orange');
   --hm-navy: #{$navy};
   --hm-navy-800: #{$navy-800};
   --hm-navy-700: #{$navy-700};
+  --hm-chart-navy: #{$navy-700}; // Day 11: the 'navy' part of a chart
   --hm-primary: #{$primary};
   --hm-accent: #{$cyan};
   --hm-surface: #{$white}; // cards, inputs, dropdowns
@@ -96,6 +97,9 @@ $colors: map-remove($colors, 'orange');
 }
 
 [data-bs-theme='dark'] {
+  // Day 11: navy on the dark navy page is nearly invisible, so charts use
+  // a lighter navy-blue in dark mode (still brand blue, never orange)
+  --hm-chart-navy: #4a6fa5;
   --hm-surface: #0d1d36;
   --hm-surface-muted: #0a1830;
   --hm-border: #1d3459;

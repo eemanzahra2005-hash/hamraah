@@ -5,7 +5,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireApproved } from '../auth/decorators/require-approved.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../common/enums';
-import { QueryRequestsDto } from './dto/query-requests.dto';
+import { QueryJobsDto } from './dto/query-requests.dto';
 import { RequestsService } from './requests.service';
 
 // Day 4: GET /api/partners/me/requests. The URL belongs with the partner
@@ -26,7 +26,7 @@ export class PartnerRequestsController {
   })
   findMine(
     @CurrentUser('id') userId: string,
-    @Query() query: QueryRequestsDto,
+    @Query() query: QueryJobsDto, // Day 11: + service, from, to
   ) {
     return this.requestsService.findForPartner(userId, query);
   }

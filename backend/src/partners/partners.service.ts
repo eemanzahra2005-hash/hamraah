@@ -1,14 +1,23 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, DeepPartial, Repository } from 'typeorm';
-import { PartnerType, VerificationStatus } from '../common/enums';
+import { PartnerType, ServiceCode, VerificationStatus } from '../common/enums';
 import { reopenIfRejected } from '../common/verification';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
+import { ServiceTypesService } from '../service-types/service-types.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { User } from '../users/entities/user.entity';
 import { UpdatePartnerDto } from './dto/update-partner.dto';
 import { Partner } from './entities/partner.entity';
+import {
+  checkPartnerServices,
+  DEFAULT_PARTNER_SERVICES,
+} from './partner-services';
 
 @Injectable()
 export class PartnersService {
@@ -21,6 +30,8 @@ export class PartnersService {
     // For the registration transaction (User + Partner together)
     private readonly dataSource: DataSource,
     private readonly uploadsService: UploadsService,
+    // Day 11: turns service codes into ServiceType rows (partner services)
+    private readonly serviceTypesService: ServiceTypesService,
   ) {}
 
   // ---------- Public ----------
@@ -62,14 +73,23 @@ export class PartnersService {
   // POST /api/auth/register/partner. The User and the Partner are saved in
   // ONE transaction: if the partner row fails, the user row is rolled back,
   // so there is never a PARTNER login without a business.
+  // Day 11: serviceCodes = "services offered" (checked against the type;
+  // left out = the default services of that type).
   async createWithOwner(
     ownerData: DeepPartial<User>,
-    partnerData: DeepPartial<Partner>,
+    partnerData: DeepPartial<Partner> & { type: PartnerType },
+    serviceCodes?: ServiceCode[],
   ) {
+    // Checked BEFORE the transaction: a wrong service list creates nothing
+    const services = await this.serviceTypesFor(
+      partnerData.type,
+      serviceCodes ?? [...DEFAULT_PARTNER_SERVICES[partnerData.type]],
+    );
     return this.dataSource.transaction(async (manager) => {
       const owner = await manager.save(manager.create(User, ownerData));
 
       const partner = manager.create(Partner, partnerData);
+      partner.services = services; // fills the partner_services join table
       partner.owner = { id: owner.id } as User; // the id is enough for the foreign key
       partner.verificationStatus = VerificationStatus.PENDING;
       await manager.save(partner);
@@ -80,8 +100,13 @@ export class PartnersService {
 
   // ---------- The logged-in partner (/api/partners/me) ----------
 
+  // Day 11: with the services, and open while PENDING / REJECTED too (the
+  // onboarding and status screen need the business and the admin's reason)
   async getMine(ownerId: string) {
-    const partner = await this.findByOwner(ownerId);
+    const partner = await this.partnersRepo.findOne({
+      where: { owner: { id: ownerId } },
+      relations: { services: true },
+    });
     if (!partner) {
       throw new NotFoundException('No business is linked to this account');
     }
@@ -97,6 +122,10 @@ export class PartnersService {
     if (dto.lat !== undefined) partner.lat = dto.lat;
     if (dto.lng !== undefined) partner.lng = dto.lng;
     if (dto.businessPhone !== undefined) partner.phone = dto.businessPhone;
+    if (dto.services !== undefined) {
+      // Day 11: the type never changes, so the rule uses the saved type
+      partner.services = await this.serviceTypesFor(partner.type, dto.services);
+    }
     return this.partnersRepo.save(partner);
   }
 
@@ -118,6 +147,22 @@ export class PartnersService {
     }
     await this.uploadsService.deleteDocument(oldUrl); // replaced, not needed
     return partner;
+  }
+
+  // Day 11: codes -> ServiceType rows, after the type rule (400 if a
+  // service does not fit, or is switched off by the admin)
+  private async serviceTypesFor(type: PartnerType, codes: ServiceCode[]) {
+    const wanted = checkPartnerServices(type, codes);
+    const found = await this.serviceTypesService.findByCodes(wanted);
+    const missing = wanted.filter(
+      (code) => !found.some((serviceType) => serviceType.code === code),
+    );
+    if (missing.length > 0) {
+      throw new BadRequestException(
+        `These services are not available right now: ${missing.join(', ')}`,
+      );
+    }
+    return found;
   }
 
   // GET /api/partners/me/providers: riders / mechanics working for me.

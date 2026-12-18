@@ -85,7 +85,7 @@ The API runs at **http://localhost:4000/api**, and the Swagger docs are at **htt
 | `GEMINI_MODEL` | `gemini-flash-latest` | Day 6, optional. The Gemini model name, in case Google renames its models. |
 | `DEMO_MODE` | `false` | Day 9, optional (default `false`). `false`: only an ADMIN may start the live-tracking demo simulation. `true`: the request's customer and assigned provider may start it too (for a viva or a demo). Keep it `false` on a real server. |
 
-## API at a glance (all 87 routes)
+## API at a glance (all 95 routes)
 
 Every route, grouped by NestJS module, in the order of a booking. This list was generated from the compiled controllers' decorator metadata (`@Public`, `@Roles`, `@RequireApproved`), so it matches what the guards really check. The sections after it give the details, the bodies and the error cases.
 
@@ -139,8 +139,8 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | Method | Route | Role | Purpose |
 |---|---|---|---|
 | GET | `/api/partners` | Public | Approved petrol pumps and workshops for the map |
-| GET | `/api/partners/me` | PARTNER (approved) | My business |
-| PATCH | `/api/partners/me` | PARTNER (approved) | Update my business details |
+| GET | `/api/partners/me` | PARTNER | My business with its `services` (Day 11: also while PENDING or REJECTED, for the onboarding status screen) |
+| PATCH | `/api/partners/me` | PARTNER | Update my business details (Day 11: in any status, and `services`, checked against the business type) |
 | GET | `/api/partners/me/providers` | PARTNER (approved) | The riders and mechanics working for me |
 | PATCH | `/api/partners/me/providers/:id/remove` | PARTNER (approved) | A provider stops working for me |
 | POST | `/api/partners/me/documents` | PARTNER | Upload my business document (also how a REJECTED partner applies again) |
@@ -179,11 +179,13 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | GET | `/api/requests/:id/demo/simulate` | Logged in (same as above) | Day 9: may I start the demo simulation, and is it running? |
 | POST | `/api/requests/:id/demo/simulate` | ADMIN (or, with `DEMO_MODE=true`, the customer or the assigned provider) | Day 9: move the provider along the route every 2 s (same socket events as a real phone) |
 | DELETE | `/api/requests/:id/demo/simulate` | Same as POST | Day 9: stop the demo simulation |
-| GET | `/api/providers/me/jobs` | PROVIDER (approved) | Day 10: every job I accepted (`?status=&service=&search=&from=&to=&page=&limit=`) |
+| GET | `/api/providers/me/jobs` | PROVIDER (approved) | Day 10: every job I accepted (`?status=&service=&search=&from=&to=&page=&limit=`; Day 11 fix: `service`, `from` and `to` used to get 400, now `QueryJobsDto`) |
 | GET | `/api/providers/me/stats` | PROVIDER (approved) | Day 10: dashboard numbers: jobs today, rating, acceptance rate (30 days) and my running job |
-| GET | `/api/partners/me/requests` | PARTNER (approved) | Requests handled by my riders and mechanics |
-| GET | `/api/admin/requests` | ADMIN | All requests, filtered by status, service and dates |
+| GET | `/api/partners/me/requests` | PARTNER (approved) | Requests handled by my riders and mechanics (Day 11: also `?service=&from=&to=`) |
+| GET | `/api/admin/requests` | ADMIN | All requests, filtered by status, service, receipt result and search (Day 11: also `?from=&to=`) |
+| GET | `/api/admin/requests/live` | ADMIN | Day 11: every open request with the customer's point and the provider's live point, oldest first (the admin's live map) |
 | GET | `/api/admin/requests/:id` | ADMIN | One request with its full timeline and every offer |
+| POST | `/api/admin/requests/:id/cancel` | ADMIN | Day 11: cancel a stuck request with a reason; no fee for the customer, wallet money refunded; not once IN_PROGRESS (409) |
 
 **PaymentsModule** (Day 5: payments, wallet and earnings)
 
@@ -195,7 +197,7 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | GET | `/api/wallet/me` | CUSTOMER | My balance and transactions |
 | POST | `/api/wallet/top-up` | CUSTOMER | Add PKR 100 to 20,000 (simulated card, JazzCash or Easypaisa) |
 | GET | `/api/providers/me/earnings` | PROVIDER (approved) | My net earnings after the platform commission (Day 10: also `daily` bars and `allTime` totals) |
-| GET | `/api/partners/me/earnings` | PARTNER (approved) | My riders' earnings and the fuel sold through them |
+| GET | `/api/partners/me/earnings` | PARTNER (approved) | My riders' earnings and the fuel sold through them (Day 11: also `daily` bars) |
 
 **ReviewsModule**, **LeaderboardModule**, **InvoicesModule** and **ReceiptsModule** (Day 5)
 
@@ -205,7 +207,7 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | GET | `/api/providers/:id/reviews` | Public | Reviews of one provider (customer first name only) |
 | GET | `/api/leaderboard` | Public | Top providers by score, with the weekly badges |
 | GET | `/api/providers/me/badges` | PROVIDER (approved) | My badges this week and my rank |
-| GET | `/api/requests/:id/invoice` | CUSTOMER, PROVIDER, ADMIN (of that request) | PDF invoice of a COMPLETED request |
+| GET | `/api/requests/:id/invoice` | CUSTOMER, PROVIDER, PARTNER (Day 11), ADMIN (of that request) | PDF invoice of a COMPLETED request (the partner's copy leaves out the customer's phone and email) |
 | POST | `/api/requests/:id/fuel-receipt` | PROVIDER (approved, assigned) or (Day 9) CUSTOMER (owner) | Upload the pump receipt photo; OCR checks litres and amount |
 | PATCH | `/api/admin/requests/:id/receipt-check` | ADMIN | Decide an UNREADABLE receipt by hand |
 
@@ -227,6 +229,17 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | GET | `/api/admin/sos` | ADMIN | SOS alerts, OPEN first, filtered by `status` |
 | PATCH | `/api/admin/sos/:id/resolve` | ADMIN | Mark an SOS as resolved, with a note |
 | POST | `/api/ai/voice-intent` | CUSTOMER | Turn a spoken sentence (Urdu, Roman Urdu or English) into a service, litres, problem, tyre, vehicle and place |
+
+**Day 11: what the partner and admin portals needed** (AdminModule, SettingsModule, ServiceTypesModule, ReviewsModule)
+
+| Method | Route | Role | Purpose |
+|---|---|---|---|
+| GET | `/api/admin/dashboard` | ADMIN | Activity numbers: open requests by status, completed and cancelled today, open SOS, revenue today, requests per day (last 7 PKT days), service mix and top 5 providers (30 days) |
+| GET | `/api/admin/settings` | ADMIN | Every setting (fuel prices, fees, night surcharge, commission) with its allowed range |
+| PATCH | `/api/admin/settings` | ADMIN | Change settings: `{ values: [{ key, value }] }`, all checked first, then saved in one transaction |
+| GET | `/api/admin/service-types` | ADMIN | The 5 services with base fee, per-km rate and on/off |
+| PATCH | `/api/admin/service-types/:code` | ADMIN | Change a service's `baseFee` and/or `perKmRate` (`ParseEnumPipe` on `:code`) |
+| GET | `/api/admin/reviews` | ADMIN | Every review, newest first (`?rating=1-5&flagged=true&page=&limit=`) |
 
 ## Injection tokens
 
@@ -758,6 +771,33 @@ Which provider answers is decided once, at startup, by the `AI_PROVIDER` factory
 
 `provider` in the answer says which one really answered (`"rules"` also after a Gemini failure).
 
+### Partner and admin portals (Day 11)
+
+The frontend's partner and admin portals needed a few routes and fixes. Everything else they show comes from the Day 1-10 routes.
+
+**Prices are data.** `GET/PATCH /api/admin/settings` edits the `settings` table and `PATCH /api/admin/service-types/:code` the service fees. The pricing strategy reads both tables on every quote, so the **next quote** uses a new fuel price straight away. A booked request keeps the price it was booked with, because `priceEstimate` is stored on it. Earnings keep the commission % they were made with, because it is stored on each earning row. The allowed range of each setting is one table, `src/settings/setting-rules.ts`. The server checks every value against it, and the admin page gets the same table, so it shows the same limits:
+
+| Key | Allowed | Unit |
+|---|---|---|
+| `FUEL_PRICE_PETROL`, `FUEL_PRICE_HIGH_OCTANE`, `FUEL_PRICE_DIESEL` | 50-1000 | PKR / litre |
+| `DELIVERY_FEE_PER_KM` | 0-500 | PKR / km |
+| `CANCELLATION_FEE` | 0-5000 | PKR |
+| `NIGHT_SURCHARGE_PERCENT` | 0-100 | % |
+| `NIGHT_START_HOUR`, `NIGHT_END_HOUR` | 0-23, whole numbers | hour |
+| `COMMISSION_PERCENT` | 0-50 | % |
+
+One bad value in `PATCH /api/admin/settings` gives 400 and saves **nothing**, so there is never a half-changed price list.
+
+**Services a business offers** (`partner_services`, a many-to-many join table). Before Day 11 a partner had no list of services. `src/partners/partner-services.ts` holds the rules: a petrol pump may offer FUEL, TYRE and BATTERY and must include FUEL, because its riders deliver the pump's fuel. A workshop may offer MECHANIC, TYRE, BATTERY and TOWING, but not FUEL. Registration without `services` gets the default for the type, and `npm run seed` gives the demo businesses theirs.
+
+**Partner onboarding.** `GET` and `PATCH /api/partners/me` now work in every status, so a PENDING or REJECTED business can see its status and fix its details. The work routes (providers, jobs, earnings) still need approval (`@RequireApproved`).
+
+**Admin cancel.** `POST /api/admin/requests/:id/cancel { reason }` goes through the same code as the customer's cancel (`cancelRequest()`), with two differences: no ownership check and **no fee**. The state machine still decides, so a request whose work has started (IN_PROGRESS) gives 409. The reason is saved as "Cancelled by Hamraah support: ...", and the customer, the provider and the admins get the usual `request:status` event.
+
+**Live map and dashboard.** `GET /api/admin/requests/live` returns at most 200 open requests, oldest first, with the minutes waited and `noProviderAvailable`. It leaves out the customer's phone: a map needs no phone. `GET /api/admin/dashboard` groups by the **Pakistan** date in SQL (`createdAt AT TIME ZONE 'Asia/Karachi'`). The bucket maths (`src/admin/dashboard-math.ts`) is pure and unit-tested. From Day 11, every `request:status` event also goes to the `admins` room, so the admin dashboard updates live.
+
+**Partner invoice.** The pump or workshop of the provider on a job may download its invoice. The partner's copy has no customer phone or email, and it is not saved to `invoices/`.
+
 ### Error format
 
 Every error has the same JSON shape, made by the global `AllExceptionsFilter`:
@@ -924,13 +964,13 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `npm run db:create` | Create `hamraah_db` if it does not exist |
 | `npm run seed` | Build, then seed demo data (idempotent) |
 | `npm run build` | Compile to `dist/` |
-| `npm test` | 312 unit tests (no database, no internet) |
-| `npm run test:e2e` | Day 6: 31 end-to-end tests (Day 8 added the `?search=` one) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL) |
+| `npm test` | 393 unit tests (no database, no internet) |
+| `npm run test:e2e` | Day 6: 56 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL) |
 | `npm run lint` / `npm run format` | oxlint / Prettier |
 
 ## Tests
 
-`npm test` runs **373** unit tests in 37 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10). No database and no internet are needed. `npm run test:e2e` runs 47 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
+`npm test` runs **393** unit tests in 41 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11). No database and no internet are needed. `npm run test:e2e` runs 56 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -977,6 +1017,11 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `src/requests/request-view.spec.ts` (Day 9 part) | The position saved on the request wins over the profile one; the provider never gets their own location back |
 | `src/requests/provider-stats.spec.ts` | Day 10 **acceptance rate**: offers counted per status; accepted ÷ (accepted + rejected + expired), rounded; open offers do not count; `null` with no answered offer |
 | `src/common/period.spec.ts` (Day 10 part) | `pktDateKey()` gives the **Pakistan** date (19:00 UTC is already the next day in PKT); `pktDatesBetween()` lists every date of a period, first and last included (a rolling week touches 8 dates; "today" is 1; a month boundary) |
+| `src/settings/setting-rules.spec.ts` | Day 11: a fuel price is stored as text with at most 2 decimals; a price outside 50-1000 PKR is refused; the commission stops at 50%; night hours must be whole numbers; NaN is refused; every setting key has a rule |
+| `src/partners/partner-services.spec.ts` | Day 11: a pump must offer FUEL and may add TYRE / BATTERY; a workshop may not offer FUEL; duplicates are removed; an empty list is refused; the defaults per type |
+| `src/admin/dashboard-math.spec.ts` | Day 11: `requestsPerDay()` gives one row per date (empty days 0, completed and cancelled counted apart) and ignores rows outside the window; `countByStatus()` lists every status, 0 for the missing ones |
+| `src/requests/live-map.spec.ts` | Day 11: whole minutes waited (never below 0); the customer point and the provider position saved on the request; no customer phone on the map; no provider and "no provider available" while SEARCHING |
+| `src/payments/commission.spec.ts` (Day 11 part) | `dailyPartnerTotals()`: jobs, fuel sales, commission and riders' share per Pakistan date, added in paisa |
 | `src/payments/commission.spec.ts` (Day 10 part) | `dailyEarnings()`: one bar per Pakistan date (empty days are 0); jobs of one day add up in **paisa** (317.88 + 0.10 = 317.98, no floating-point error); a job at 19:30 UTC counts on the next PKT date |
 
 ### End-to-end tests (Day 6)
@@ -1003,14 +1048,15 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | 5b. After the job (Day 9) | **409** for a location and a route after COMPLETED; the fuel receipt: **403** for another customer, **200** for the request's own customer (MATCH / MISMATCH / UNREADABLE, no raw OCR text) |
 | 4 (Day 10 part) | `GET /requests/offers/mine` shows Usman the offer with his `earning` split (gross = fuel + service, provider + commission = service) |
 | 10. Provider portal (Day 10) | `GET /providers/me/jobs` (+ `?status=COMPLETED` and `?search=`), **403** for a PENDING provider on jobs and stats; `GET /providers/me/stats` (today, acceptance rate, no active job); earnings `daily` bars add up to the totals; typed documents: **400** for an unknown `type`, **400** for a PDF photo, 201 for `CNIC_FRONT`; `PATCH /providers/me` cleans the plate |
+| 11. Partner and admin portals (Day 11) | Job filters for provider and partner (`?service=fuel`, dates; **400** when `from` is after `to`); the partner downloads its rider's invoice (PDF), another partner gets **403**; partner `daily` earnings add up; a PENDING partner reads and edits its business (**400** for a pump without FUEL) but gets **403** on its providers; settings: 9 keys, **400** for 5 PKR, **403** for a customer, 300 PKR/litre shows in the next quote (3 L = 900), then put back; service prices (**400** for `PIZZA`); the dashboard; admin cancel of an accepted request (live list without phones, **403** for the customer, fee 0, **409** the second time); admin reviews |
 
-All 47 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
+All 56 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **240 requests in 19 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, and from Day 10 **Provider portal**.
+Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **263 requests in 20 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, from Day 10 **Provider portal**, and from Day 11 **Partner and admin portals** (22: job filters, daily earnings, business services, settings with a quote at the new fuel price, service prices, dashboard, live list, admin cancel, reviews). Day 11 also changed three older requests on purpose: a PENDING partner now gets **200** on `GET /partners/me` (its status screen) and **403** on `/partners/me/providers`, and the rider's partner gets the invoice (**200**).
 
-**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 10) had **240 requests, 361 assertions, 0 failures, 0 skipped**:
+**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 11) had **263 requests, 399 assertions, 0 failures, 0 skipped**:
 
 ```bash
 npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postman_environment.json --working-dir postman
@@ -1305,6 +1351,23 @@ Day 10 is a frontend day (the provider portal). The backend only got what the po
 | Clean code / pure functions | `countOffers()`, `acceptanceRate()`, `pktDatesBetween()`, `dailyEarnings()`: no database, so they are unit-tested directly; `splitEarning()` (Day 5) reused for the offer's earning |
 | Testing | 11 unit tests, 7 e2e tests (47 in total), Postman folder **Provider portal** (10); full run 240 requests, 361 assertions, 0 failures |
 
+## Course outline coverage (Day 11)
+
+Day 11 is a frontend day (the partner and admin portals). The backend only got what the portals were missing, kept small:
+
+| Course topic | Where it is used |
+|---|---|
+| Controllers and routing | 3 new ADMIN controllers (`AdminSettingsController`, `AdminServiceTypesController`, `AdminReviewsController`), each in the module that owns the data; 3 routes added to existing controllers (`/admin/dashboard`, `/admin/requests/live` declared **before** `/:id` so "live" is not read as an id, `POST /admin/requests/:id/cancel` with `@HttpCode(200)`) |
+| Services and dependency injection | New `AdminDashboardService`; `PartnersService` gets `ServiceTypesService` (module import); `InvoicesService` gets `PartnersService`; `EarningsService.revenueSince()` reused by the dashboard |
+| DTOs and validation | DTO inheritance `QueryRequestsDto → QueryJobsDto → QueryAdminRequestsDto` (fixes the Day 10 `?service=` 400); nested arrays: `UpdateSettingsDto` with `@ValidateNested({ each: true })`, `@Type()` and `@ArrayUnique(selector)`; `services` with `@IsEnum({ each: true })`, `@ArrayNotEmpty`; `PickType` adds `services` to `UpdatePartnerDto` |
+| Pipes | `ParseEnumPipe(ServiceCode)` on `:code`, `ParseUUIDPipe` on `:id` |
+| Guards | `@Roles(ADMIN)` on the new classes; `@RequireApproved()` moved off `GET/PATCH /partners/me` only (onboarding), still on the work routes |
+| TypeORM | A new **many-to-many** relation (`Partner.services`, `@JoinTable({ name: 'partner_services' })`); `In([...])`; QueryBuilder `GROUP BY` with a PostgreSQL `to_char(... AT TIME ZONE 'Asia/Karachi')` day bucket; all settings saved in one **transaction** |
+| Clean code / pure functions | `checkSettingValue()`, `checkPartnerServices()`, `requestsPerDay()`, `countByStatus()`, `toLiveMapItem()`, `dailyPartnerTotals()`: no database, unit-tested directly; one `cancelRequest()` shared by the customer and the admin |
+| WebSockets | `request:status` is also sent to the `admins` room (the admin dashboard and request page update live) |
+| Security | The partner's invoice copy and the live-map rows leave out the customer's phone and email; settings ranges are checked on the server (not only in the form) |
+| Testing | 20 unit tests, 9 e2e tests (56 in total), Postman folder **Partner and admin portals** (22); full run 263 requests, 399 assertions, 0 failures |
+
 ## Course outline coverage (full backend)
 
 The whole backend in one table: each course topic, where to find it, and the day it was added.
@@ -1313,7 +1376,7 @@ The whole backend in one table: each course topic, where to find it, and the day
 |---|---|---|
 | TypeScript and Node.js | The whole backend is TypeScript (CommonJS, `strict` mode) on Node 24. Node `fs` reads the seed JSON, writes the request log, uploads and invoice copies; `node:crypto` makes the OTP and the share token. | 1-6 |
 | NestJS modules | `AppModule` and 23 feature modules, one folder each. A module exports only what others need (e.g. `PricingModule` exports only its token). | 1-6 |
-| Controllers and routing | 25 controllers, 79 routes under `/api`; route and query parameters, `@HttpCode`, `@Req`, `StreamableFile` for the PDF | 1-6 |
+| Controllers and routing | 30 controllers, 95 routes under `/api` (Day 11); route and query parameters, `@HttpCode`, `@Req`, `StreamableFile` for the PDF | 1-6 |
 | Services and dependency injection | Constructor injection everywhere: repositories (`@InjectRepository`), `DataSource`, `ConfigService`, `SchedulerRegistry`, other modules' services | 1-6 |
 | Custom providers and **injection tokens** | 6 tokens (see [Injection tokens](#injection-tokens)): `useClass` for `PRICING_STRATEGY`, `PAYMENT_GATEWAY`, `OCR_SERVICE`, `WEATHER_SERVICE`; `useFactory` for `ROUTING_SERVICE` and `AI_PROVIDER`; `useValue` fakes in the tests; `APP_GUARD`, `APP_FILTER`, `APP_INTERCEPTOR` | 2, 4-6 |
 | DTOs and validation | Global `ValidationPipe` (whitelist, forbidNonWhitelisted, transform); mapped types (`PartialType`, `PickType`, `IntersectionType`) and DTO inheritance; nested and **polymorphic** `details`; `@ValidateIf`; a custom validator `@IsInServiceArea` | 1-6 |
@@ -1335,9 +1398,9 @@ The whole backend in one table: each course topic, where to find it, and the day
 | Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`) | 1-6 |
 | Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated | 2-6 |
 | API documentation | Swagger UI at `/api/docs`: 24 tags with descriptions (Day 9: Live tracking), bearer login, examples and response schemas | 1-6, 9 |
-| Unit testing | Jest: 312 tests in 32 files, no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
-| End-to-end testing | supertest: 31 tests on the real app and a separate database | 6, 8 |
-| API testing | Postman: 210 requests in 17 folders, an environment file, 310 assertions, runnable with the Collection Runner or Newman | 2-6, 8 |
+| Unit testing | Jest: 393 tests in 41 files (Day 11), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
+| End-to-end testing | supertest: 56 tests on the real app and a separate database | 6, 8-11 |
+| API testing | Postman: 263 requests in 20 folders, an environment file, 399 assertions (Day 11), runnable with the Collection Runner or Newman | 2-6, 8 |
 
 ## Notes
 

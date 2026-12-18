@@ -48,6 +48,7 @@ import {
 import { CreateRequestDto } from './dto/create-request.dto';
 import {
   QueryAdminRequestsDto,
+  QueryJobsDto,
   QueryRequestsDto,
 } from './dto/query-requests.dto';
 import { QuoteRequestDto } from './dto/quote-request.dto';
@@ -65,6 +66,7 @@ import {
   cancellationFeeApplies,
   isCancellable,
 } from './request-state-machine';
+import { toLiveMapItem } from './live-map';
 import {
   buildPriceInput,
   generateOtp,
@@ -330,6 +332,27 @@ export class RequestsService {
   // Day 5: money already paid (the fuel) goes back to the wallet in the
   // SAME transaction as the cancel: both happen, or neither.
   async cancel(user: AuthUser, id: string, reason: string) {
+    const refunded = await this.cancelRequest(id, user, reason, 'CUSTOMER');
+    return { ...(await this.findOneFor(user, id)), refundedToWallet: refunded };
+  }
+
+  // Day 11: POST /api/admin/requests/:id/cancel, for a STUCK request (e.g.
+  // a provider who stopped answering). Same state machine as the customer
+  // (no cancelling once IN_PROGRESS), but never a fee: it is not the
+  // customer's fault. Paid fuel is refunded to the wallet as usual.
+  async cancelByAdmin(admin: AuthUser, id: string, reason: string) {
+    const refunded = await this.cancelRequest(id, admin, reason, 'ADMIN');
+    return { ...(await this.findOneForAdmin(id)), refundedToWallet: refunded };
+  }
+
+  // The cancel itself, shared by the customer and the admin (one copy of
+  // the rules). Returns the amount refunded to the customer's wallet.
+  private async cancelRequest(
+    id: string,
+    actor: AuthUser,
+    reason: string,
+    by: 'CUSTOMER' | 'ADMIN',
+  ): Promise<number> {
     const { withdrawnOfferIds, refund, note } =
       await this.dataSource.transaction(async (manager) => {
         // Locked, so a provider cannot accept while we are cancelling
@@ -338,7 +361,7 @@ export class RequestsService {
           lock: { mode: 'pessimistic_write' },
         });
         if (!request) throw new NotFoundException('Request not found');
-        if (request.customerId !== user.id) {
+        if (by === 'CUSTOMER' && request.customerId !== actor.id) {
           throw new ForbiddenException('You can only cancel your own requests');
         }
         if (!isCancellable(request.status)) {
@@ -352,9 +375,12 @@ export class RequestsService {
         // The fee is charged once a provider has accepted and set off for you.
         // Waived if the OTP got locked: the person at the door could not prove
         // who they were, so cancelling is not the customer's fault.
+        // Day 11: also waived when an admin cancels.
         const otpLocked = request.otpAttempts >= MAX_OTP_ATTEMPTS;
         const fee =
-          cancellationFeeApplies(request.status) && !otpLocked
+          by === 'CUSTOMER' &&
+          cancellationFeeApplies(request.status) &&
+          !otpLocked
             ? await this.settingsService.getNumber(SettingKey.CANCELLATION_FEE)
             : 0;
 
@@ -377,11 +403,13 @@ export class RequestsService {
           id,
         );
 
-        request.cancellationReason = reason;
+        const why =
+          by === 'ADMIN' ? `Cancelled by Hamraah support: ${reason}` : reason;
+        request.cancellationReason = why;
         request.cancellationFee = fee;
         request.cancelledAt = new Date();
         const note =
-          (fee > 0 ? `${reason} (cancellation fee PKR ${fee})` : reason) +
+          (fee > 0 ? `${why} (cancellation fee PKR ${fee})` : why) +
           (refund.refunded > 0
             ? `. ${formatPkr(refund.refunded)} refunded to the wallet.`
             : '');
@@ -389,7 +417,7 @@ export class RequestsService {
           manager,
           request,
           RequestStatus.CANCELLED,
-          user.id,
+          actor.id,
           note,
         );
         return {
@@ -403,10 +431,7 @@ export class RequestsService {
     // After the commit: tell the provider, the customer's other screens...
     await this.paymentsService.announce(id, refund.changed);
     await this.liveUpdates.requestStatusChanged(id, note);
-    return {
-      ...(await this.findOneFor(user, id)),
-      refundedToWallet: refund.refunded,
-    };
+    return refund.refunded;
   }
 
   // POST /api/requests/:id/retry: after "no provider available"
@@ -451,38 +476,32 @@ export class RequestsService {
   // ---------- Partner and admin ----------
 
   // GET /api/partners/me/requests: jobs done by MY riders / mechanics
-  async findForPartner(ownerId: string, query: QueryRequestsDto) {
+  // Day 11: also ?service=&from=&to= (QueryJobsDto), for the partner portal
+  async findForPartner(ownerId: string, query: QueryJobsDto) {
     const partner = await this.partnersService.getMine(ownerId);
     const qb = this.listQuery().andWhere('request.partnerId = :partnerId', {
       partnerId: partner.id,
     });
+    this.applyJobFilters(qb, query);
     return this.paginate(qb, query, 'PARTNER');
   }
 
   // Day 10: GET /api/providers/me/jobs?status=&search=&page=&limit=
   // The jobs assigned to me (accepted at some point), newest first. Same
   // list query, filters and search box as the customer's and partner's lists.
-  async findForProvider(userId: string, query: QueryRequestsDto) {
+  async findForProvider(userId: string, query: QueryJobsDto) {
     const provider = await this.providersService.getMine(userId);
     const qb = this.listQuery().andWhere('request.providerId = :providerId', {
       providerId: provider.id,
     });
+    this.applyJobFilters(qb, query); // Day 11: ?service= now works (was 400)
     return this.paginate(qb, query, 'PROVIDER');
   }
 
   // GET /api/admin/requests?status=&service=&from=&to=
   findForAdmin(query: QueryAdminRequestsDto) {
     const qb = this.listQuery();
-    if (query.service) {
-      qb.andWhere('serviceType.code = :service', { service: query.service });
-    }
-    const from = query.from ? parseDate(query.from) : undefined;
-    const to = query.to ? parseDate(query.to, true) : undefined;
-    if (from && to && from >= to) {
-      throw new BadRequestException('from must be before to');
-    }
-    if (from) qb.andWhere('request.createdAt >= :from', { from });
-    if (to) qb.andWhere('request.createdAt < :to', { to });
+    this.applyJobFilters(qb, query);
     // Day 5: ?receipt=MISMATCH. ->> reads one field of the JSONB column as
     // text (PostgreSQL), so no extra column is needed for the filter.
     if (query.receipt) {
@@ -512,6 +531,25 @@ export class RequestsService {
       history: toHistoryView(history),
       offers: toOfferAdminView(offers),
     };
+  }
+
+  // Day 11: GET /api/admin/requests/live: every OPEN request (searching or
+  // being worked on), with the points the admin's live map needs: where the
+  // customer is and where the provider is now. Oldest first, so a request
+  // that has waited long is easy to spot. At most 200 (a map, not a report).
+  async findLiveForAdmin() {
+    const rows = await this.requestsRepo.find({
+      where: { status: In([...ACTIVE_STATUSES]) },
+      relations: {
+        serviceType: true,
+        customer: true,
+        provider: { user: true },
+      },
+      order: { createdAt: 'ASC' },
+      take: 200,
+    });
+    const now = new Date();
+    return rows.map((row) => toLiveMapItem(row, now));
   }
 
   // ---------- Helpers ----------
@@ -618,6 +656,24 @@ export class RequestsService {
       relations: { changedBy: true },
       order: { createdAt: 'ASC', status: 'ASC' },
     });
+  }
+
+  // Day 11: ?service=&from=&to= on any job list (provider, partner, admin).
+  // A date without a time is a whole day in Pakistan time (parseDate).
+  private applyJobFilters(
+    qb: SelectQueryBuilder<ServiceRequest>,
+    query: QueryJobsDto,
+  ) {
+    if (query.service) {
+      qb.andWhere('serviceType.code = :service', { service: query.service });
+    }
+    const from = query.from ? parseDate(query.from) : undefined;
+    const to = query.to ? parseDate(query.to, true) : undefined;
+    if (from && to && from >= to) {
+      throw new BadRequestException('from must be before to');
+    }
+    if (from) qb.andWhere('request.createdAt >= :from', { from });
+    if (to) qb.andWhere('request.createdAt < :to', { to });
   }
 
   // The base query of every list, with only the columns a list shows

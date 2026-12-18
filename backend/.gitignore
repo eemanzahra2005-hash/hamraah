@@ -10,10 +10,12 @@ coverage
 .env
 
 # Request logs written by LoggerMiddleware
-logs
+/logs
 
-# Uploaded documents (Day 3): personal data, never committed
-uploads
+# Uploaded documents (Day 3): personal data, never committed.
+# Day 11 fix: the leading / means only backend/uploads/ (the data folder).
+# Without it, the SOURCE folders src/uploads and src/invoices were ignored too.
+/uploads
 
 # Day 5: invoice PDFs (customer names and phones), never committed
-invoices
+/invoices

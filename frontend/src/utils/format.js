@@ -69,3 +69,15 @@ export const backendFileUrl = (path) => {
   const origin = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api').replace(/\/api\/?$/, '')
   return `${origin}${path.startsWith('/') ? '' : '/'}${path}`
 }
+
+// Day 11: uploads are images (shown and zoomed) or PDFs (shown in a frame)
+export const isImageFile = (url) => /\.(jpe?g|png|webp)$/i.test(url ?? '')
+
+// Day 11 (from the Day 10 earnings page): a Pakistan date from the server,
+// "2026-12-14", -> "Mon 14" for a chart label. Noon PKT, so no time zone
+// can move it to another day.
+export const pktDayLabel = (date, options = { weekday: 'short', day: 'numeric' }) =>
+  new Date(`${date}T12:00:00+05:00`).toLocaleDateString('en-PK', { ...options, timeZone: 'Asia/Karachi' })
+
+// Day 11: today's date in Pakistan as "2026-12-18" (for ?from= filters)
+export const pktToday = (now = new Date()) => new Date(now.getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10)

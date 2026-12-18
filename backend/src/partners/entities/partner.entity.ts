@@ -1,8 +1,17 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { Column, Entity, JoinColumn, OneToMany, OneToOne } from 'typeorm';
+import {
+  Column,
+  Entity,
+  JoinColumn,
+  JoinTable,
+  ManyToMany,
+  OneToMany,
+  OneToOne,
+} from 'typeorm';
 import { VerifiableEntity } from '../../common/entities/verifiable.entity';
 import { PartnerType } from '../../common/enums';
 import { ProviderProfile } from '../../providers/entities/provider-profile.entity';
+import { ServiceType } from '../../service-types/entities/service-type.entity';
 import { User } from '../../users/entities/user.entity';
 
 // A registered business: a petrol pump (supplies fuel through its riders)
@@ -45,4 +54,12 @@ export class Partner extends VerifiableEntity {
   // here, it only lets us load or count a partner's providers.
   @OneToMany(() => ProviderProfile, (provider) => provider.partner)
   providers: ProviderProfile[];
+
+  // Day 11: the services the business offers (onboarding and profile).
+  // Many-to-many, like ProviderProfile.services: TypeORM creates the join
+  // table "partner_services" (partnersId + serviceTypesId). Which codes fit
+  // which business type is checked in partner-services.ts.
+  @ManyToMany(() => ServiceType)
+  @JoinTable({ name: 'partner_services' })
+  services: ServiceType[];
 }

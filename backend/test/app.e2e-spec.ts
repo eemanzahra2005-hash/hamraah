@@ -821,7 +821,9 @@ describe('Hamraah API (e2e)', () => {
         0,
       );
       expect(jobs).toBe(res.body.totals.jobs);
-      expect(res.body.allTime.jobs).toBeGreaterThanOrEqual(res.body.totals.jobs);
+      expect(res.body.allTime.jobs).toBeGreaterThanOrEqual(
+        res.body.totals.jobs,
+      );
     });
 
     it('typed documents: 400 for an unknown type or a PDF photo, then the CNIC front is saved', async () => {
@@ -875,6 +877,271 @@ describe('Hamraah API (e2e)', () => {
         vehicleNumber: 'ICT-5678',
         vehicleModel: 'Honda CD 70',
       });
+    });
+  });
+  describe('11. Partner and admin portals (Day 11)', () => {
+    // Asad's petrol pump (Go Petroleum I-10) is seeded PENDING
+    let pendingPartnerToken = '';
+    beforeAll(async () => {
+      pendingPartnerToken = await tokenFor('asad@hamraah.pk');
+    });
+    const fuelSettingKey = () => `FUEL_PRICE_${state.fuelType}`;
+
+    it('job filters: ?service= works for providers (was 400) and partners, with dates', async () => {
+      await api()
+        .get('/api/providers/me/jobs')
+        .query({ service: 'FUEL' })
+        .set(bearer(state.providerToken))
+        .expect(200);
+      const today = new Date().toISOString().slice(0, 10);
+      const fuel = await api()
+        .get('/api/partners/me/requests')
+        .query({ service: 'fuel', from: '2026-01-01', to: today })
+        .set(bearer(state.partnerToken))
+        .expect(200);
+      expect(fuel.body.data.map((row: { id: string }) => row.id)).toContain(
+        state.requestId,
+      );
+      const tyre = await api()
+        .get('/api/partners/me/requests')
+        .query({ service: 'TYRE' })
+        .set(bearer(state.partnerToken))
+        .expect(200);
+      expect(tyre.body.data).toHaveLength(0);
+      await api()
+        .get('/api/partners/me/requests')
+        .query({ from: '2026-12-31', to: '2026-12-01' })
+        .set(bearer(state.partnerToken))
+        .expect(400);
+    });
+
+    it('the partner of the rider downloads the invoice without the customer contact; another partner gets 403', async () => {
+      const res = await api()
+        .get(`/api/requests/${state.requestId}/invoice`)
+        .set(bearer(state.partnerToken))
+        .expect(200);
+      expect(res.headers['content-type']).toContain('application/pdf');
+      const other = await tokenFor('nadeem@hamraah.pk'); // Shell F-8, not his rider
+      await api()
+        .get(`/api/requests/${state.requestId}/invoice`)
+        .set(bearer(other))
+        .expect(403);
+    });
+
+    it('GET /partners/me/earnings: a daily bar per date that adds up', async () => {
+      const res = await api()
+        .get('/api/partners/me/earnings')
+        .query({ period: 'week' })
+        .set(bearer(state.partnerToken))
+        .expect(200);
+      expect(res.body.daily).toHaveLength(8);
+      const jobs = res.body.daily.reduce(
+        (sum: number, day: { jobs: number }) => sum + day.jobs,
+        0,
+      );
+      expect(jobs).toBe(res.body.totals.jobs);
+      expect(res.body.totals.jobs).toBeGreaterThanOrEqual(1);
+    });
+
+    it('a PENDING partner sees the business and fixes its services, but no work routes (403)', async () => {
+      const me = await api()
+        .get('/api/partners/me')
+        .set(bearer(pendingPartnerToken))
+        .expect(200);
+      expect(me.body.verificationStatus).toBe('PENDING');
+      expect(me.body.services.map((s: { code: string }) => s.code)).toEqual([
+        'FUEL',
+      ]);
+      await api()
+        .get('/api/partners/me/providers')
+        .set(bearer(pendingPartnerToken))
+        .expect(403);
+      const wrong = await api()
+        .patch('/api/partners/me')
+        .set(bearer(pendingPartnerToken))
+        .send({ services: ['MECHANIC'] })
+        .expect(400);
+      expect(wrong.body.message).toContain(
+        'A petrol pump cannot offer MECHANIC',
+      );
+      const res = await api()
+        .patch('/api/partners/me')
+        .set(bearer(pendingPartnerToken))
+        .send({ services: ['fuel', 'TYRE'] })
+        .expect(200);
+      expect(
+        res.body.services.map((s: { code: string }) => s.code).sort(),
+      ).toEqual(['FUEL', 'TYRE']);
+    });
+
+    it('admin pricing: a new fuel price is used by the next quote; 400 out of range; 403 for a customer', async () => {
+      const list = await api()
+        .get('/api/admin/settings')
+        .set(bearer(state.adminToken))
+        .expect(200);
+      expect(list.body).toHaveLength(9);
+      const old = list.body.find(
+        (row: { key: string }) => row.key === fuelSettingKey(),
+      );
+      expect(old.rule).toMatchObject({ min: 50, max: 1000 });
+
+      await api()
+        .patch('/api/admin/settings')
+        .set(bearer(state.adminToken))
+        .send({ values: [{ key: fuelSettingKey(), value: 5 }] })
+        .expect(400);
+      await api()
+        .patch('/api/admin/settings')
+        .set(bearer(state.customerToken))
+        .send({ values: [{ key: fuelSettingKey(), value: 300 }] })
+        .expect(403);
+      await api()
+        .patch('/api/admin/settings')
+        .set(bearer(state.adminToken))
+        .send({ values: [{ key: fuelSettingKey(), value: 300 }] })
+        .expect(200);
+
+      try {
+        const quote = await api()
+          .post('/api/requests/quote')
+          .set(bearer(state.customerToken))
+          .send({
+            vehicleId: state.vehicleId,
+            serviceCode: 'FUEL',
+            details: { litres: 3, fuelType: state.fuelType },
+            ...customerSpot,
+          })
+          .expect(200);
+        const fuelLine = quote.body.providers[0].price.breakdown.find(
+          (line: { code: string }) => line.code === 'FUEL',
+        );
+        expect(fuelLine).toMatchObject({ unitPrice: 300, amount: 900 });
+      } finally {
+        // put the seeded price back for the rest of the run
+        await api()
+          .patch('/api/admin/settings')
+          .set(bearer(state.adminToken))
+          .send({ values: [{ key: fuelSettingKey(), value: old.value }] })
+          .expect(200);
+      }
+    });
+
+    it('admin service prices: PATCH a base fee (ParseEnumPipe on :code)', async () => {
+      const all = await api()
+        .get('/api/admin/service-types')
+        .set(bearer(state.adminToken))
+        .expect(200);
+      const tyre = all.body.find(
+        (row: { code: string }) => row.code === 'TYRE',
+      );
+      await api()
+        .patch('/api/admin/service-types/PIZZA')
+        .set(bearer(state.adminToken))
+        .send({ baseFee: 100 })
+        .expect(400);
+      const res = await api()
+        .patch('/api/admin/service-types/TYRE')
+        .set(bearer(state.adminToken))
+        .send({ baseFee: tyre.baseFee + 50 })
+        .expect(200);
+      expect(res.body.baseFee).toBe(tyre.baseFee + 50);
+      await api()
+        .patch('/api/admin/service-types/TYRE')
+        .set(bearer(state.adminToken))
+        .send({ baseFee: tyre.baseFee })
+        .expect(200);
+    });
+
+    it("GET /admin/dashboard: 7 bars, today's completions, service mix and top providers", async () => {
+      const res = await api()
+        .get('/api/admin/dashboard')
+        .set(bearer(state.adminToken))
+        .expect(200);
+      expect(res.body.last7Days).toHaveLength(7);
+      expect(res.body.requests.completedToday).toBeGreaterThanOrEqual(1);
+      expect(res.body.openSos).toBe(0); // resolved in step 8
+      expect(
+        res.body.serviceMix.map((row: { code: string }) => row.code),
+      ).toContain('FUEL');
+      expect(
+        res.body.topProviders.map((row: { id: string }) => row.id),
+      ).toContain(state.providerId);
+    });
+
+    it('admin cancels a stuck request: no fee, a support note, 409 twice; live map list', async () => {
+      const booked = await api()
+        .post('/api/requests')
+        .set(bearer(state.customerToken))
+        .send({
+          vehicleId: state.vehicleId,
+          serviceCode: 'FUEL',
+          details: { litres: 2, fuelType: state.fuelType },
+          ...customerSpot,
+          address: 'Stuck test, F-6',
+          preferredProviderId: state.providerId,
+        })
+        .expect(201);
+      await api()
+        .post(`/api/requests/${booked.body.id}/accept`)
+        .set(bearer(state.providerToken))
+        .expect(200);
+
+      // "live" is matched before ":id" (no ParseUUIDPipe 400)
+      const live = await api()
+        .get('/api/admin/requests/live')
+        .set(bearer(state.adminToken))
+        .expect(200);
+      const onMap = live.body.find(
+        (row: { id: string }) => row.id === booked.body.id,
+      );
+      expect(onMap).toMatchObject({
+        status: 'ACCEPTED',
+        lat: customerSpot.lat,
+      });
+      expect(onMap.customer).not.toHaveProperty('phone');
+
+      await api()
+        .post(`/api/admin/requests/${booked.body.id}/cancel`)
+        .set(bearer(state.customerToken))
+        .send({ reason: 'Not mine to do' })
+        .expect(403);
+      const res = await api()
+        .post(`/api/admin/requests/${booked.body.id}/cancel`)
+        .set(bearer(state.adminToken))
+        .send({ reason: 'Rider stopped answering' })
+        .expect(200);
+      expect(res.body.status).toBe('CANCELLED');
+      expect(res.body.cancellation.fee).toBe(0); // ACCEPTED, but no fee
+      expect(res.body.cancellation.reason).toBe(
+        'Cancelled by Hamraah support: Rider stopped answering',
+      );
+      await api()
+        .post(`/api/admin/requests/${booked.body.id}/cancel`)
+        .set(bearer(state.adminToken))
+        .send({ reason: 'Again' })
+        .expect(409);
+    });
+
+    it('GET /admin/reviews: full names for the admin, star filter; 403 for a customer', async () => {
+      const res = await api()
+        .get('/api/admin/reviews')
+        .query({ rating: 5 })
+        .set(bearer(state.adminToken))
+        .expect(200);
+      const mine = res.body.data.find(
+        (row: { request: { id: string } }) =>
+          row.request.id === state.requestId,
+      );
+      expect(mine).toMatchObject({
+        rating: 5,
+        provider: { id: state.providerId },
+        request: { service: { code: 'FUEL' } },
+      });
+      expect(mine.customer.name).toContain(' '); // full name, not first name
+      await api()
+        .get('/api/admin/reviews')
+        .set(bearer(state.customerToken))
+        .expect(403);
     });
   });
 });

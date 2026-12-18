@@ -53,6 +53,7 @@ import {
 import { subtractMoney } from '../common/money';
 import { EmergencyContact } from '../emergency-contacts/entities/emergency-contact.entity';
 import { Partner } from '../partners/entities/partner.entity';
+import { DEFAULT_PARTNER_SERVICES } from '../partners/partner-services';
 import { EarningsService } from '../payments/earnings.service';
 import { Payment } from '../payments/entities/payment.entity';
 import { isGatewayMethod } from '../payments/gateway/payment-gateway.interface';
@@ -332,6 +333,25 @@ async function repairVerification(
   summary[label].repaired++;
 }
 
+// Day 11: a demo business without "services offered" (created before Day 11)
+// gets the default services of its type (DEFAULT_PARTNER_SERVICES).
+async function repairPartnerServices(
+  manager: EntityManager,
+  partner: Partner,
+  serviceTypes: Map<ServiceCode, ServiceType>,
+) {
+  const current = await manager.findOne(Partner, {
+    where: { id: partner.id },
+    relations: { services: true },
+  });
+  if (!current || current.services.length > 0) return;
+  current.services = DEFAULT_PARTNER_SERVICES[current.type]
+    .map((code) => serviceTypes.get(code))
+    .filter((serviceType): serviceType is ServiceType => !!serviceType);
+  await manager.save(current);
+  summary['Partners'].repaired++;
+}
+
 // ---------- Seed steps ----------
 
 async function seedServiceTypes(manager: EntityManager) {
@@ -438,6 +458,7 @@ async function seedPartners(
   passwordHash: string,
   admin: User,
   logins: LoginRow[],
+  serviceTypes: Map<ServiceCode, ServiceType>,
 ) {
   const byKey = new Map<string, Partner>();
   for (const row of readJson<PartnerRow[]>('petrol-pumps.json')) {
@@ -466,6 +487,7 @@ async function seedPartners(
       },
     );
     await repairVerification(manager, 'Partners', partner, status, admin);
+    await repairPartnerServices(manager, partner, serviceTypes);
     byKey.set(row.key, partner);
 
     logins.push({
@@ -965,7 +987,13 @@ export async function seedDemoData(app: INestApplicationContext) {
     await seedSettings(manager);
     const specs = await seedVehicleSpecs(manager);
     const admin = await seedDemoUsers(manager, passwordHash, specs, logins);
-    const partners = await seedPartners(manager, passwordHash, admin, logins);
+    const partners = await seedPartners(
+      manager,
+      passwordHash,
+      admin,
+      logins,
+      serviceTypes,
+    );
     await seedProviders(
       manager,
       passwordHash,

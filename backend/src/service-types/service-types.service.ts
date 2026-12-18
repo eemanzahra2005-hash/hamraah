@@ -1,8 +1,13 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ServiceCode } from '../common/enums';
+import { UpdateServiceTypeDto } from './dto/update-service-type.dto';
 import { ServiceType } from './entities/service-type.entity';
 
 @Injectable()
@@ -39,5 +44,26 @@ export class ServiceTypesService {
     return this.serviceTypesRepo.find({
       where: { code: In(codes), isActive: true },
     });
+  }
+
+  // ---------- Day 11: admin pricing ----------
+
+  // GET /api/admin/service-types: all of them, switched off ones too
+  findAll() {
+    return this.serviceTypesRepo.find({ order: { baseFee: 'ASC' } });
+  }
+
+  // PATCH /api/admin/service-types/:code. Quotes read the fees from this
+  // table every time, so the next quote uses them; booked requests keep
+  // the price they were booked with (priceEstimate is stored on the request).
+  async updatePrices(code: ServiceCode, dto: UpdateServiceTypeDto) {
+    if (dto.baseFee === undefined && dto.perKmRate === undefined) {
+      throw new BadRequestException('Send baseFee and/or perKmRate');
+    }
+    const serviceType = await this.serviceTypesRepo.findOneBy({ code });
+    if (!serviceType) throw new NotFoundException(`Service ${code} not found`);
+    if (dto.baseFee !== undefined) serviceType.baseFee = dto.baseFee;
+    if (dto.perKmRate !== undefined) serviceType.perKmRate = dto.perKmRate;
+    return this.serviceTypesRepo.save(serviceType);
   }
 }

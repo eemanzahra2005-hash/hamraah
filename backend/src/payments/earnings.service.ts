@@ -9,7 +9,12 @@ import { PartnersService } from '../partners/partners.service';
 import { ProvidersService } from '../providers/providers.service';
 import { ServiceRequest } from '../requests/entities/service-request.entity';
 import { SettingsService } from '../settings/settings.service';
-import { dailyEarnings, splitEarning, totalEarnings } from './commission';
+import {
+  dailyEarnings,
+  dailyPartnerTotals,
+  splitEarning,
+  totalEarnings,
+} from './commission';
 import { Earning } from './entities/earning.entity';
 import { Payment } from './entities/payment.entity';
 import { fuelCostOf, isFullyPaid } from './payment-rules';
@@ -165,6 +170,8 @@ export class EarningsService {
         commissionAmount: totals.commissionAmount,
         providersEarnings: totals.providerAmount,
       },
+      // Day 11: one bar per day of the period (the partner portal's chart)
+      daily: dailyPartnerTotals(rows, pktDatesBetween(from, to)),
       providers: this.groupBy(rows, (row) => row.providerId)
         .map(([providerId, list]) => {
           const sum = totalEarnings(list);
@@ -191,6 +198,11 @@ export class EarningsService {
       this.settingsService.getNumber(SettingKey.PLATFORM_COMMISSION_PERCENT),
     ]);
     return { commissionPercent: percent, allTime, last30Days };
+  }
+
+  // Day 11: the same sums from a moment on (the admin dashboard: "today")
+  revenueSince(since: Date) {
+    return this.sums(since);
   }
 
   private async sums(since?: Date) {

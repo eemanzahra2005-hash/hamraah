@@ -730,57 +730,6 @@
   background: var(--bs-info);
 }
 
-// The chart: one grid column per day (--bars is set by the page)
-.chart {
-  display: grid;
-  grid-template-columns: repeat(var(--bars, 7), minmax(0, 1fr));
-  gap: 0.375rem;
-  height: 220px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.chartCol {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.375rem;
-  min-width: 0;
-}
-
-.chartTrack {
-  position: relative;
-  flex: 1;
-  border-radius: 0.375rem;
-  background: var(--hm-surface-muted);
-}
-
-.chartBar {
-  position: absolute;
-  inset: auto 0 0;
-  border-radius: 0.375rem;
-  background: linear-gradient(0deg, var(--bs-primary), var(--bs-info));
-  transition: height 0.5s ease;
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-}
-
-.chartCol:hover .chartBar {
-  filter: brightness(1.12);
-}
-
-.chartLabel {
-  height: 1rem;
-  overflow: hidden;
-  text-align: center;
-  white-space: nowrap;
-  font-size: 0.6875rem;
-  color: var(--hm-muted);
-}
-
 .serviceList {
   margin: 0;
   padding: 0;

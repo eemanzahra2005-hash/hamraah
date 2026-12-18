@@ -1,7 +1,12 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 // Day 5 tests: the platform commission and the provider's earning.
 import { InternalServerErrorException } from '@nestjs/common';
-import { dailyEarnings, splitEarning, totalEarnings } from './commission';
+import {
+  dailyEarnings,
+  dailyPartnerTotals,
+  splitEarning,
+  totalEarnings,
+} from './commission';
 
 describe('splitEarning (commission)', () => {
   it('takes 10% of the SERVICE part only; the fuel goes to the pump', () => {
@@ -102,5 +107,47 @@ describe('dailyEarnings', () => {
 
   it('no jobs: one zero bar per date', () => {
     expect(dailyEarnings([], dates).map((day) => day.jobs)).toEqual([0, 0, 0]);
+  });
+});
+
+describe('dailyPartnerTotals (Day 11)', () => {
+  it("splits each day into fuel, commission and the riders' share", () => {
+    const job = {
+      fuelAmount: 796.35,
+      commissionAmount: 35.32,
+      providerAmount: 317.88,
+    };
+    const days = dailyPartnerTotals(
+      [
+        { earnedAt: new Date('2026-12-16T10:00:00Z'), ...job },
+        { earnedAt: new Date('2026-12-16T11:00:00Z'), ...job },
+        // 20:00 UTC on the 16th = 01:00 on the 17th in Pakistan
+        { earnedAt: new Date('2026-12-16T20:00:00Z'), ...job },
+      ],
+      ['2026-12-16', '2026-12-17', '2026-12-18'],
+    );
+    expect(days).toEqual([
+      {
+        date: '2026-12-16',
+        jobs: 2,
+        fuelSales: 1592.7,
+        commissionAmount: 70.64,
+        providersEarnings: 635.76,
+      },
+      {
+        date: '2026-12-17',
+        jobs: 1,
+        fuelSales: 796.35,
+        commissionAmount: 35.32,
+        providersEarnings: 317.88,
+      },
+      {
+        date: '2026-12-18',
+        jobs: 0,
+        fuelSales: 0,
+        commissionAmount: 0,
+        providersEarnings: 0,
+      },
+    ]);
   });
 });

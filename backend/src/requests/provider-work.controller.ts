@@ -10,7 +10,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireApproved } from '../auth/decorators/require-approved.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../common/enums';
-import { QueryRequestsDto } from './dto/query-requests.dto';
+import { QueryJobsDto } from './dto/query-requests.dto';
 import { ProviderJobsService } from './provider-jobs.service';
 import { RequestsService } from './requests.service';
 
@@ -39,7 +39,7 @@ export class ProviderWorkController {
   @ApiForbiddenResponse({ description: 'Not a provider, or not approved yet' })
   findMyJobs(
     @CurrentUser('id') userId: string,
-    @Query() query: QueryRequestsDto,
+    @Query() query: QueryJobsDto, // Day 11: + service, from, to
   ) {
     return this.requestsService.findForProvider(userId, query);
   }

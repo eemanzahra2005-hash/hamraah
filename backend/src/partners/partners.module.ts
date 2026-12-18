@@ -2,6 +2,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
+import { ServiceTypesModule } from '../service-types/service-types.module';
 import { UploadsModule } from '../uploads/uploads.module';
 import { Partner } from './entities/partner.entity';
 import { PartnersController } from './partners.controller';
@@ -14,6 +15,7 @@ import { PartnersService } from './partners.service';
     // That avoids a circular dependency between the two modules.
     TypeOrmModule.forFeature([Partner, ProviderProfile]),
     UploadsModule,
+    ServiceTypesModule, // Day 11: the services a business offers
   ],
   controllers: [PartnersController],
   providers: [PartnersService],

@@ -20,6 +20,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { Role } from '../common/enums';
+import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminService } from './admin.service';
 import {
   QueryAdminPartnersDto,
@@ -34,7 +35,10 @@ import { VerifyDto } from './dto/verify.dto';
 @Roles(Role.ADMIN)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly dashboardService: AdminDashboardService, // Day 11
+  ) {}
 
   @Get('partners')
   @ApiOperation({
@@ -89,5 +93,16 @@ export class AdminController {
   })
   getStats() {
     return this.adminService.getStats();
+  }
+
+  // Day 11: the activity numbers of the admin home: open requests, today's
+  // completions, open SOS, a 7-day chart, the service mix and top providers
+  @Get('dashboard')
+  @ApiOperation({
+    summary:
+      'ADMIN: active requests, completed today, open SOS, requests per day (7 days), service mix and top providers (30 days)',
+  })
+  getDashboard() {
+    return this.dashboardService.getDashboard();
   }
 }

@@ -61,18 +61,22 @@ src/
     authApi.js  serviceTypesApi.js  vehiclesApi.js  requestsApi.js  partnersApi.js  adminApi.js  socket.js
     paymentsApi.js  usersApi.js  notificationsApi.js  safetyApi.js        (Day 8)
     providerApi.js                                                         (Day 10)
+    adminApi.js and partnersApi.js rewritten for the two portals             (Day 11)
   app/store.js           Redux Toolkit store
   features/              Redux slices: auth, bookings, vehicles, notifications (Day 8)
   context/               ThemeContext / ThemeProvider, ToastContext / ToastProvider, SocketContext / SocketProvider,
-                         ProviderContext / ProviderProvider (Day 10: online switch, GPS, job offers)
+                         ProviderContext / ProviderProvider (Day 10: online switch, GPS, job offers),
+                         PartnerContext / PartnerProvider (Day 11: the business and its approval status)
   hooks/                 useLocalStorage, useDebounce, useOnlineStatus, useGeolocation, useTheme, useToast,
                          useSocket + useSocketEvent, useSpeechRecognition (Day 8), useRequestTracking (Day 9),
-                         useWatchPosition, useLocationSync, useCountdown, useProvider (Day 10)
+                         useWatchPosition, useLocationSync, useCountdown, useProvider (Day 10), usePartner (Day 11)
   routes/                AppRoutes, ProtectedRoute, RoleRoute, GuestRoute
   layouts/               PublicLayout, AuthLayout, DashboardLayout
   components/            Reusable UI, each with its own *.module.scss
                          (Day 9: TrackingMap = the Leaflet map, LiveTracking = map + ETA side panel;
-                          Day 10: CountdownRing = the 45 s SVG ring, BottomNav = the phone tab bar)
+                          Day 10: CountdownRing = the 45 s SVG ring, BottomNav = the phone tab bar;
+                          Day 11: BarChart + BarList (CSS charts), DocumentViewer (zoom), OverviewMap (many
+                          markers), Pagination)
   pages/                 Landing (5 sections), Auth (Login, Register), dashboards (4 roles), NotFound
     customer/            Day 8: booking/ (wizard + 7 steps + voice), request/ (request page cards,
                          Day 9: DemoSimulation), Requests, RequestDetail, Vehicles, Contacts, Wallet, Profile,
@@ -81,11 +85,15 @@ src/
     provider/            Day 10: ProviderShell, ApprovalGate, ApprovalStatus, Dashboard, IncomingOfferModal,
                          OnboardingWizard, DocumentSlot, WorkDetails, Jobs, Earnings, Reviews, Profile,
                          job/ (ActiveJobPage, JobActions, JobPayment, jobSteps)
+    partner/             Day 11: PartnerShell, PartnerApprovalGate, PartnerStatus, Onboarding (BusinessForm,
+                         BusinessDocument), Dashboard, Providers, Jobs, JobDetail, Earnings, Profile
+    admin/               Day 11: Dashboard, Approvals, Users, Requests, RequestDetail, Receipts, Pricing, Sos,
+                         Reviews; adminHooks.js (useKeyedFetch, useUrlFilters, useSearchBox), adminConfig.js
   config/                roles, sidebar navigation, service icons / landing features,
                          booking (Day 8: limits and options from the DTOs), requestStatus (Day 8),
                          providerDocuments + receipt (Day 10: upload rules that mirror the backend)
   utils/                 validators (mirror the backend DTOs), formatting, paymentPreference (Day 8),
-                         browserNotify + invoice (Day 10)
+                         browserNotify + invoice (Day 10), csv (Day 11: CSV export)
   styles/                _variables.scss (Bootstrap customisation) + main.scss
 ```
 
@@ -261,6 +269,74 @@ Postman request.
 * **Mobile first**: a **bottom tab bar** under 992 px (`BottomNav`, items from `config/navigation.js`), toasts
   move above it, thumb-sized buttons, skeletons and empty states on every page.
 
+### Partner portal (Day 11)
+
+* **Shell + context** (`pages/partner/PartnerShell.jsx` → `context/PartnerProvider.jsx`), the same idea as the
+  provider shell: the business (`GET /partners/me`) is loaded **once** for every partner page. `setBusiness()`
+  takes the answer of a save or an upload, so no second request is needed. When a 30 s check finds the admin's
+  decision, a toast says so on whichever page is open.
+* **Approval gate** (`PartnerApprovalGate.jsx`): dashboard, providers, jobs and earnings open only when the
+  business is APPROVED. Otherwise `PartnerStatus.jsx` shows **Pending** (yellow `#CA8A04` badge, checklist, checks
+  again every 30 s while the tab is visible) or **Rejected** with the admin's reason. A business without a
+  document goes straight to onboarding.
+* **Onboarding** (`OnboardingPage.jsx`, 5 steps; every step saves and sends only the fields that changed):
+  business details → **location on a map** (the Day 7 `LocationPicker`) → **services** (`BusinessForm.jsx`: a pump
+  must offer fuel, a workshop cannot, the same rule as the backend) → **document upload** (`BusinessDocument.jsx`:
+  type and size checked first, preview, progress bar) → the status screen. A rejected business starts on the
+  document step: uploading a corrected document **re-submits** it.
+* **Dashboard**: active providers, jobs today, team earnings today, team rating, running jobs, recent jobs and the
+  Day 6 **weather banner** for the business's location.
+* **My providers**: riders and mechanics with status, online/offline, rating and jobs; filter pills; remove a
+  provider (confirm dialog). There is **no backend route to add or link a provider**: a provider picks the business
+  when registering. The page says this and shows the sign-up address.
+* **Jobs**: status pills, service filter (shown only when the business offers more than one service), date range,
+  debounced search and pages, all in the URL. **Job detail** is read only: timeline, provider, the customer's
+  name (no phone), price, the receipt check result and the **invoice download**.
+* **Earnings**: today / 7 / 30 days, the money split (fuel to the pump, riders' share, Hamraah commission), a
+  per-day **stacked bar chart** (the shared `BarChart`, same approach as Day 10) and a per-provider table.
+* **Business profile**: details, map point and services; Save stays disabled until something changes.
+  Partners get no live socket events, so running jobs are checked again every 30 s.
+
+### Admin portal (Day 11)
+
+Desktop first (wide tables, a list next to a detail panel), folding to one column on a phone. Every list keeps
+its filters **in the URL** (`useUrlFilters`), so a reload, the Back button or a shared link keeps them.
+`useKeyedFetch` (in `pages/admin/adminHooks.js`) saves each answer **with its key** and aborts the older call, so a
+slow answer never replaces a newer list. The previous rows stay on screen, dimmed, while the next page loads.
+
+* **Overview** (`DashboardPage.jsx`): 8 KPI cards (users, active requests, completed today, open SOS, revenue
+  and commission over 30 days, pending approvals, providers online), each a link to its page. Charts: requests per
+  day for the last 7 days (stacked completed / open / cancelled), service mix and top providers. A **live map**
+  shows open requests, providers' live points and open SOS alerts. It is live: `request:status` reaches the
+  `admins` room and reloads once per burst (800 ms debounce), `provider:location` moves the markers, and `sos:new`
+  shows a toast. A 30 s poll runs while the tab is visible, and the page leaves the request rooms when it closes.
+* **Approvals**: Businesses / Providers tabs, status pills, the application next to the list, a **document
+  viewer** (`components/DocumentViewer`: image zoom 100-300 %, a PDF in a frame, open in a new tab), Approve /
+  Reject or "Revoke approval" with a confirm dialog. Rejecting needs a reason of at least 3 characters.
+* **Users**: role pills, debounced search, details, **block / unblock** (confirm; blocking also logs the user
+  out), **Export CSV**.
+* **Requests**: search, status, service, from / to dates, a Today button and **Export CSV**. **Request detail**:
+  the booking facts, price, receipt summary, the **offers sent** (round, provider, distance, answer), a map,
+  the **status timeline** and "who did what". **Cancel request** asks for a reason and shows only while the backend
+  allows a cancel. It is meant for stuck requests: no fee for the customer, and wallet money goes back. The page
+  follows `request:status` live.
+* **Fuel receipts**: Needs review (UNREADABLE) / Mismatch / Match, with counts. Each receipt shows the photo
+  (click to zoom), litres and amount read vs. expected, OCR confidence, the notes and the raw OCR text. The
+  backend's receipt-check route only accepts an **UNREADABLE** receipt, so only those get **Approve: it matches** /
+  **Flag: it does not match** (note required; litres and amount optional). MATCH and MISMATCH are read only.
+* **Pricing & settings**: fuel prices, fees, night surcharge and commission, grouped and with the server's own
+  limits (`rule` from `GET /admin/settings`), plus each service's base fee and per-km rate. Only the **changed**
+  fields are kept in state; the boxes show "edit ?? server value". A sticky save bar counts the changes, and
+  **Review & save** opens a confirm dialog with an *old → new* list. Settings go in one call (one transaction on
+  the server), then one call per changed service.
+* **SOS centre**: Open / Resolved / All. New alerts arrive **live** (`sos:new`: red flash and toast; a "Live" or
+  "Reconnecting…" dot; 30 s poll as a fallback). The map shows the alerts; the details give the phone (`tel:`),
+  a Google Maps link and the request. **Mark resolved** takes an optional note, and the customer is notified.
+* **Reviews** (stars filter, flagged providers only) and the **Leaderboard** (the customer page, reused).
+* **CSV export** (`utils/csv.js`) is done in the browser: every page of the current filter (100 rows per call)
+  → RFC 4180 cells, with a guard against spreadsheet formulas (`=`, `+`, `-`, `@` get a leading `'`) → a Blob with
+  a UTF-8 BOM, so Excel shows Urdu names correctly.
+
 ### Backend routes used on Day 7
 
 | Method | Route | Where |
@@ -332,6 +408,34 @@ Postman request.
 document upload (4 slots in a new `documents` jsonb column, the photo must be an image); `vehicleNumber` and
 `vehicleModel` on `PATCH /providers/me`; `earning` on `GET /requests/offers/mine`; `daily` and `allTime` on
 `GET /providers/me/earnings`. +11 unit tests, +7 e2e tests, +10 Postman requests.
+
+### Backend routes used on Day 11
+
+| Method | Route | Where |
+|---|---|---|
+| GET / PATCH | `/api/partners/me` | `PartnerProvider`, onboarding, business profile (Day 11: any status, `services`) |
+| POST | `/api/partners/me/documents` | `BusinessDocument` (field `document`, progress bar; re-submits a rejected business) |
+| GET / PATCH | `/api/partners/me/providers`, `/api/partners/me/providers/:id/remove` | My providers |
+| GET | `/api/partners/me/requests` (`?status=&service=&from=&to=&search=`), `/api/requests/:id`, `/api/requests/:id/history` | Partner jobs and job detail |
+| GET | `/api/partners/me/earnings` (with `daily`), `/api/requests/:id/invoice` | Partner earnings, invoice |
+| GET | `/api/admin/stats`, `/api/admin/dashboard`, `/api/admin/requests/live` | Admin overview |
+| GET / PATCH | `/api/admin/partners`, `/api/admin/providers`, `.../:id/verify` | Approvals |
+| GET / PATCH | `/api/users`, `/api/users/:id/status` | Users (block / unblock, CSV) |
+| GET / POST | `/api/admin/requests`, `/api/admin/requests/:id`, `/api/admin/requests/:id/cancel` | Requests, request detail, CSV |
+| PATCH | `/api/admin/requests/:id/receipt-check` | Fuel receipts |
+| GET / PATCH | `/api/admin/settings`, `/api/admin/service-types`, `/api/admin/service-types/:code` | Pricing & settings |
+| GET / PATCH | `/api/admin/sos`, `/api/admin/sos/:id/resolve` | SOS centre |
+| GET | `/api/admin/reviews`, `/api/leaderboard` | Reviews, leaderboard |
+| Socket.io | `request:status` (now also to the `admins` room), `provider:location`, `sos:new`, `sos:resolved`; `request:join` / `request:leave` | Admin overview, request detail, SOS centre |
+
+**Backend changes for Day 11** (only what the portals were missing, kept small; see `backend/README.md`):
+`GET/PATCH /admin/settings` and `GET/PATCH /admin/service-types` (with server-side limits), `GET /admin/dashboard`,
+`GET /admin/requests/live`, `POST /admin/requests/:id/cancel` (no fee, not once the work has started),
+`GET /admin/reviews`; `request:status` also goes to the `admins` room. For partners: the services a business
+offers (a many-to-many table, with pump and workshop rules), `GET/PATCH /partners/me` in any status (onboarding),
+`daily` partner earnings, and the partner's own invoice copy without the customer's contact details. One fix:
+the job lists' `?service=&from=&to=` gave 400 (the Day 10 provider jobs filter); they now share `QueryJobsDto`.
++20 unit tests, +9 e2e tests, +22 Postman requests.
 
 ## Design system
 
@@ -438,7 +542,46 @@ document upload (4 slots in a new `documents` jsonb column, the photo must be an
 | Code splitting + Suspense | every provider page is `React.lazy`; `ProviderShell` has its own `<Suspense>` so the shell stays mounted |
 | Reuse | Day 9 `useRequestTracking`, `LiveTracking` (`viewer` prop), `TrackingMap` (`areaRadius`), `DemoSimulation` (`onRunningChange`), `ReceiptCheckCard` (`viewer`), shared `utils/invoice.js` and `config/receipt.js` |
 
+## Course outline coverage (Day 11)
+
+| Topic | Where to show it |
+|---|---|
+| Context API (provider + custom hook) | `context/PartnerContext.js`, `context/PartnerProvider.jsx`, `hooks/usePartner.js` |
+| Layout routes / nested routes | `routes/AppRoutes.jsx`: `PartnerShell` → `PartnerApprovalGate` → pages; `/admin/requests/:id` |
+| Custom hooks | `useKeyedFetch`, `useUrlFilters`, `useSearchBox` (`pages/admin/adminHooks.js`); `useDebounce` reused |
+| URL as state | filters, page and selected item in `useSearchParams` (`?status=SEARCHING&page=2&id=...`); `location.state` keeps the list's filters for the Back link of a request |
+| Effects with cleanup | `AbortController` on every list, `clearTimeout` of the burst debounce, `clearInterval` of the polls, `request:leave` for the dashboard's rooms, `URL.revokeObjectURL` after a CSV / PDF |
+| `useRef` | the newest fetcher in `useKeyedFetch`, the debounce timer, the last pushed search text, the newest `onCancel` in `ConfirmModal` / `Modal` (Day 11 fix below) |
+| `useMemo` | map markers, the partner context value |
+| Real-time (Socket.io) | `admins` room: `request:status`, `sos:new`, `sos:resolved`; `provider:location` after `request:join`; a "Live" / "Reconnecting…" dot with polling as the fallback |
+| Forms and validation | Pricing (limits from the server, at most 2 decimals checked on the **text**, the old → new confirm), reject reason, cancel reason, receipt decision, partner onboarding steps |
+| File upload and viewing | `BusinessDocument.jsx` (preview, progress); `DocumentViewer` (zoom, PDF frame) |
+| Data export | `utils/csv.js`: RFC 4180 quoting, formula-injection guard, BOM, `Blob` + object URL, all pages fetched one after another |
+| Charts with CSS only | `components/BarChart` (`BarChart` stacked columns with CSS grid; `BarList` horizontal bars), screen-reader text for each bar |
+| Maps | `components/OverviewMap` (many `divIcon` markers, fit to all, fly to the selected one, dark-mode filter), lazy-loaded with `React.lazy` + `Suspense` |
+| Accessibility | `role="tablist"` / `aria-selected` on the approval tabs, `aria-pressed` filter pills, `aria-current` on the selected row, `aria-busy` while loading, real links inside clickable table rows |
+| Responsive | Admin is desktop-first (list + sticky detail panel, wide tables with columns hidden on small screens); the partner portal is mobile-first with the bottom nav; no sideways scroll at 390 px |
+
+**Found and fixed during the Day 11 check** (shared components): `ConfirmModal` and `Modal` re-ran their "on
+open" effect whenever the parent passed a new `onCancel` / `onClose` function, so focus jumped back to the Cancel
+button on every keystroke, and the next space "clicked" it (the dialog closed while the admin was typing a
+reason). The newest callback now lives in a ref and the effect runs only when the dialog opens. Also, in dark
+mode the navy part of a chart and the navy stat card were almost invisible; they now use `--hm-chart-navy`, a
+lighter navy in dark mode.
+
 ## Files to read first (viva)
+
+Day 11 (partner and admin portals):
+
+1. `src/pages/admin/adminHooks.js` – `useKeyedFetch`, `useUrlFilters`, `useSearchBox`: the pattern every admin list uses
+2. `src/pages/admin/DashboardPage.jsx` – KPIs, CSS charts, the live map with sockets, debounce and polling
+3. `src/pages/admin/PricingPage.jsx` – edits kept as overrides, validation, old → new confirm, one transaction
+4. `src/pages/admin/ReceiptsPage.jsx` and `src/components/DocumentViewer/DocumentViewer.jsx` – OCR review and zoom
+5. `src/pages/admin/RequestDetailPage.jsx` – timeline, offers, admin cancel with a reason
+6. `src/utils/csv.js` – the client-side CSV export
+7. `src/context/PartnerProvider.jsx`, `src/pages/partner/PartnerApprovalGate.jsx`, `src/pages/partner/OnboardingPage.jsx` – partner shell, gate and onboarding
+8. `src/components/ConfirmModal/ConfirmModal.jsx` – the focus fix (`latest` ref)
+9. Backend: `backend/src/settings/setting-rules.ts`, `backend/src/partners/partner-services.ts`, `backend/src/admin/admin-dashboard.service.ts`, `cancelRequest()` in `backend/src/requests/requests.service.ts`
 
 Day 10 (provider portal):
 
@@ -564,3 +707,37 @@ Day 7 (setup):
     blocked.
 * Found and fixed during the check: the offer card repeated the city after an address that already had it; a
   completed + paid job still said "collect the payment".
+
+## Day 11 checks
+
+* `npm run lint`: 0 warnings. Prettier: clean. `npm run build`: passes (every partner and admin page is its own
+  lazy chunk; the maps load only when needed). Backend: lint clean, 393 unit tests, 56 e2e tests and Newman (263
+  requests, 399 assertions, 0 failures) pass.
+* Headless Edge against a test copy of the backend (port 4100, `hamraah_test`), with each person in a **separate
+  browser context**. 78 checks passed, **no console errors**:
+  * **New pump** (registered through the API, no document yet): sent to onboarding; map on the location step;
+    services offer fuel but not mechanic; document uploaded → **Pending** status screen (yellow `#CA8A04` badge).
+  * **Admin**: dashboard KPIs, charts, live map. Approvals: the pump's document opens in the viewer and zooms to
+    150 %; the pump is **approved** and its portal opens the dashboard; a new mechanic is **approved**.
+    Pricing: the petrol price changed through the form, the confirm dialog showed old → new, and a **new customer
+    quote used the new price** (3 L × 272.45). 5 PKR blocked the Save button; Discard cleared the edits; the price
+    was put back. Fuel receipts: an UNREADABLE receipt (blank photo) opened, zoomed and was approved with a note
+    and litres → MATCH with the admin's name. **SOS**: an SOS sent by the customer appeared **live** (toast, no
+    reload), with the phone and map links, and was resolved with a note. Requests: a stuck SEARCHING request was
+    opened from the filtered list (timeline, offers, "who did what"); Cancel needs a reason; cancelled with fee 0
+    and the "Hamraah support" reason; Back kept the filter. **CSV**: requests (fuel filter) and users (search
+    "ayesha"). Block → that user cannot log in (403) → unblock. Reviews and leaderboard. No sideways scroll at
+    390 px.
+  * **Rejected → re-submitted**: the admin revoked the pump's approval with a long reason (typed in full, which the
+    focus fix made possible); the pump saw the reason, onboarding opened on the document step, and a new upload
+    put it back to **Pending**.
+  * **Seeded partner (Tariq, PSO Blue Area)**: dashboard stats and recent jobs; My providers (Usman, online, 4.8,
+    online filter); jobs filtered by service and date from the URL, search with no match → empty state; job
+    detail (timeline, provider, customer name **without the phone**, the reviewed receipt); **invoice PDF**;
+    earnings (split, 7 / 30-day bars, per provider); business profile (map, services, Save disabled until
+    changed); no sideways scroll at 390 px on all five pages.
+  * Smoke test of the Day 8 / Day 10 pages after the shared changes: customer dashboard, vehicle form (typing in
+    a later field keeps the focus there), requests; provider dashboard, earnings chart, and
+    `/provider/jobs?service=FUEL` (400 before Day 11).
+* Found and fixed during the check: the dialog focus bug and the dark-mode navy (see the course outline section
+  above); chart day labels were cut off in the 30-day view (now every 5th label may spill over its neighbours).

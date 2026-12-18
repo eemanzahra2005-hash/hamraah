@@ -64,6 +64,8 @@ export class AdminService {
       ])
       .leftJoin('partner.verifiedBy', 'verifiedBy')
       .addSelect(['verifiedBy.id', 'verifiedBy.name'])
+      // Day 11: the services the business says it offers (approval screen)
+      .leftJoinAndSelect('partner.services', 'service')
       // Adds "providerIds" to each partner: the ids of its riders / mechanics
       // (loaded through the one-to-many Partner.providers relation)
       .loadRelationIdAndMap('partner.providerIds', 'partner.providers')

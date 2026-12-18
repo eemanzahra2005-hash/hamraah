@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '../../api/errors'
 import { providerApi } from '../../api/providerApi'
+import { BarChart } from '../../components/BarChart/BarChart'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { serviceStyle } from '../../config/services'
-import { formatDateTime, formatPKR, humanize, shortId } from '../../utils/format'
+import { formatDateTime, formatPKR, humanize, pktDayLabel, shortId } from '../../utils/format'
 import shared from '../customer/Customer.module.scss'
 import styles from './Provider.module.scss'
 
@@ -17,10 +18,6 @@ const PERIODS = [
   { value: 'week', label: 'Last 7 days' },
   { value: 'month', label: 'Last 30 days' },
 ]
-
-// "2026-12-14" (a Pakistan date from the server) -> "Mon 14"
-const dayLabel = (date, options = { weekday: 'short', day: 'numeric' }) =>
-  new Date(`${date}T12:00:00+05:00`).toLocaleDateString('en-PK', { ...options, timeZone: 'Asia/Karachi' })
 
 // /provider/earnings: GET /api/providers/me/earnings?period=today|week|month
 // The server splits every paid job (Day 5 commission rules, in paisa so
@@ -333,36 +330,18 @@ function CommissionSplit({ data }) {
   )
 }
 
-// Pure CSS bar chart: each bar's height is its share of the best day.
-// An <ol> (not a canvas), so a screen reader reads every day and amount.
+// Day 11: the pure CSS bar chart now lives in components/BarChart (the
+// partner and admin portals use the same one). One bar per day.
 function DailyChart({ days }) {
-  const best = Math.max(0, ...days.map((day) => Number(day.netEarnings)))
-  const total = days.reduce((sum, day) => sum + Number(day.netEarnings), 0)
-  if (total === 0) {
-    return <p className="small text-muted-hm mb-0">No paid jobs on any day of this period yet.</p>
-  }
-  const many = days.length > 10 // a month: label every 5th day only
   return (
-    <ol className={styles.chart} style={{ '--bars': days.length }}>
-      {days.map((day, index) => {
-        const amount = Number(day.netEarnings)
-        const height = best > 0 ? Math.max(amount > 0 ? 4 : 0, Math.round((amount / best) * 100)) : 0
-        const label = dayLabel(day.date)
-        const full = dayLabel(day.date, { weekday: 'long', day: 'numeric', month: 'long' })
-        return (
-          <li key={day.date} className={styles.chartCol} title={`${full}: ${formatPKR(amount)} (${day.jobs} jobs)`}>
-            <span className="visually-hidden">
-              {full}: {formatPKR(amount)} from {day.jobs} {day.jobs === 1 ? 'job' : 'jobs'}
-            </span>
-            <span className={styles.chartTrack} aria-hidden="true">
-              <span className={styles.chartBar} style={{ height: `${height}%` }} />
-            </span>
-            <span className={styles.chartLabel} aria-hidden="true">
-              {!many || index % 5 === 0 || index === days.length - 1 ? label : ''}
-            </span>
-          </li>
-        )
-      })}
-    </ol>
+    <BarChart
+      data={days}
+      series={[{ key: 'netEarnings', label: 'You earned', tone: 'primary' }]}
+      labelOf={(day) => pktDayLabel(day.date)}
+      titleOf={(day) => pktDayLabel(day.date, { weekday: 'long', day: 'numeric', month: 'long' })}
+      detailOf={(day) => `(${day.jobs} ${day.jobs === 1 ? 'job' : 'jobs'})`}
+      formatValue={formatPKR}
+      emptyText="No paid jobs on any day of this period yet."
+    />
   )
 }

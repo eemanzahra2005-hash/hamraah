@@ -28,20 +28,29 @@ export function ConfirmModal({
 }) {
   const titleId = useId()
   const cancelRef = useRef(null)
+  // Day 11 fix: the newest onCancel/loading live in a ref, so the effect
+  // below runs only when the dialog OPENS. Before, a parent that passed a
+  // new onCancel function on every render re-ran it on every keystroke: the
+  // focus jumped to Cancel and the next space "clicked" it (the dialog
+  // closed while the admin was typing a note).
+  const latest = useRef({ onCancel, loading })
+  useEffect(() => {
+    latest.current = { onCancel, loading }
+  })
 
   useEffect(() => {
     if (!show) return undefined
     // Accessibility: focus the SAFE button first, close with Escape,
     // and stop the page behind from scrolling
     cancelRef.current?.focus()
-    const onKey = (event) => event.key === 'Escape' && !loading && onCancel()
+    const onKey = (event) => event.key === 'Escape' && !latest.current.loading && latest.current.onCancel()
     document.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = ''
     }
-  }, [show, loading, onCancel])
+  }, [show])
 
   if (!show) return null
 

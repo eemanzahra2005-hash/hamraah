@@ -116,6 +116,9 @@ export class LiveUpdatesService {
           requestRoom(request.id),
           userRoom(request.customerId),
           ...(providerUserId ? [userRoom(providerUserId)] : []),
+          // Day 11: every admin online, so the admin dashboard's live map
+          // and counters update on a new booking or a status change
+          ADMINS_ROOM,
         ],
         WS_EVENTS.REQUEST_STATUS,
         {

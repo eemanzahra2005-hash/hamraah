@@ -92,3 +92,43 @@ export function dailyEarnings(
     return { date, jobs: day.jobs, netEarnings: fromPaisa(day.paisa) };
   });
 }
+
+// Day 11: the PARTNER's chart, one bar per Pakistan date. Like
+// dailyEarnings, but a pump owner also wants the fuel sold that day and
+// Hamraah's commission, so the bar can be split. Added in paisa.
+export function dailyPartnerTotals(
+  rows: {
+    earnedAt: Date;
+    fuelAmount: number;
+    commissionAmount: number;
+    providerAmount: number;
+  }[],
+  dates: string[],
+): {
+  date: string;
+  jobs: number;
+  fuelSales: number;
+  commissionAmount: number;
+  providersEarnings: number;
+}[] {
+  const empty = () => ({ jobs: 0, fuel: 0, commission: 0, providers: 0 });
+  const byDate = new Map(dates.map((date) => [date, empty()]));
+  for (const row of rows) {
+    const day = byDate.get(pktDateKey(row.earnedAt));
+    if (!day) continue;
+    day.jobs += 1;
+    day.fuel += toPaisa(row.fuelAmount);
+    day.commission += toPaisa(row.commissionAmount);
+    day.providers += toPaisa(row.providerAmount);
+  }
+  return dates.map((date) => {
+    const day = byDate.get(date) ?? empty();
+    return {
+      date,
+      jobs: day.jobs,
+      fuelSales: fromPaisa(day.fuel),
+      commissionAmount: fromPaisa(day.commission),
+      providersEarnings: fromPaisa(day.providers),
+    };
+  });
+}

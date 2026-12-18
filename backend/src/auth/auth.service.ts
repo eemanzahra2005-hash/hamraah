@@ -90,6 +90,7 @@ export class AuthService {
         lng: dto.lng,
         phone: dto.businessPhone ?? dto.phone, // default: the owner's mobile
       },
+      dto.services, // Day 11: services offered (optional)
     );
     return { ...(await this.createSession(owner)), partner };
   }

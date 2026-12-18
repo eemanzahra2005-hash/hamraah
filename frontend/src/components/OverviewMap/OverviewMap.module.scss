@@ -1,0 +1,98 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.map {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--bs-border-radius-lg);
+  border: 1px solid var(--bs-border-color);
+  isolation: isolate; // Leaflet's z-indexes stay inside the map box
+}
+
+// Leaflet adds its own white box to divIcons: removed
+.marker {
+  background: none;
+  border: 0;
+  --tone: var(--bs-primary);
+}
+
+.request {
+  --tone: #2563eb;
+}
+.searching {
+  --tone: #0ea5e9;
+}
+.stuck,
+.sos {
+  --tone: #dc2626;
+}
+.provider,
+.business {
+  --tone: #17345c;
+}
+.done {
+  --tone: #64748b;
+}
+
+.disc {
+  position: absolute;
+  inset: 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--tone);
+  border: 3px solid #fff;
+  box-shadow: 0 3px 10px rgba(11, 31, 58, 0.4);
+  color: #fff;
+  font-size: 0.8125rem;
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+// An OPEN SOS keeps pulsing so it cannot be missed
+.sos .ring,
+.stuck .ring {
+  background: rgba(220, 38, 38, 0.35);
+  animation: pulse 1.6s ease-out infinite;
+}
+
+.selected .disc {
+  transform: scale(1.2);
+  box-shadow:
+    0 0 0 4px rgba(37, 99, 235, 0.35),
+    0 3px 10px rgba(11, 31, 58, 0.4);
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sos .ring,
+  .stuck .ring {
+    animation: none;
+  }
+}
+
+// ---------- Dark theme: the same tile filter as TrackingMap (Day 9) ----------
+[data-bs-theme='dark'] .map :global(.leaflet-tile-pane) {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
+}
+
+[data-bs-theme='dark'] .map {
+  :global(.leaflet-control-zoom a),
+  :global(.leaflet-control-attribution) {
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+  }
+}

@@ -42,8 +42,12 @@ export class QueryRequestsDto extends PaginationQueryDto {
   search?: string;
 }
 
-// GET /api/admin/requests?status=&service=&from=&to=&receipt=&page=&limit=
-export class QueryAdminRequestsDto extends QueryRequestsDto {
+// Day 11: the filters of a JOB list: the service and a date range.
+// Shared by GET /api/providers/me/jobs (Day 10: its page sent ?service= and
+// got 400, because QueryRequestsDto did not list it; forbidNonWhitelisted),
+// GET /api/partners/me/requests (Day 11 partner jobs page) and the admin.
+// Inheritance: QueryRequestsDto -> QueryJobsDto -> QueryAdminRequestsDto.
+export class QueryJobsDto extends QueryRequestsDto {
   @ApiPropertyOptional({ enum: ServiceCode })
   @IsOptional()
   @Transform(toUpperCase)
@@ -69,7 +73,10 @@ export class QueryAdminRequestsDto extends QueryRequestsDto {
   @IsOptional()
   @IsDateString({}, { message: 'to must be a date like 2026-12-31' })
   to?: string;
+}
 
+// GET /api/admin/requests?status=&service=&from=&to=&receipt=&page=&limit=
+export class QueryAdminRequestsDto extends QueryJobsDto {
   // Day 5: fuel receipt check result (MISMATCH = needs a look)
   @ApiPropertyOptional({
     enum: ReceiptCheckStatus,

@@ -13,19 +13,26 @@ import styles from './Modal.module.scss'
 export function Modal({ show, title, icon, onClose, busy = false, size, footer, children }) {
   const titleId = useId()
   const dialogRef = useRef(null)
+  // Day 11 fix (same as ConfirmModal): the newest onClose/busy in a ref, so
+  // the focus is set only when the dialog OPENS, not on every re-render
+  // of a parent that passes a new onClose function each time
+  const latest = useRef({ onClose, busy })
+  useEffect(() => {
+    latest.current = { onClose, busy }
+  })
 
   useEffect(() => {
     if (!show) return undefined
     const first = dialogRef.current?.querySelector('input, select, textarea, button:not([data-modal-close])')
     first?.focus()
-    const onKey = (event) => event.key === 'Escape' && !busy && onClose()
+    const onKey = (event) => event.key === 'Escape' && !latest.current.busy && latest.current.onClose()
     document.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = ''
     }
-  }, [show, busy, onClose])
+  }, [show])
 
   if (!show) return null
 

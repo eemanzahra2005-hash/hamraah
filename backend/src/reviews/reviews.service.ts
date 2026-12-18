@@ -18,6 +18,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
 import { ServiceRequest } from '../requests/entities/service-request.entity';
 import { CreateReviewDto } from './dto/create-review.dto';
+import { QueryAdminReviewsDto } from './dto/query-admin-reviews.dto';
 import { Review } from './entities/review.entity';
 import {
   addRating,
@@ -207,6 +208,70 @@ export class ReviewsService {
         ratingCount: provider.ratingCount,
       },
       data: rows.map(toPublicReviewView),
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  // ---------- Day 11: GET /api/admin/reviews ----------
+
+  // Every review with the provider (and their flag), the customer and the
+  // service. Only the columns the admin page shows (addSelect), so no
+  // password hash or phone number is loaded.
+  async findAllForAdmin({
+    page,
+    limit,
+    rating,
+    flagged,
+  }: QueryAdminReviewsDto) {
+    const qb = this.reviewsRepo
+      .createQueryBuilder('review')
+      .leftJoin('review.customer', 'customer')
+      .addSelect(['customer.id', 'customer.name'])
+      .leftJoin('review.provider', 'provider')
+      .addSelect([
+        'provider.id',
+        'provider.ratingAvg',
+        'provider.ratingCount',
+        'provider.isFlagged',
+      ])
+      .leftJoin('provider.user', 'providerUser')
+      .addSelect(['providerUser.id', 'providerUser.name'])
+      .leftJoin('review.request', 'request')
+      .addSelect(['request.id', 'request.completedAt'])
+      .leftJoin('request.serviceType', 'serviceType')
+      .addSelect(['serviceType.code', 'serviceType.name'])
+      .orderBy('review.createdAt', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit);
+    if (rating) qb.andWhere('review.rating = :rating', { rating });
+    if (flagged !== undefined) {
+      qb.andWhere('provider.isFlagged = :flagged', { flagged });
+    }
+    const [rows, total] = await qb.getManyAndCount();
+    return {
+      data: rows.map((review) => ({
+        id: review.id,
+        rating: review.rating,
+        comment: review.comment,
+        createdAt: review.createdAt,
+        customer: { id: review.customer.id, name: review.customer.name },
+        provider: {
+          id: review.provider.id,
+          name: review.provider.user.name,
+          ratingAvg: review.provider.ratingAvg,
+          ratingCount: review.provider.ratingCount,
+          isFlagged: review.provider.isFlagged,
+        },
+        request: {
+          id: review.request.id,
+          service: review.request.serviceType
+            ? {
+                code: review.request.serviceType.code,
+                name: review.request.serviceType.name,
+              }
+            : null,
+        },
+      })),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     };
   }

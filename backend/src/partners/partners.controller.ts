@@ -44,20 +44,29 @@ export class PartnersController {
     return this.partnersService.findApproved(query.type);
   }
 
-  // ---------- The logged-in PARTNER (approved only) ----------
+  // ---------- The logged-in PARTNER ----------
 
+  // Day 11: NOT @RequireApproved() any more (like GET /api/providers/me):
+  // a PENDING or REJECTED partner needs their business, its status and
+  // the admin's reason for the onboarding / status screen. The WORK routes
+  // below (providers, requests, earnings) still need an approved business.
   @Roles(Role.PARTNER)
-  @RequireApproved()
   @Get('me')
-  @ApiOperation({ summary: 'PARTNER (approved): my business' })
+  @ApiOperation({
+    summary:
+      'PARTNER (any status): my business, its services and approval status',
+  })
   getMine(@CurrentUser('id') userId: string) {
     return this.partnersService.getMine(userId);
   }
 
+  // Day 11: any status, so the onboarding can fix details before approval
   @Roles(Role.PARTNER)
-  @RequireApproved()
   @Patch('me')
-  @ApiOperation({ summary: 'PARTNER (approved): update my business details' })
+  @ApiOperation({
+    summary:
+      'PARTNER (any status): update my business details, location and services',
+  })
   updateMine(@CurrentUser('id') userId: string, @Body() dto: UpdatePartnerDto) {
     return this.partnersService.updateMine(userId, dto);
   }

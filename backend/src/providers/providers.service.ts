@@ -8,7 +8,11 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, DeepPartial, In, Repository } from 'typeorm';
 import { RegisterProviderDto } from '../auth/dto/register-provider.dto';
-import { ServiceCode, VerificationStatus } from '../common/enums';
+import {
+  ProviderDocumentType,
+  ServiceCode,
+  VerificationStatus,
+} from '../common/enums';
 import { reopenIfRejected } from '../common/verification';
 import { GeoPoint, GeoService } from '../geo/geo.service';
 import { LocationDto } from '../geo/location.dto';
@@ -139,6 +143,11 @@ export class ProvidersService {
       provider.services = services;
     }
     if (dto.vehicleType !== undefined) provider.vehicleType = dto.vehicleType;
+    // Day 10: vehicle details from the onboarding wizard / profile page
+    if (dto.vehicleNumber !== undefined) {
+      provider.vehicleNumber = dto.vehicleNumber;
+    }
+    if (dto.vehicleModel !== undefined) provider.vehicleModel = dto.vehicleModel;
 
     await this.providersRepo.save(provider);
     return this.getMine(userId);
@@ -218,17 +227,41 @@ export class ProvidersService {
   }
 
   // POST /api/providers/me/documents (allowed while PENDING or REJECTED)
-  async uploadDocument(userId: string, file: Express.Multer.File) {
+  // Day 10: ?type=CNIC_FRONT|CNIC_BACK|LICENCE|PHOTO saves the file in that
+  // slot of "documents"; without a type it is the Day 3 single document.
+  async uploadDocument(
+    userId: string,
+    file: Express.Multer.File,
+    type?: ProviderDocumentType,
+  ) {
     const provider = await this.findByUser(userId);
     if (!provider) {
       throw new NotFoundException(
         'No provider profile is linked to this account',
       );
     }
-    const oldUrl = provider.documentUrl;
+    // Checked BEFORE saving, so a refused file never reaches the disk.
+    // file.mimetype is the REAL type (ParseFilePipe read the file's bytes).
+    if (
+      type === ProviderDocumentType.PHOTO &&
+      !file.mimetype.startsWith('image/')
+    ) {
+      throw new BadRequestException(
+        'The profile photo must be a JPG, PNG or WEBP image (not a PDF)',
+      );
+    }
+    const oldUrl = type
+      ? (provider.documents?.[type] ?? null)
+      : provider.documentUrl;
 
     const newUrl = await this.uploadsService.saveDocument(file, 'provider');
-    provider.documentUrl = newUrl;
+    if (type) {
+      // A NEW object (spread), not a change inside the old one: TypeORM
+      // then sees that the JSONB column changed and saves it
+      provider.documents = { ...provider.documents, [type]: newUrl };
+    } else {
+      provider.documentUrl = newUrl;
+    }
     reopenIfRejected(provider); // REJECTED -> PENDING: the provider applies again
 
     try {

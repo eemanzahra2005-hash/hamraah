@@ -12,7 +12,10 @@ import { useToast } from '../../../hooks/useToast'
 // so the map, the ETA and the share page all move exactly as in real life.
 // Shown only when GET /requests/:id/demo/simulate says this user may start
 // it: admins, or everyone on the request when DEMO_MODE=true in backend/.env.
-export function DemoSimulation({ requestId, status, demo }) {
+// Day 10: onRunningChange(true/false) tells the provider's job page when
+// the demo drives, so the rider's real GPS pauses meanwhile (two sources of
+// positions would make the marker jump between them).
+export function DemoSimulation({ requestId, status, demo, onRunningChange }) {
   const toast = useToast()
   const [info, setInfo] = useState(null)
   const [busy, setBusy] = useState('') // 'start' | 'stop'
@@ -30,11 +33,16 @@ export function DemoSimulation({ requestId, status, demo }) {
   }, [requestId, driving, status])
 
   const mine = info?.requestId === requestId ? info : null
-  if (!driving || !mine?.allowed) return null
-
   // The last point of the demo was sent: it has finished by itself
   const finished = demo && demo.step >= demo.steps
-  const running = mine.running && !finished
+  const running = Boolean(driving && mine?.allowed && mine.running && !finished)
+
+  // Hooks run before any early "return null" (rules of hooks)
+  useEffect(() => {
+    onRunningChange?.(running)
+  }, [running, onRunningChange])
+
+  if (!driving || !mine?.allowed) return null
 
   const start = async () => {
     setBusy('start')

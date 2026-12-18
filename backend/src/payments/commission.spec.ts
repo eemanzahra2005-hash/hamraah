@@ -1,7 +1,7 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 // Day 5 tests: the platform commission and the provider's earning.
 import { InternalServerErrorException } from '@nestjs/common';
-import { splitEarning, totalEarnings } from './commission';
+import { dailyEarnings, splitEarning, totalEarnings } from './commission';
 
 describe('splitEarning (commission)', () => {
   it('takes 10% of the SERVICE part only; the fuel goes to the pump', () => {
@@ -76,5 +76,31 @@ describe('totalEarnings', () => {
 
   it('is all zeros for no jobs', () => {
     expect(totalEarnings([]).providerAmount).toBe(0);
+  });
+});
+
+// Day 10: the bars of the provider's earnings chart
+describe('dailyEarnings', () => {
+  const dates = ['2026-12-16', '2026-12-17', '2026-12-18'];
+
+  it('adds each job to its Pakistan date, in paisa; empty days are 0', () => {
+    const days = dailyEarnings(
+      [
+        { earnedAt: new Date('2026-12-16T10:00:00Z'), providerAmount: 317.88 },
+        { earnedAt: new Date('2026-12-16T12:00:00Z'), providerAmount: 0.1 },
+        // 19:30 UTC on the 17th = 00:30 on the 18th in Pakistan
+        { earnedAt: new Date('2026-12-17T19:30:00Z'), providerAmount: 0.2 },
+      ],
+      dates,
+    );
+    expect(days).toEqual([
+      { date: '2026-12-16', jobs: 2, netEarnings: 317.98 },
+      { date: '2026-12-17', jobs: 0, netEarnings: 0 },
+      { date: '2026-12-18', jobs: 1, netEarnings: 0.2 },
+    ]);
+  });
+
+  it('no jobs: one zero bar per date', () => {
+    expect(dailyEarnings([], dates).map((day) => day.jobs)).toEqual([0, 0, 0]);
   });
 });

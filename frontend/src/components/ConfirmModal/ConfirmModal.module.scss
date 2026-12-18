@@ -31,6 +31,12 @@
   background: rgba(220, 38, 38, 0.12);
 }
 
+// Day 10: "Complete this job?" / "Cash received?" (a good thing happens)
+.success {
+  color: var(--bs-success);
+  background: rgba(22, 163, 74, 0.12);
+}
+
 @keyframes fade {
   from {
     opacity: 0;

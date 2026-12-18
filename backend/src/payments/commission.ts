@@ -4,6 +4,7 @@
 // unit tests can check the maths without a database.
 import { InternalServerErrorException } from '@nestjs/common';
 import { fromPaisa, toPaisa } from '../common/money';
+import { pktDateKey } from '../common/period';
 
 export interface EarningSplit {
   grossAmount: number; // what the customer paid in the end
@@ -70,4 +71,24 @@ export function totalEarnings(
     commissionAmount: add('commissionAmount'),
     providerAmount: add('providerAmount'),
   };
+}
+
+// Day 10: the earnings chart, one bar per Pakistan date.
+// dates = every day of the period (pktDatesBetween), so days without jobs
+// are 0 and the bars line up; each job is added to the date it was earned.
+export function dailyEarnings(
+  rows: { earnedAt: Date; providerAmount: number }[],
+  dates: string[],
+): { date: string; jobs: number; netEarnings: number }[] {
+  const byDate = new Map(dates.map((date) => [date, { jobs: 0, paisa: 0 }]));
+  for (const row of rows) {
+    const day = byDate.get(pktDateKey(row.earnedAt));
+    if (!day) continue; // outside the period (cannot happen with Between)
+    day.jobs += 1;
+    day.paisa += toPaisa(row.providerAmount);
+  }
+  return dates.map((date) => {
+    const day = byDate.get(date) as { jobs: number; paisa: number };
+    return { date, jobs: day.jobs, netEarnings: fromPaisa(day.paisa) };
+  });
 }

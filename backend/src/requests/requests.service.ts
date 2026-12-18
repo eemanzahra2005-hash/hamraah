@@ -459,6 +459,17 @@ export class RequestsService {
     return this.paginate(qb, query, 'PARTNER');
   }
 
+  // Day 10: GET /api/providers/me/jobs?status=&search=&page=&limit=
+  // The jobs assigned to me (accepted at some point), newest first. Same
+  // list query, filters and search box as the customer's and partner's lists.
+  async findForProvider(userId: string, query: QueryRequestsDto) {
+    const provider = await this.providersService.getMine(userId);
+    const qb = this.listQuery().andWhere('request.providerId = :providerId', {
+      providerId: provider.id,
+    });
+    return this.paginate(qb, query, 'PROVIDER');
+  }
+
   // GET /api/admin/requests?status=&service=&from=&to=
   findForAdmin(query: QueryAdminRequestsDto) {
     const qb = this.listQuery();

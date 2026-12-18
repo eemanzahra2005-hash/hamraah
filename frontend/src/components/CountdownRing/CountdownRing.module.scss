@@ -1,0 +1,85 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// The offer countdown (Day 10). Colours come from Bootstrap's CSS variables,
+// so they follow light / dark mode.
+
+.ring {
+  position: relative;
+  flex-shrink: 0;
+
+  svg {
+    width: 100%;
+    height: 100%;
+    // Start the arc at 12 o'clock (SVG circles start at 3 o'clock)
+    transform: rotate(-90deg);
+  }
+}
+
+.track {
+  fill: none;
+  stroke: var(--hm-border);
+}
+
+.arc {
+  fill: none;
+  stroke: var(--ring-colour);
+  stroke-linecap: round;
+  // 250 ms steps from useCountdown, smoothed into one continuous movement
+  transition:
+    stroke-dashoffset 0.25s linear,
+    stroke 0.3s ease;
+}
+
+.value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+
+  strong {
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: var(--ring-colour);
+    font-variant-numeric: tabular-nums; // the digits do not jump left/right
+  }
+
+  small {
+    margin-top: 0.125rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--hm-muted);
+  }
+}
+
+.primary {
+  --ring-colour: var(--bs-primary);
+}
+
+.warning {
+  --ring-colour: var(--bs-warning); // #CA8A04 yellow
+}
+
+.danger {
+  --ring-colour: var(--bs-danger);
+  animation: beat 1s ease-in-out infinite;
+}
+
+@keyframes beat {
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .danger {
+    animation: none;
+  }
+
+  .arc {
+    transition: none;
+  }
+}

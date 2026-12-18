@@ -22,6 +22,7 @@ import { LiveTrackingController } from './live-tracking.controller';
 import { LiveTrackingService } from './live-tracking.service';
 import { PartnerRequestsController } from './partner-requests.controller';
 import { ProviderJobsService } from './provider-jobs.service';
+import { ProviderWorkController } from './provider-work.controller';
 import { RequestsController } from './requests.controller';
 import { RequestsService } from './requests.service';
 import { TrackingController } from './tracking.controller';
@@ -46,7 +47,7 @@ import { TrackingService } from './tracking.service';
     VehiclesModule, // is this vehicle mine?
     ServiceTypesModule, // fees of the service
     UsersModule, // the customer's city
-    SettingsModule, // CANCELLATION_FEE
+    SettingsModule, // CANCELLATION_FEE, Day 10: commission on job offers
     PaymentsModule, // Day 5: refunds on cancel, fuel paid before leaving the pump
     NotificationsModule, // Day 5: live updates and notifications
   ],
@@ -55,6 +56,7 @@ import { TrackingService } from './tracking.service';
     LiveTrackingController, // Day 9: /api/requests/:id/location, route, demo
     TrackingController, // /api/track/:shareToken (public)
     PartnerRequestsController, // /api/partners/me/requests
+    ProviderWorkController, // Day 10: /api/providers/me/jobs and /stats
     AdminRequestsController, // /api/admin/requests
   ],
   providers: [

@@ -62,6 +62,35 @@ export const requestsApi = {
   // DELETE -> { running: false, stopped }
   stopSimulation: (id) => api.delete(`/requests/${id}/demo/simulate`).then((res) => res.data),
 
+  // ---------- Day 10: the PROVIDER side of a request ----------
+
+  // GET /api/requests/offers/mine -> [{ offerId, requestId, expiresAt, secondsLeft,
+  //   distanceKm, etaMinutes, service: { code, name }, details, address, city,
+  //   lat, lng, vehicle, customerFirstName, priceEstimate, priceBreakdown,
+  //   earning: { grossAmount, fuelAmount, serviceAmount, commissionPercent,
+  //   commissionAmount, providerAmount } }]
+  offers: (signal) => api.get('/requests/offers/mine', { signal }).then((res) => res.data),
+
+  // POST /api/requests/:id/accept -> the request (ACCEPTED). 409 = somebody
+  // else was faster, the customer cancelled, or the 45 s ran out
+  accept: (id) => api.post(`/requests/${id}/accept`).then((res) => res.data),
+
+  // POST /api/requests/:id/reject { reason? } -> it goes to the next provider
+  reject: (id, reason) => api.post(`/requests/${id}/reject`, reason ? { reason } : {}).then((res) => res.data),
+
+  // PATCH /api/requests/:id/status { status, litresDelivered? }
+  // Only the NEXT step: ON_THE_WAY -> ARRIVED -> IN_PROGRESS (after the OTP) -> COMPLETED
+  updateStatus: (id, body) => api.patch(`/requests/${id}/status`, body).then((res) => res.data),
+
+  // POST /api/requests/:id/verify-otp { otp: '4821' }
+  // 400 = wrong ("3 tries left"), 423 = locked after 5 wrong tries
+  verifyOtp: (id, otp) => api.post(`/requests/${id}/verify-otp`, { otp }).then((res) => res.data),
+
+  // Day 9 route, used by the provider portal on Day 10:
+  // PATCH /api/requests/:id/location { lat, lng, heading? } during the job
+  // -> the "provider:location" event with the distance and ETA left
+  sendLocation: (id, point) => api.patch(`/requests/${id}/location`, point).then((res) => res.data),
+
   // Day 9 (Day 8 leftover): POST /api/requests/:id/fuel-receipt, field
   // "receipt" (JPG/PNG/WEBP, max 5 MB) -> { message, receiptCheck: { status:
   // MATCH | MISMATCH | UNREADABLE, litresRead, amountRead, ... } }

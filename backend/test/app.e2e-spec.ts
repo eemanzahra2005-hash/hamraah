@@ -282,6 +282,28 @@ describe('Hamraah API (e2e)', () => {
         .expect(403);
     });
 
+    // Day 10: the offer card of the provider portal
+    it('GET /requests/offers/mine: Usman sees the offer and what he would earn (Day 10)', async () => {
+      const res = await api()
+        .get('/api/requests/offers/mine')
+        .set(bearer(state.providerToken))
+        .expect(200);
+      const offer = res.body.find(
+        (o: { requestId: string }) => o.requestId === state.requestId,
+      );
+      expect(offer).toBeDefined();
+      expect(offer.secondsLeft).toBeGreaterThan(0);
+      const { earning } = offer;
+      // The same split as the Earning row after payment: the fuel goes to
+      // the pump, and commission + my share = the service part
+      expect(earning.grossAmount).toBeCloseTo(offer.priceEstimate, 2);
+      expect(earning.fuelAmount).toBeGreaterThan(0);
+      expect(earning.commissionAmount + earning.providerAmount).toBeCloseTo(
+        earning.serviceAmount,
+        2,
+      );
+    });
+
     it('Usman accepts: ACCEPTED, and he does not see the OTP', async () => {
       const res = await api()
         .post(`/api/requests/${state.requestId}/accept`)
@@ -730,6 +752,129 @@ describe('Hamraah API (e2e)', () => {
         .set(bearer(state.providerToken))
         .send({ text: 'petrol', lang: 'en' })
         .expect(403);
+    });
+  });
+
+  // Day 10: the routes added for the provider portal
+  describe('10. Provider portal (Day 10)', () => {
+    // Danish is a seeded PENDING provider (an admin has not approved him)
+    let danishToken = '';
+    beforeAll(async () => {
+      danishToken = await tokenFor('danish@hamraah.pk');
+    });
+    const png = join(__dirname, '../postman/sample-fuel-receipt.png');
+
+    it('GET /providers/me/jobs: Usman’s jobs, with the status filter and the search box', async () => {
+      const all = await api()
+        .get('/api/providers/me/jobs')
+        .set(bearer(state.providerToken))
+        .expect(200);
+      const ids = all.body.data.map((job: { id: string }) => job.id);
+      expect(ids).toContain(state.requestId);
+      expect(all.body.meta.total).toBeGreaterThanOrEqual(2); // + the SOS job
+
+      const done = await api()
+        .get('/api/providers/me/jobs')
+        .query({ status: 'COMPLETED', search: 'ict-4321' })
+        .set(bearer(state.providerToken))
+        .expect(200);
+      // the SOS job has the same plate but was CANCELLED
+      expect(done.body.data.map((job: { id: string }) => job.id)).toEqual([
+        state.requestId,
+      ]);
+      // a provider sees the customer's name in the list, not the phone
+      expect(done.body.data[0].customer).not.toHaveProperty('phone');
+    });
+
+    it('403: a PENDING provider has no job list or stats yet (ApprovedGuard)', async () => {
+      await api()
+        .get('/api/providers/me/jobs')
+        .set(bearer(danishToken))
+        .expect(403);
+      await api()
+        .get('/api/providers/me/stats')
+        .set(bearer(danishToken))
+        .expect(403);
+    });
+
+    it('GET /providers/me/stats: acceptance rate, jobs done today, no running job', async () => {
+      const res = await api()
+        .get('/api/providers/me/stats')
+        .set(bearer(state.providerToken))
+        .expect(200);
+      expect(res.body.offers.accepted).toBeGreaterThanOrEqual(2);
+      expect(res.body.offers.acceptanceRate).toBeGreaterThan(0);
+      expect(res.body.offers.acceptanceRate).toBeLessThanOrEqual(100);
+      expect(res.body.today.completedJobs).toBeGreaterThanOrEqual(1);
+      expect(res.body.activeJob).toBeNull(); // the SOS job was cancelled
+    });
+
+    it('GET /providers/me/earnings: one bar per day, the bars add up, the all-time balance', async () => {
+      const res = await api()
+        .get('/api/providers/me/earnings')
+        .query({ period: 'week' })
+        .set(bearer(state.providerToken))
+        .expect(200);
+      expect(res.body.daily).toHaveLength(8); // a rolling week = 8 dates
+      const jobs = res.body.daily.reduce(
+        (sum: number, day: { jobs: number }) => sum + day.jobs,
+        0,
+      );
+      expect(jobs).toBe(res.body.totals.jobs);
+      expect(res.body.allTime.jobs).toBeGreaterThanOrEqual(res.body.totals.jobs);
+    });
+
+    it('typed documents: 400 for an unknown type or a PDF photo, then the CNIC front is saved', async () => {
+      await api()
+        .post('/api/providers/me/documents')
+        .query({ type: 'SELFIE' })
+        .set(bearer(danishToken))
+        .attach('document', png)
+        .expect(400);
+      // A real (tiny) PDF: the file type is read from its first bytes
+      const pdf = Buffer.from(
+        '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n',
+        'latin1',
+      );
+      const photo = await api()
+        .post('/api/providers/me/documents')
+        .query({ type: 'PHOTO' })
+        .set(bearer(danishToken))
+        .attach('document', pdf, 'photo.pdf')
+        .expect(400);
+      expect(photo.body.message).toMatch(/photo must be/i);
+
+      const res = await api()
+        .post('/api/providers/me/documents')
+        .query({ type: 'CNIC_FRONT' })
+        .set(bearer(danishToken))
+        .attach('document', png)
+        .expect(201);
+      expect(res.body.documents.CNIC_FRONT).toMatch(
+        /^\/uploads\/provider-.+\.png$/,
+      );
+      expect(res.body.verificationStatus).toBe('PENDING');
+      // the test file is not kept in backend/uploads
+      await app
+        .get(UploadsService)
+        .deleteDocument(res.body.documents.CNIC_FRONT);
+    });
+
+    it('PATCH /providers/me: vehicle details, the plate cleaned up like a car’s', async () => {
+      await api()
+        .patch('/api/providers/me')
+        .set(bearer(danishToken))
+        .send({ vehicleNumber: '12' })
+        .expect(400);
+      const res = await api()
+        .patch('/api/providers/me')
+        .set(bearer(danishToken))
+        .send({ vehicleNumber: ' ict 5678 ', vehicleModel: ' Honda CD 70 ' })
+        .expect(200);
+      expect(res.body).toMatchObject({
+        vehicleNumber: 'ICT-5678',
+        vehicleModel: 'Honda CD 70',
+      });
     });
   });
 });

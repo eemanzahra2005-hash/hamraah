@@ -17,6 +17,14 @@
     bottom: 1rem;
     width: auto;
   }
+
+  // Day 10: on a page with the phone tab bar (BottomNav), the toasts sit
+  // ABOVE it instead of covering it. :has() = "a body that contains it".
+  @media (max-width: 991.98px) {
+    :global(body:has([data-bottom-nav])) & {
+      bottom: calc(var(--hm-bottom-nav-height) + env(safe-area-inset-bottom) + 1rem);
+    }
+  }
 }
 
 .toast {

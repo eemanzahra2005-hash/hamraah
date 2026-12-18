@@ -23,7 +23,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { RequireApproved } from '../auth/decorators/require-approved.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { Role, ServiceCode } from '../common/enums';
+import { ProviderDocumentType, Role, ServiceCode } from '../common/enums';
 import { LocationDto } from '../geo/location.dto';
 import { ParseCoordinatePipe } from '../geo/parse-coordinate.pipe';
 import { documentFilePipe, DocumentUpload } from '../uploads/document-upload';
@@ -148,17 +148,33 @@ export class ProvidersController {
   }
 
   // NOT @RequireApproved(): the admin needs this document to approve them
+  // Day 10: ?type= picks one of the four onboarding slots (ParseEnumPipe,
+  // optional, so the Day 3 call without a type still works)
   @Roles(Role.PROVIDER)
   @Post('me/documents')
   @DocumentUpload()
   @ApiOperation({
     summary:
-      'PROVIDER: upload my CNIC / licence (a REJECTED provider applies again)',
+      'PROVIDER: upload my CNIC / licence / photo (a REJECTED provider applies again)',
+    description:
+      'Day 10: ?type=CNIC_FRONT | CNIC_BACK | LICENCE | PHOTO saves it in that slot of "documents" (PHOTO must be an image). Without a type: the single Day 3 documentUrl.',
   })
+  @ApiQuery({ name: 'type', enum: ProviderDocumentType, required: false })
   uploadDocument(
     @CurrentUser('id') userId: string,
     @UploadedFile(documentFilePipe) file: Express.Multer.File,
+    @Query(
+      'type',
+      new ParseEnumPipe(ProviderDocumentType, {
+        optional: true,
+        exceptionFactory: () =>
+          new BadRequestException(
+            `type must be one of: ${Object.values(ProviderDocumentType).join(', ')}`,
+          ),
+      }),
+    )
+    type?: ProviderDocumentType,
   ) {
-    return this.providersService.uploadDocument(userId, file);
+    return this.providersService.uploadDocument(userId, file, type);
   }
 }

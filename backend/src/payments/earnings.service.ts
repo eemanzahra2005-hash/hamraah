@@ -4,12 +4,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Between, EntityManager, Repository } from 'typeorm';
 import { SettingKey } from '../common/enums';
 import { fromPaisa, toPaisa } from '../common/money';
-import { Period, periodRange } from '../common/period';
+import { Period, periodRange, pktDatesBetween } from '../common/period';
 import { PartnersService } from '../partners/partners.service';
 import { ProvidersService } from '../providers/providers.service';
 import { ServiceRequest } from '../requests/entities/service-request.entity';
 import { SettingsService } from '../settings/settings.service';
-import { splitEarning, totalEarnings } from './commission';
+import { dailyEarnings, splitEarning, totalEarnings } from './commission';
 import { Earning } from './entities/earning.entity';
 import { Payment } from './entities/payment.entity';
 import { fuelCostOf, isFullyPaid } from './payment-rules';
@@ -91,6 +91,13 @@ export class EarningsService {
       order: { earnedAt: 'DESC' },
     });
     const totals = totalEarnings(rows);
+    // Day 10: everything I ever earned (one SUM in SQL, not every row)
+    const allTime = await this.earningsRepo
+      .createQueryBuilder('earning')
+      .select('COUNT(*)', 'jobs')
+      .addSelect('COALESCE(SUM(earning.providerAmount), 0)', 'net')
+      .where('earning.providerId = :providerId', { providerId: provider.id })
+      .getRawOne<{ jobs: string; net: string }>();
 
     return {
       period,
@@ -110,6 +117,16 @@ export class EarningsService {
           netEarnings: totalEarnings(list).providerAmount,
         }),
       ),
+      // Day 10: one bar per day of the period for the earnings chart. From
+      // ALL the rows (the "jobs" list below stops at the newest 50).
+      daily: dailyEarnings(rows, pktDatesBetween(from, to)),
+      // Day 10: all-time totals. Hamraah has no payouts yet, so this is
+      // the balance the provider has earned so far.
+      allTime: {
+        jobs: Number(allTime?.jobs ?? 0),
+        // PostgreSQL returns SUM as text ("1149.55"), hence Number()
+        netEarnings: fromPaisa(toPaisa(Number(allTime?.net ?? 0))),
+      },
       jobs: rows.slice(0, RECENT_JOBS).map((row) => ({
         requestId: row.requestId,
         service: row.serviceCode,

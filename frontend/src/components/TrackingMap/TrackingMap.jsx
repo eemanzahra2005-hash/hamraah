@@ -2,7 +2,7 @@
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
+import { Circle, MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
 import { useTheme } from '../../hooks/useTheme'
 import styles from './TrackingMap.module.scss'
 
@@ -226,6 +226,7 @@ function AutoResize() {
 //                                           line when OSRM is down)
 //   pathIndex   the route segment the provider is on (null = off the route)
 //   straight    true when the path is the Haversine straight line
+//   areaRadius  Day 10: metres of a sky-blue circle round the customer (0 = none)
 // Loaded lazily (React.lazy), like LocationPicker: Leaflet is only
 // downloaded on pages that show a map.
 export default function TrackingMap({
@@ -238,6 +239,7 @@ export default function TrackingMap({
   providerLabel = 'Provider',
   customerLabel = 'Customer',
   label = 'Live tracking map',
+  areaRadius = 0,
 }) {
   const { isDark } = useTheme()
   const providerLat = provider?.lat
@@ -289,6 +291,14 @@ export default function TrackingMap({
           </>
         )}
 
+        {/* Day 10: the job offer shows the customer's AREA (a circle) */}
+        {customer && areaRadius > 0 && (
+          <Circle
+            center={[customer.lat, customer.lng]}
+            radius={areaRadius}
+            pathOptions={{ color: BRAND.sky, weight: 2, fillColor: BRAND.sky, fillOpacity: 0.15 }}
+          />
+        )}
         {customer && (
           <Marker
             position={[customer.lat, customer.lng]}

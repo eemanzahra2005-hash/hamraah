@@ -85,7 +85,7 @@ The API runs at **http://localhost:4000/api**, and the Swagger docs are at **htt
 | `GEMINI_MODEL` | `gemini-flash-latest` | Day 6, optional. The Gemini model name, in case Google renames its models. |
 | `DEMO_MODE` | `false` | Day 9, optional (default `false`). `false`: only an ADMIN may start the live-tracking demo simulation. `true`: the request's customer and assigned provider may start it too (for a viva or a demo). Keep it `false` on a real server. |
 
-## API at a glance (all 85 routes)
+## API at a glance (all 87 routes)
 
 Every route, grouped by NestJS module, in the order of a booking. This list was generated from the compiled controllers' decorator metadata (`@Public`, `@Roles`, `@RequireApproved`), so it matches what the guards really check. The sections after it give the details, the bodies and the error cases.
 
@@ -146,17 +146,17 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | POST | `/api/partners/me/documents` | PARTNER | Upload my business document (also how a REJECTED partner applies again) |
 | GET | `/api/providers/nearby` | Public | Online, approved providers near a point, nearest first |
 | GET | `/api/providers/me` | PROVIDER | My profile, services and approval status |
-| PATCH | `/api/providers/me` | PROVIDER | Change my services or vehicle type |
+| PATCH | `/api/providers/me` | PROVIDER | Change my services or vehicle type (Day 10: also `vehicleNumber` and `vehicleModel`) |
 | PATCH | `/api/providers/me/availability` | PROVIDER (approved) | Go online or offline |
 | PATCH | `/api/providers/me/location` | PROVIDER (approved) | Share my location while online (also moves the customer's live map) |
-| POST | `/api/providers/me/documents` | PROVIDER | Upload my CNIC or licence (also how a REJECTED provider applies again) |
+| POST | `/api/providers/me/documents` | PROVIDER | Upload my CNIC or licence (also how a REJECTED provider applies again). Day 10: `?type=CNIC_FRONT\|CNIC_BACK\|LICENCE\|PHOTO` saves it in that slot |
 | GET | `/api/admin/partners` | ADMIN | Pumps and workshops, filtered by approval status |
 | PATCH | `/api/admin/partners/:id/verify` | ADMIN | Approve or reject a pump or workshop (reason required to reject) |
 | GET | `/api/admin/providers` | ADMIN | Providers, filtered by status, service and `flagged` |
 | PATCH | `/api/admin/providers/:id/verify` | ADMIN | Approve or reject a provider |
 | GET | `/api/admin/stats` | ADMIN | Users per role, pending approvals, providers online, receipts, revenue |
 
-**RequestsModule** (Day 4: 4 controllers; Day 9: 5, plus 1 tracking route)
+**RequestsModule** (Day 4: 4 controllers; Day 9: 5, plus 1 tracking route; Day 10: 6)
 
 | Method | Route | Role | Purpose |
 |---|---|---|---|
@@ -167,7 +167,7 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | GET | `/api/requests/:id/history` | Logged in (same as above) | Timeline: every status change, who and when |
 | POST | `/api/requests/:id/cancel` | CUSTOMER (owner) | Cancel until the work starts (a fee once a provider has accepted) |
 | POST | `/api/requests/:id/retry` | CUSTOMER (owner) | Search again after "no provider available" |
-| GET | `/api/requests/offers/mine` | PROVIDER (approved) | Jobs offered to me right now |
+| GET | `/api/requests/offers/mine` | PROVIDER (approved) | Jobs offered to me right now (Day 10: with `earning`, what I would earn after the commission) |
 | POST | `/api/requests/:id/accept` | PROVIDER (approved) | Accept an offer (race-safe: row lock in a transaction) |
 | POST | `/api/requests/:id/reject` | PROVIDER (approved) | Reject an offer; it goes to the next provider |
 | PATCH | `/api/requests/:id/status` | PROVIDER (approved, assigned) | Next step only: ON_THE_WAY → ARRIVED → IN_PROGRESS → COMPLETED |
@@ -179,6 +179,8 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | GET | `/api/requests/:id/demo/simulate` | Logged in (same as above) | Day 9: may I start the demo simulation, and is it running? |
 | POST | `/api/requests/:id/demo/simulate` | ADMIN (or, with `DEMO_MODE=true`, the customer or the assigned provider) | Day 9: move the provider along the route every 2 s (same socket events as a real phone) |
 | DELETE | `/api/requests/:id/demo/simulate` | Same as POST | Day 9: stop the demo simulation |
+| GET | `/api/providers/me/jobs` | PROVIDER (approved) | Day 10: every job I accepted (`?status=&service=&search=&from=&to=&page=&limit=`) |
+| GET | `/api/providers/me/stats` | PROVIDER (approved) | Day 10: dashboard numbers: jobs today, rating, acceptance rate (30 days) and my running job |
 | GET | `/api/partners/me/requests` | PARTNER (approved) | Requests handled by my riders and mechanics |
 | GET | `/api/admin/requests` | ADMIN | All requests, filtered by status, service and dates |
 | GET | `/api/admin/requests/:id` | ADMIN | One request with its full timeline and every offer |
@@ -192,7 +194,7 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | GET | `/api/payments/requests/:id` | Logged in (customer, provider, partner or admin of that request) | A request's payments and what is still due |
 | GET | `/api/wallet/me` | CUSTOMER | My balance and transactions |
 | POST | `/api/wallet/top-up` | CUSTOMER | Add PKR 100 to 20,000 (simulated card, JazzCash or Easypaisa) |
-| GET | `/api/providers/me/earnings` | PROVIDER (approved) | My net earnings after the platform commission |
+| GET | `/api/providers/me/earnings` | PROVIDER (approved) | My net earnings after the platform commission (Day 10: also `daily` bars and `allTime` totals) |
 | GET | `/api/partners/me/earnings` | PARTNER (approved) | My riders' earnings and the fuel sold through them |
 
 **ReviewsModule**, **LeaderboardModule**, **InvoicesModule** and **ReceiptsModule** (Day 5)
@@ -356,10 +358,10 @@ A PENDING or REJECTED partner or provider **can log in**, see its profile and up
 |---|---|---|---|
 | GET | `/api/providers/nearby?lat=&lng=&service=&radiusKm=` | Public | Online, approved providers, nearest first, each with `distanceKm` (Haversine formula). `service` is optional. `radiusKm` is 10 by default, 50 at most, and at most 20 providers are returned. |
 | GET | `/api/providers/me` | PROVIDER, any status | My profile, services, partner and approval status |
-| PATCH | `/api/providers/me` | PROVIDER, any status | `services` and `vehicleType`. Adding `FUEL` needs an approved petrol pump. |
+| PATCH | `/api/providers/me` | PROVIDER, any status | `services` and `vehicleType`. Adding `FUEL` needs an approved petrol pump. Day 10: also `vehicleNumber` (cleaned up like a car plate: `" ict 5678 "` → `ICT-5678`) and `vehicleModel` (2-60 characters). |
 | PATCH | `/api/providers/me/availability` | PROVIDER, approved | `{ isOnline }`. Going online checks the fuel rule again. |
 | PATCH | `/api/providers/me/location` | PROVIDER, approved | `{ lat, lng }` inside Islamabad/Rawalpindi, **only while online**. When offline it returns **400**. |
-| POST | `/api/providers/me/documents` | PROVIDER, any status | Upload a CNIC or licence (see below) |
+| POST | `/api/providers/me/documents` | PROVIDER, any status | Upload a CNIC or licence (see below). Day 10: `?type=` puts it in one of 4 slots |
 
 The nearby search returns **400** for a missing, non-numeric or out-of-area `lat`/`lng` (`ParseCoordinatePipe`), an unknown `service` (`ParseEnumPipe`), or a `radiusKm` that is not a number between 0 and 50. Its response has safe fields only: name, vehicle type, services, partner name, rating, a position rounded to about 100 m, and `distanceKm`. It does not include the CNIC, the documents, the email or the phone.
 
@@ -385,6 +387,7 @@ The nearby search returns **400** for a missing, non-numeric or out-of-area `lat
 - The file is only written after these checks. It is saved in `backend/uploads` (git-ignored) under a random name such as `provider-<uuid>.pdf`, with the extension of the detected type. A new upload replaces the old file and deletes it.
 - Files are served as static files at `http://localhost:4000/uploads/<name>` (without `/api`). The URL is stored in `documentUrl`.
 - A REJECTED partner or provider who uploads a new document goes back to **PENDING**, which counts as applying again.
+- **Day 10 (provider onboarding):** `POST /api/providers/me/documents?type=CNIC_FRONT` (or `CNIC_BACK`, `LICENCE`, `PHOTO`) saves the file in that slot of the new `documents` column (`{ "CNIC_FRONT": "/uploads/provider-....png", ... }`), so the wizard can show which of the 4 are done. `type` is checked by `ParseEnumPipe` (400 for anything else). The profile **photo** must be an image (a PDF photo is refused with **400** before anything is saved). Without `type`, the route works as on Day 3 (`documentUrl`).
 
 The static files are public. Only the random UUID name keeps a document private, and only the owner and the admin receive the URL. A production app would serve CNIC scans through an authenticated route or from private storage.
 
@@ -927,7 +930,7 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 
 ## Tests
 
-`npm test` runs **362** unit tests in 36 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9). No database and no internet are needed. `npm run test:e2e` runs 40 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
+`npm test` runs **373** unit tests in 37 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10). No database and no internet are needed. `npm run test:e2e` runs 47 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -972,6 +975,9 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `src/notifications/realtime.gateway.spec.ts` | Day 9 **guest sockets**: a valid share token joins only `track:<id>` and gets `{ guest: true }`; an unknown, too long or expired (2 h after the end) token is refused; a guest cannot `request:join` |
 | `src/routing/routing.spec.ts` (Day 9 part) | OSRM `/route` URL with `overview=full&geometries=geojson`, `[lng, lat]` → `[lat, lng]`, fallback to the Haversine straight line on a network error or `NoRoute` |
 | `src/requests/request-view.spec.ts` (Day 9 part) | The position saved on the request wins over the profile one; the provider never gets their own location back |
+| `src/requests/provider-stats.spec.ts` | Day 10 **acceptance rate**: offers counted per status; accepted ÷ (accepted + rejected + expired), rounded; open offers do not count; `null` with no answered offer |
+| `src/common/period.spec.ts` (Day 10 part) | `pktDateKey()` gives the **Pakistan** date (19:00 UTC is already the next day in PKT); `pktDatesBetween()` lists every date of a period, first and last included (a rolling week touches 8 dates; "today" is 1; a month boundary) |
+| `src/payments/commission.spec.ts` (Day 10 part) | `dailyEarnings()`: one bar per Pakistan date (empty days are 0); jobs of one day add up in **paisa** (317.88 + 0.10 = 317.98, no floating-point error); a job at 19:30 UTC counts on the next PKT date |
 
 ### End-to-end tests (Day 6)
 
@@ -995,14 +1001,16 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | 9. Voice intent | Roman Urdu sentence → FUEL, 3 L, "F-7 Markaz" (rules); **400** for `lang: "fr"`, **403** for a provider |
 | 4b. Live tracking (Day 9) | **403** for the customer and for another provider (Bilal) sending a location; **400** for a text lat, Lahore, heading 400 and an unknown field; Usman's point is saved with heading, distance and ETA and shows in `GET /requests/:id`; the route (2-point Haversine line offline); the public share route without ids; the demo: **403** for the customer (`DEMO_MODE=false`), the admin starts it, **409** the second time, the provider really moves, stop |
 | 5b. After the job (Day 9) | **409** for a location and a route after COMPLETED; the fuel receipt: **403** for another customer, **200** for the request's own customer (MATCH / MISMATCH / UNREADABLE, no raw OCR text) |
+| 4 (Day 10 part) | `GET /requests/offers/mine` shows Usman the offer with his `earning` split (gross = fuel + service, provider + commission = service) |
+| 10. Provider portal (Day 10) | `GET /providers/me/jobs` (+ `?status=COMPLETED` and `?search=`), **403** for a PENDING provider on jobs and stats; `GET /providers/me/stats` (today, acceptance rate, no active job); earnings `daily` bars add up to the totals; typed documents: **400** for an unknown `type`, **400** for a PDF photo, 201 for `CNIC_FRONT`; `PATCH /providers/me` cleans the plate |
 
-All 40 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
+All 47 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **230 requests in 18 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, and from Day 9 **Live tracking**.
+Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **240 requests in 19 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, and from Day 10 **Provider portal**.
 
-**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 9) had **230 requests, 342 assertions, 0 failures, 0 skipped**:
+**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 10) had **240 requests, 361 assertions, 0 failures, 0 skipped**:
 
 ```bash
 npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postman_environment.json --working-dir postman
@@ -1029,6 +1037,7 @@ npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postma
 - Day 6, **AI** (6): a Roman Urdu fuel sentence, an English front-left puncture, an Urdu-script "car will not start", a sentence with no service (`null`), **400** for `lang: "fr"` and **403** for a provider. With a Gemini key the exact values can differ, so the detail checks only run when `provider` is `"rules"`; the shape checks always run.
 - Day 6: the SOS and AI folders make no login calls (they reuse the earlier tokens), so a full run still calls login 5 times.
 - Day 9, **Live tracking** (18): books a fuel job with Usman (saves `{{trackRequestId}}` and `{{trackShareToken}}`), Usman accepts; **403** when the customer sends a location; **400** for a text lat, Lahore and heading 400; Usman's point with heading 250 (distance, ETA, `nearby: false`); the customer's route (`source` `osrm` or `haversine`); **403** for another customer; the public share-page route (no `requestId`) and share page (heading, distance); demo info (`allowed` = `demoMode` for a customer); the admin starts the demo with `autoStatus: false`, **409** the second time, stops it; the customer cancels; then route and location answer **409** ("This trip has ended"). No login calls.
+- Day 10, **Provider portal** (10): Usman's jobs list, completed jobs searched by plate, his dashboard stats, the earnings `daily` bars; **403** for the pending rider on the jobs list; **400** for an unknown document `type` and for a PDF profile photo; the rider uploads the CNIC back as a typed document (201, the application goes back to PENDING); the vehicle details (plate cleaned up) and **400** for a bad plate. The Requests folder's "my offers" request also checks the new `earning` split. No login calls.
 - Day 9, in the **Payments** folder: "Another customer uploads the receipt (**403**)" and "Customer: upload after MATCH (**409**)" show that the customer may now upload the fuel receipt of their own request (same rules as the provider).
 - Socket.io (Day 9): to watch the live map events, connect a **New → Socket.IO** request to `http://localhost:4000` with the customer's token, send `request:join` `{ "requestId": "..." }` and listen to `provider:location`; or, like the share page, connect with the auth payload `{ "shareToken": "..." }` and no token.
 
@@ -1281,6 +1290,20 @@ Day 3: `Partner` and `ProviderProfile` extend the abstract **`VerifiableEntity`*
 | Unit testing | 50 new tests: pure route maths, mocked repositories / `DataSource.transaction`, Jest **fake timers** (`advanceTimersByTimeAsync`) for the 2-second demo, the gateway's guest checks |
 | End-to-end testing | 9 new supertest cases: location permission (403 / 400 / 200), route, share route, demo (403 / 200 / 409 / stop), after-the-job 409s and the customer receipt upload |
 | API testing | Postman folder **Live tracking** (18) + 2 receipt requests; full run 230 requests, 342 assertions, 0 failures |
+
+## Course outline coverage (Day 10)
+
+Day 10 is a frontend day (the provider portal). The backend only got what the portal was missing, kept small:
+
+| Course topic | Where it is used |
+|---|---|
+| Controllers and routing | New `ProviderWorkController` (`/providers/me/jobs`, `/providers/me/stats`) in `RequestsModule`, next to the services it needs |
+| Guards and decorators | `@Roles(PROVIDER)` + `@RequireApproved()` on the class: every route of it is for approved providers only (403 while PENDING) |
+| Pipes | `ParseEnumPipe` with `optional: true` and a custom `exceptionFactory` for `?type=` of the document upload |
+| DTOs | `UpdateProviderDto` = `PartialType(PickType(RegisterProviderDto, [...]))` + `vehicleNumber` (`@Transform` + `@Matches`, the same plate rule as vehicles) and `vehicleModel` (`@Length`) |
+| TypeORM | 3 new nullable columns (`vehicleNumber`, `vehicleModel`, `documents` **jsonb**); `MoreThanOrEqual`; a `GROUP BY status` count for the acceptance rate; `COUNT/SUM` in SQL for the all-time earnings |
+| Clean code / pure functions | `countOffers()`, `acceptanceRate()`, `pktDatesBetween()`, `dailyEarnings()`: no database, so they are unit-tested directly; `splitEarning()` (Day 5) reused for the offer's earning |
+| Testing | 11 unit tests, 7 e2e tests (47 in total), Postman folder **Provider portal** (10); full run 240 requests, 361 assertions, 0 failures |
 
 ## Course outline coverage (full backend)
 

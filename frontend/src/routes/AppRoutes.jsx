@@ -26,7 +26,18 @@ const WalletPage = lazy(() => import('../pages/customer/WalletPage'))
 const ProfilePage = lazy(() => import('../pages/customer/ProfilePage'))
 const LeaderboardPage = lazy(() => import('../pages/customer/LeaderboardPage'))
 const TrackPage = lazy(() => import('../pages/Track/TrackPage'))
-const ProviderDashboard = lazy(() => import('../pages/dashboards/ProviderDashboard'))
+// Day 10: the provider portal. ProviderShell holds the shared state (online
+// switch, GPS, job offers); ApprovalGate keeps unapproved providers out of
+// the work pages (the backend's ApprovedGuard would answer 403 anyway).
+const ProviderShell = lazy(() => import('../pages/provider/ProviderShell'))
+const ApprovalGate = lazy(() => import('../pages/provider/ApprovalGate'))
+const ProviderDashboard = lazy(() => import('../pages/provider/DashboardPage'))
+const ProviderJobsPage = lazy(() => import('../pages/provider/JobsPage'))
+const ActiveJobPage = lazy(() => import('../pages/provider/job/ActiveJobPage'))
+const EarningsPage = lazy(() => import('../pages/provider/EarningsPage'))
+const ReviewsPage = lazy(() => import('../pages/provider/ReviewsPage'))
+const ProviderProfilePage = lazy(() => import('../pages/provider/ProfilePage'))
+const OnboardingWizard = lazy(() => import('../pages/provider/OnboardingWizard'))
 const PartnerDashboard = lazy(() => import('../pages/dashboards/PartnerDashboard'))
 const AdminDashboard = lazy(() => import('../pages/dashboards/AdminDashboard'))
 const NotFound = lazy(() => import('../pages/NotFound/NotFound'))
@@ -69,7 +80,20 @@ export function AppRoutes() {
 
           <Route element={<RoleRoute allow={[ROLES.PROVIDER]} />}>
             <Route path="/provider" element={<DashboardLayout />}>
-              <Route index element={<ProviderDashboard />} />
+              <Route element={<ProviderShell />}>
+                {/* Open while PENDING / REJECTED too */}
+                <Route path="onboarding" element={<OnboardingWizard />} />
+                <Route path="profile" element={<ProviderProfilePage />} />
+                <Route path="account" element={<ProfilePage />} />
+                {/* Approved providers only */}
+                <Route element={<ApprovalGate />}>
+                  <Route index element={<ProviderDashboard />} />
+                  <Route path="jobs" element={<ProviderJobsPage />} />
+                  <Route path="jobs/:id" element={<ActiveJobPage />} />
+                  <Route path="earnings" element={<EarningsPage />} />
+                  <Route path="reviews" element={<ReviewsPage />} />
+                </Route>
+              </Route>
             </Route>
           </Route>
 

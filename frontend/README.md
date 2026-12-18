@@ -60,23 +60,32 @@ src/
     errors.js            axios error -> friendly sentence / field errors
     authApi.js  serviceTypesApi.js  vehiclesApi.js  requestsApi.js  partnersApi.js  adminApi.js  socket.js
     paymentsApi.js  usersApi.js  notificationsApi.js  safetyApi.js        (Day 8)
+    providerApi.js                                                         (Day 10)
   app/store.js           Redux Toolkit store
   features/              Redux slices: auth, bookings, vehicles, notifications (Day 8)
-  context/               ThemeContext / ThemeProvider, ToastContext / ToastProvider, SocketContext / SocketProvider
+  context/               ThemeContext / ThemeProvider, ToastContext / ToastProvider, SocketContext / SocketProvider,
+                         ProviderContext / ProviderProvider (Day 10: online switch, GPS, job offers)
   hooks/                 useLocalStorage, useDebounce, useOnlineStatus, useGeolocation, useTheme, useToast,
-                         useSocket + useSocketEvent, useSpeechRecognition (Day 8), useRequestTracking (Day 9)
+                         useSocket + useSocketEvent, useSpeechRecognition (Day 8), useRequestTracking (Day 9),
+                         useWatchPosition, useLocationSync, useCountdown, useProvider (Day 10)
   routes/                AppRoutes, ProtectedRoute, RoleRoute, GuestRoute
   layouts/               PublicLayout, AuthLayout, DashboardLayout
   components/            Reusable UI, each with its own *.module.scss
-                         (Day 9: TrackingMap = the Leaflet map, LiveTracking = map + ETA side panel)
+                         (Day 9: TrackingMap = the Leaflet map, LiveTracking = map + ETA side panel;
+                          Day 10: CountdownRing = the 45 s SVG ring, BottomNav = the phone tab bar)
   pages/                 Landing (5 sections), Auth (Login, Register), dashboards (4 roles), NotFound
     customer/            Day 8: booking/ (wizard + 7 steps + voice), request/ (request page cards,
                          Day 9: DemoSimulation), Requests, RequestDetail, Vehicles, Contacts, Wallet, Profile,
                          Leaderboard
     Track/               Day 8: public share-trip page (/track/:shareToken); Day 9: live map
+    provider/            Day 10: ProviderShell, ApprovalGate, ApprovalStatus, Dashboard, IncomingOfferModal,
+                         OnboardingWizard, DocumentSlot, WorkDetails, Jobs, Earnings, Reviews, Profile,
+                         job/ (ActiveJobPage, JobActions, JobPayment, jobSteps)
   config/                roles, sidebar navigation, service icons / landing features,
-                         booking (Day 8: limits and options from the DTOs), requestStatus (Day 8)
-  utils/                 validators (mirror the backend DTOs), formatting, paymentPreference (Day 8)
+                         booking (Day 8: limits and options from the DTOs), requestStatus (Day 8),
+                         providerDocuments + receipt (Day 10: upload rules that mirror the backend)
+  utils/                 validators (mirror the backend DTOs), formatting, paymentPreference (Day 8),
+                         browserNotify + invoice (Day 10)
   styles/                _variables.scss (Bootstrap customisation) + main.scss
 ```
 
@@ -105,7 +114,7 @@ src/
 | `/` | – | Landing |
 | `/login`, `/register` | `GuestRoute` (logged-in users go to their dashboard) | Login, Register (`?role=PROVIDER` preselects) |
 | `/customer` | `ProtectedRoute` + `RoleRoute(['CUSTOMER'])` | Customer dashboard |
-| `/provider` | `ProtectedRoute` + `RoleRoute(['PROVIDER'])` | Provider dashboard |
+| `/provider` | `ProtectedRoute` + `RoleRoute(['PROVIDER'])` + (Day 10) `ApprovalGate` | Provider dashboard: online switch, today's numbers, current job |
 | `/partner` | `ProtectedRoute` + `RoleRoute(['PARTNER'])` | Partner dashboard |
 | `/admin` | `ProtectedRoute` + `RoleRoute(['ADMIN'])` | Admin dashboard |
 | `/customer/book` | customer (Day 8) | Booking wizard (`?service=FUEL`, `?vehicle=<id>`, `?voice=1` preselect) |
@@ -113,6 +122,9 @@ src/
 | `/customer/requests/:id` | customer (Day 8) | One request, live |
 | `/customer/vehicles`, `/contacts`, `/wallet`, `/profile`, `/leaderboard` | customer (Day 8) | Vehicles, SOS contacts, wallet, profile, top providers |
 | `/track/:shareToken` | – (public, Day 8) | What a family member sees from the shared link |
+| `/provider/onboarding`, `/provider/profile`, `/provider/account` | provider, any approval status (Day 10) | Onboarding wizard, services / vehicle / documents, name + phone + password |
+| `/provider/jobs`, `/provider/jobs/:id` | approved provider (Day 10, `ApprovalGate`) | Jobs history (`?status=&service=&q=&page=`), one job live (also the job details + invoice) |
+| `/provider/earnings`, `/provider/reviews` | approved provider (Day 10) | Earnings (`?period=today\|month`), reviews + weekly rank |
 | `*` | – | 404 |
 
 After login, `GuestRoute` sends the user back to the page they wanted, if it belongs to their role, or else to
@@ -198,6 +210,57 @@ Postman request.
   for type and 5 MB first), sees a preview (object URL, freed in the effect cleanup) and gets the OCR result:
   **MATCH**, **MISMATCH** or **UNREADABLE**.
 
+### Provider portal (Day 10)
+
+* **One provider "shell" for every page** (`pages/provider/ProviderShell.jsx` → `context/ProviderProvider.jsx`):
+  a layout route inside `DashboardLayout` that keeps the shared state while the rider moves between pages:
+  * the **profile and approval status** (`GET /providers/me`), the **dashboard numbers** (`GET /providers/me/stats`,
+    reloaded on every `request:status` event), and the **online switch** (`PATCH /providers/me/availability`;
+    409 "finish your job first" becomes a toast);
+  * **GPS while online**: `useWatchPosition` (`navigator.geolocation.watchPosition`, `clearWatch` in the cleanup)
+    feeds `useLocationSync`, which sends at most **one point every 5 s** (throttle with a trailing send). During a
+    job it goes to `PATCH /requests/:id/location` (the customer's live map and ETA), otherwise to
+    `PATCH /providers/me/location`. It **pauses** while the Day 9 demo drive moves the marker;
+  * **job offers**: `offer:new` arrives on the rider's own socket room; the full card comes from
+    `GET /requests/offers/mine` (also after a reload or a socket drop, and every 10 s while an offer is open, to
+    notice a cancelled one). The countdown deadline uses the **server's** `secondsLeft`, not the phone's clock.
+* **Approval** (`ApprovalGate` = a layout route like `RoleRoute`): the work pages are hidden until an admin approves.
+  A brand-new provider goes straight to the onboarding wizard; otherwise `ApprovalStatus` shows **Pending**
+  (yellow `#CA8A04` badge, checklist, checks again every 30 s) or **Rejected** with the admin's reason and
+  "Fix and re-submit".
+* **Onboarding wizard** (`OnboardingWizard.jsx`, 5 steps with `ProgressSteps`): personal details
+  (`PATCH /users/me`), services (fuel only for petrol-pump riders), vehicle type + plate + model
+  (`PATCH /providers/me`), the **4 documents** (`DocumentSlot.jsx`: type and 3 MB checked first, image preview
+  with an object URL, `onUploadProgress` progress bar, `POST /providers/me/documents?type=CNIC_FRONT`...), and a
+  review. Every step saves before moving on. A new document re-opens a rejected application (backend rule).
+* **Incoming offer** (`IncomingOfferModal.jsx`): a portal `role="alertdialog"` with the **45 s `CountdownRing`**
+  (SVG `stroke-dashoffset`; blue → yellow at 15 s → red at 10 s), service, distance, ETA, the customer's area on a
+  mini map (the Day 9 `TrackingMap` with a 300 m circle), the vehicle and the **earning breakdown** (customer pays
+  − fuel to the pump − commission = you earn). Accept / Reject; a **409 on accept** (another provider was faster
+  or the customer cancelled) closes it with a clear toast; at 0 it expires by itself. Alerts: phone vibration,
+  the tab title flashes, and a **browser Notification** when the tab is hidden and permission was given.
+* **Active job** (`job/ActiveJobPage.jsx`): hero + step bar + **one big button for the next step**, in the
+  backend's order (`JobActions.jsx`): *On my way* (fuel: waits for the customer's fuel payment; the 409 message is
+  shown) → *I have arrived* → **OTP form** (4 digits checked first; "Wrong OTP. 3 tries left." shown under the
+  box; locked after 5) → *Start* → **Complete** (fuel: litres delivered, 0.5 to the litres ordered, new total
+  previewed with the same sum as the server; optional receipt photo, uploaded after COMPLETED, OCR result as a
+  toast) → **payment card** (`JobPayment.jsx`: "Cash received" with a confirm dialog, or "waiting for the customer
+  to pay", or "Paid in full"). The **Day 9 live map** is reused (`useRequestTracking` + `LiveTracking` with
+  `viewer="PROVIDER"`), with **Navigate with Google Maps** (directions in a new tab), Call, the GPS status line
+  and **Simulate the drive** (`DEMO_MODE`). The page joins the request room and reloads on `request:status` /
+  `payment:updated`; polling every 15 s when the socket is down. Finished jobs show the timeline, price and
+  **invoice download**.
+* **Jobs history** (`JobsPage.jsx`): status pills, service filter, debounced search, pages, all in the URL.
+* **Earnings** (`EarningsPage.jsx`): today / 7 days / 30 days; "earned since you joined" (there are **no payouts**
+  in the backend, so there is no payout history, and the page says so); the commission split as one stacked bar;
+  a **pure-CSS daily bar chart** (an `<ol>` of bars, readable by screen readers); per service; latest paid jobs.
+* **Reviews & rank** (`ReviewsPage.jsx`): average rating, paged reviews, this week's rank / score / badges and
+  the top 5 with "You" highlighted.
+* **Profile** (`ProfilePage.jsx`): approval status, services + vehicle form, the 4 documents (replace one at a
+  time); name, phone and password stay on the shared account page (`/provider/account`).
+* **Mobile first**: a **bottom tab bar** under 992 px (`BottomNav`, items from `config/navigation.js`), toasts
+  move above it, thumb-sized buttons, skeletons and empty states on every page.
+
 ### Backend routes used on Day 7
 
 | Method | Route | Where |
@@ -245,6 +308,30 @@ Postman request.
 | POST | `/api/requests/:id/fuel-receipt` | `ReceiptUpload` (customer, multipart field `receipt`) |
 | Socket.io | `provider:location`, `request:status` (received; guest socket with `auth: { shareToken }` on the share page) | Both map pages |
 | PATCH | `/api/requests/:id/location` | Not called by the customer app: the provider's phone (or the demo simulation) sends it |
+
+### Backend routes used on Day 10
+
+| Method | Route | Where |
+|---|---|---|
+| GET / PATCH | `/api/providers/me` | `ProviderProvider` (profile + approval), onboarding, profile page |
+| POST | `/api/providers/me/documents?type=` | `DocumentSlot` (multipart field `document`, progress bar) |
+| PATCH | `/api/providers/me/availability`, `/api/providers/me/location` | Online switch, GPS while online |
+| GET | `/api/providers/me/stats`, `/api/providers/me/jobs` | Dashboard numbers + current job, jobs history |
+| GET | `/api/requests/offers/mine` | Incoming offer card (with `earning`) |
+| POST | `/api/requests/:id/accept`, `/api/requests/:id/reject` | Offer modal |
+| PATCH / POST | `/api/requests/:id/status`, `/api/requests/:id/verify-otp` | Active job steps |
+| PATCH / GET | `/api/requests/:id/location`, `/api/requests/:id/route`, `.../demo/simulate` | Live map on the job page (Day 9 routes) |
+| POST / GET | `/api/payments/requests/:id/cash-received`, `/api/payments/requests/:id` | Payment card |
+| POST | `/api/requests/:id/fuel-receipt` | Complete dialog / receipt card (OCR) |
+| GET | `/api/requests/:id/invoice` | Invoice download (`utils/invoice.js`, shared with the customer page) |
+| GET | `/api/providers/me/earnings`, `/api/providers/me/badges`, `/api/providers/:id/reviews`, `/api/leaderboard` | Earnings, reviews & rank |
+| Socket.io | `offer:new`, `request:status`, `payment:updated`, `notification:new`, `provider:location`; `request:join` / `request:leave` | Shell (offers, stats) and job page |
+
+**Backend changes for Day 10** (only what the portal was missing, kept small; see `backend/README.md`):
+`GET /providers/me/jobs` and `GET /providers/me/stats` (new `ProviderWorkController`); `?type=` on the
+document upload (4 slots in a new `documents` jsonb column, the photo must be an image); `vehicleNumber` and
+`vehicleModel` on `PATCH /providers/me`; `earning` on `GET /requests/offers/mine`; `daily` and `allTime` on
+`GET /providers/me/earnings`. +11 unit tests, +7 e2e tests, +10 Postman requests.
 
 ## Design system
 
@@ -330,7 +417,39 @@ Postman request.
 | Forms + file upload | `ReceiptUpload` in `RequestCards.jsx` (type / size check, preview, `FormData`) |
 | Public route, no login | `pages/Track/TrackPage.jsx` |
 
+## Course outline coverage (Day 10)
+
+| Topic | Where to show it |
+|---|---|
+| Context API (provider + custom hook) | `context/ProviderContext.js`, `context/ProviderProvider.jsx`, `hooks/useProvider.js` |
+| Layout routes / nested routes | `routes/AppRoutes.jsx` (`ProviderShell` → `ApprovalGate` → pages), `pages/provider/ApprovalGate.jsx` |
+| Custom hooks | `useWatchPosition` (geolocation watch), `useLocationSync` (throttle), `useCountdown` (45 s), `useLoad` in `ReviewsPage.jsx` |
+| Effects with cleanup | `clearWatch`, `clearInterval`, `AbortController`, `URL.revokeObjectURL`, `socket.emit('request:leave')`, body scroll lock and tab title restored in `IncomingOfferModal.jsx` |
+| `useRef` | the newest offer for async code (`offerRef` in `ProviderProvider.jsx`), the last sent GPS point (`useLocationSync`), focus of the OTP box |
+| `useMemo` / `useCallback` | the context value and `location` object (`ProviderProvider.jsx`), stable `onCancel` for `ConfirmModal` (`JobActions.jsx`) |
+| Real-time (Socket.io) | `offer:new` in the shell, `request:status` / `payment:updated` on the job page, reconnect reload, polling fallback |
+| Browser APIs | Geolocation `watchPosition`, **Notification API** (`utils/browserNotify.js`), `navigator.vibrate`, `document.visibilityState`, `document.title` |
+| Forms and validation | OTP (4 digits), litres (0.5–ordered, 2 decimals), onboarding steps (`validateProfile`, `validateWorkDetails` in `utils/validators.js`) |
+| File upload | `DocumentSlot.jsx` (type + 3 MB check, preview, `FormData`, axios `onUploadProgress`), receipt photo in `JobActions.jsx` |
+| Portals and accessibility | `createPortal` offer dialog with `role="alertdialog"`, focus on Accept, `role="switch"` online toggle, `aria-current` steps, screen-reader text in the CSS chart |
+| SVG + CSS animation | `components/CountdownRing` (`stroke-dashoffset`), radar pulse and switch knob in `Provider.module.scss`, `prefers-reduced-motion` |
+| CSS Grid / Flexbox | job step bar, offer stats, document grid, the **pure-CSS bar chart** (`grid-template-columns: repeat(var(--bars), 1fr)`) |
+| Responsive / mobile first | `components/BottomNav` (only under 992 px), `body:has([data-bottom-nav])` moves the toasts up, thumb-sized buttons |
+| Code splitting + Suspense | every provider page is `React.lazy`; `ProviderShell` has its own `<Suspense>` so the shell stays mounted |
+| Reuse | Day 9 `useRequestTracking`, `LiveTracking` (`viewer` prop), `TrackingMap` (`areaRadius`), `DemoSimulation` (`onRunningChange`), `ReceiptCheckCard` (`viewer`), shared `utils/invoice.js` and `config/receipt.js` |
+
 ## Files to read first (viva)
+
+Day 10 (provider portal):
+
+1. `src/context/ProviderProvider.jsx` – the shared state: online switch, GPS sync, offers (accept / reject / expire / race lost)
+2. `src/pages/provider/IncomingOfferModal.jsx` and `src/components/CountdownRing/CountdownRing.jsx` – the 45 s offer
+3. `src/pages/provider/job/ActiveJobPage.jsx`, then `JobActions.jsx` and `JobPayment.jsx` – the job from accept to paid
+4. `src/hooks/useWatchPosition.js` and `src/hooks/useLocationSync.js` – GPS every 5 s
+5. `src/routes/AppRoutes.jsx` with `src/pages/provider/ApprovalGate.jsx` – layout routes and the approval gate
+6. `src/pages/provider/OnboardingWizard.jsx` and `DocumentSlot.jsx` – the wizard, previews and upload progress
+7. `src/pages/provider/EarningsPage.jsx` – the pure-CSS chart and the commission split
+8. Backend: `backend/src/requests/provider-work.controller.ts`, `provider-stats.ts`, `provider-jobs.service.ts` (`stats`)
 
 Day 9 (live tracking):
 
@@ -418,3 +537,30 @@ Day 7 (setup):
 * Found and fixed during the check: CARTO tiles now need an API key (switched to OpenStreetMap + CSS filter);
   the receipt toast read `status` instead of `receiptCheck.status`; the share page (Day 8) sat under the fixed
   public navbar (now padded by its 72 px).
+
+## Day 10 checks
+
+* `npm run lint`: 0 warnings. `npm run build`: passes (every provider page is its own lazy chunk). Backend: lint
+  clean, 373 unit tests, 47 e2e tests and Newman (240 requests, 361 assertions, 0 failures) pass.
+* Headless Edge against a test copy of the backend (port 4100, `hamraah_test`, `DEMO_MODE=true`): the customer
+  (Ayesha) and the seeded approved rider (Usman) in **separate browser contexts** (like normal + Incognito), plus a
+  pending provider (Owais) in a third. 63 checks passed, **no console errors** (only the browser's own lines for
+  the deliberate 409 / 409 / 400 tests):
+  * Dashboard: online switch off and on (toasts), GPS "sharing your location", stats, the position saved on the
+    server by `watchPosition`.
+  * **Race lost**: an offer opens live (ring, "You earn"), the customer cancels, the rider taps Accept → toast
+    "The customer cancelled", the card closes.
+  * The real job: offer → **Accept** opens `/provider/jobs/:id`; the fuel warning and **409** "not paid" toast;
+    the customer chooses cash → the warning disappears live (`payment:updated`); On my way (the customer's page
+    changes live); **Simulate the drive** (points arrive, GPS paused, resumed after Stop); Arrived; **wrong OTP**
+    shows "Wrong OTP", the right one starts the work; Complete: 9 L refused (3 L ordered), 2.5 L + receipt photo
+    (preview) → final price toast and the **OCR result** toast; the customer pays the service in cash; **Cash
+    received** → "Paid in full"; invoice downloaded; the customer rates 5 stars.
+  * An unanswered offer closes by itself with **"Offer expired"** after 45 s.
+  * Jobs (search kept in the URL), Earnings (balance, split, chart, no-payout note), Reviews (the new comment,
+    this week's rank), Profile (documents); the **bottom nav** at 390 px.
+  * Pending provider: sent to the **wizard**, plate validation, a 3.5 MB file refused before upload, 4 documents
+    uploaded with previews, review, submit → the **Pending approval** status screen; `/provider/earnings` stays
+    blocked.
+* Found and fixed during the check: the offer card repeated the city after an address that already had it; a
+  completed + paid job still said "collect the payment".

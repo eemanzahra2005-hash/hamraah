@@ -9,7 +9,8 @@ import styles from './Sidebar.module.scss'
 // (config/navigation.js). On phones it slides in as a drawer: `open` and
 // `onClose` come from DashboardLayout.
 export function Sidebar({ role, open, onClose }) {
-  const items = NAVIGATION[role] ?? []
+  // Day 10: `hidden` links are reached from buttons, not from the sidebar
+  const items = (NAVIGATION[role] ?? []).filter((item) => !item.hidden)
 
   return (
     <>

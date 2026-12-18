@@ -1,0 +1,954 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// Day 10: the provider portal (CSS Module: class names are local to the
+// pages that import this file). Same tokens as the rest of the app
+// (--hm-*, Bootstrap's --bs-* colours); warning = yellow #CA8A04, no orange.
+
+// ======================================================================
+// Dashboard: online switch, GPS line, waiting radar, current job
+// ======================================================================
+
+// Online: the banner turns from navy to a calm blue-green "on duty" colour
+.bannerOnline {
+  background: linear-gradient(120deg, #0b3a5e 0%, #0e7490 70%, #0ea5e9 130%);
+}
+
+.gpsLine {
+  display: inline-flex;
+  align-items: center;
+  margin: 0.5rem 0 0;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 0.8125rem;
+}
+
+.gpsWarn {
+  background: rgba(202, 138, 4, 0.28); // yellow, never orange
+}
+
+// The big Online / Offline switch: a real <button role="switch">
+.onlineSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1.25rem 0.5rem 0.5rem;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.125rem;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--bs-info);
+    outline-offset: 3px;
+  }
+
+  &:disabled {
+    opacity: 0.75;
+  }
+}
+
+.switchTrack {
+  position: relative;
+  display: inline-block;
+  width: 4.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  transition: background-color 0.25s ease;
+}
+
+.switchKnob {
+  position: absolute;
+  top: 0.25rem;
+  left: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--hm-navy);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  transition: transform 0.25s ease;
+}
+
+.switchOn {
+  border-color: rgba(74, 222, 128, 0.7);
+
+  .switchTrack {
+    background: var(--bs-success);
+  }
+  .switchKnob {
+    transform: translateX(2rem);
+    color: var(--bs-success);
+  }
+}
+
+.switchLabel {
+  min-width: 4.5rem;
+  text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switchTrack,
+  .switchKnob {
+    transition: none;
+  }
+}
+
+.notifyAlert {
+  border-radius: var(--hm-radius-lg);
+}
+
+.currentJob {
+  border-left: 4px solid var(--bs-primary);
+}
+
+// "Waiting for jobs": a pulsing radar while online
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+
+.radar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bs-info) 15%, var(--hm-surface));
+  color: var(--bs-info);
+  font-size: 1.5rem;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid var(--bs-info);
+    opacity: 0;
+    animation: radar 2.4s ease-out infinite;
+  }
+
+  &::after {
+    animation-delay: 1.2s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::before,
+    &::after {
+      animation: none;
+    }
+  }
+}
+
+@keyframes radar {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.reviewList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.875rem 1.25rem;
+
+    & + li {
+      border-top: 1px solid var(--hm-border);
+    }
+  }
+}
+
+// ======================================================================
+// Approval status (pending / rejected / approved)
+// ======================================================================
+
+.approvalBadge {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.statusCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem;
+}
+
+.statusCompact {
+  gap: 0.75rem;
+  padding: 1.25rem;
+}
+
+.statusHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.statusIcon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 1rem;
+  font-size: 1.5rem;
+  background: var(--hm-icon-tile-bg);
+  color: var(--bs-primary);
+}
+
+.statusPENDING {
+  background: rgba(202, 138, 4, 0.14);
+  color: #ca8a04;
+}
+
+.statusAPPROVED {
+  background: rgba(22, 163, 74, 0.12);
+  color: var(--bs-success);
+}
+
+.statusREJECTED {
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--bs-danger);
+}
+
+.statusTitle {
+  margin: 0.25rem 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--hm-heading);
+}
+
+// A numbered checklist; done steps get a green tick
+.statusSteps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+
+  li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 0 0 0.875rem 2.5rem;
+    counter-increment: step;
+
+    &::before {
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: 0;
+      display: grid;
+      place-items: center;
+      width: 1.75rem;
+      height: 1.75rem;
+      border-radius: 50%;
+      border: 2px solid var(--hm-border);
+      background: var(--hm-surface);
+      color: var(--hm-muted);
+      font-size: 0.8125rem;
+      font-weight: 700;
+    }
+
+    span {
+      font-size: 0.875rem;
+      color: var(--hm-muted);
+    }
+  }
+
+  .stepDone::before {
+    content: '✓';
+    border-color: var(--bs-success);
+    background: var(--bs-success);
+    color: #fff;
+  }
+}
+
+.statusActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+// ======================================================================
+// Incoming offer (modal with the 45 s ring)
+// ======================================================================
+
+.offerBackdrop {
+  // a little darker than a normal modal: nothing else matters now
+  --bs-backdrop-opacity: 0.65;
+}
+
+.offer {
+  overflow: hidden;
+  border-radius: var(--hm-radius-xl);
+  box-shadow: var(--hm-shadow-lg);
+  animation: offer-in 0.25s ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes offer-in {
+  from {
+    transform: translateY(16px) scale(0.98);
+    opacity: 0;
+  }
+}
+
+.offerHead {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+  background: linear-gradient(120deg, var(--hm-navy) 0%, #143a72 75%, #1d4ed8 130%);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.offerIcon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 1rem;
+  background: #fff;
+  color: var(--service-colour, var(--bs-primary));
+  font-size: 1.5rem;
+}
+
+.offerEyebrow {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bs-info);
+}
+
+.offerTitle {
+  margin: 0;
+  color: #fff;
+  font-size: 1.375rem;
+  font-weight: 800;
+}
+
+.offerSub {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.offerStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+
+  > div {
+    padding: 0.75rem 1rem;
+    border-radius: var(--hm-radius);
+    border: 1px solid var(--hm-border);
+    background: var(--hm-surface-muted);
+  }
+
+  span {
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--hm-muted);
+  }
+
+  strong {
+    font-size: 1.25rem;
+    color: var(--hm-heading);
+  }
+}
+
+.offerEarn {
+  border-color: rgba(22, 163, 74, 0.35) !important;
+  background: rgba(22, 163, 74, 0.08) !important;
+
+  strong {
+    color: var(--bs-success);
+  }
+}
+
+.offerMap {
+  height: 220px;
+  overflow: hidden;
+  border-radius: var(--hm-radius-lg);
+  border: 1px solid var(--hm-border);
+
+  > * {
+    height: 100%;
+  }
+}
+
+.offerFacts {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+
+  dt {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--hm-muted);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--hm-heading);
+  }
+}
+
+// A small number plate (white with a dark border, like the real ones)
+.plateSmall {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0 0.4rem;
+  border: 1.5px solid var(--hm-heading);
+  border-radius: 0.3rem;
+  background: #fff;
+  color: #0f172a;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.earning {
+  padding: 0.75rem 1rem;
+  border-radius: var(--hm-radius);
+  border: 1px dashed var(--hm-border);
+  font-size: 0.875rem;
+}
+
+.earningRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.2rem 0;
+}
+
+.earningTotal {
+  margin-top: 0.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--hm-border);
+  font-weight: 800;
+  color: var(--bs-success);
+}
+
+.offerFooter {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 0.75rem;
+  border-top: 1px solid var(--hm-border);
+
+  > * {
+    margin: 0;
+  }
+}
+
+.acceptButton {
+  font-weight: 800;
+}
+
+@media (max-width: 575.98px) {
+  .offerStats strong {
+    font-size: 1.0625rem;
+  }
+  .offerHead {
+    padding: 1rem;
+  }
+}
+
+// ======================================================================
+// Active job: step bar, the big next-step button, OTP, receipt preview
+// ======================================================================
+
+.actionCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.jobSteps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.375rem;
+    text-align: center;
+
+    // The line to the next step
+    &:not(:last-child)::after {
+      content: '';
+      position: absolute;
+      top: 1rem;
+      left: calc(50% + 1.25rem);
+      right: calc(-50% + 1.25rem);
+      height: 2px;
+      background: var(--hm-border);
+    }
+  }
+}
+
+.jobStepDot {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 2px solid var(--hm-border);
+  background: var(--hm-surface);
+  color: var(--hm-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.jobStepLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--hm-muted);
+}
+
+.jobStepDone {
+  .jobStepDot {
+    border-color: var(--bs-success);
+    background: var(--bs-success);
+    color: #fff;
+  }
+  &::after {
+    background: var(--bs-success) !important;
+  }
+}
+
+.jobStepCurrent {
+  .jobStepDot {
+    border-color: var(--bs-primary);
+    background: var(--bs-primary);
+    color: #fff;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.2);
+  }
+  .jobStepLabel {
+    color: var(--hm-heading);
+  }
+}
+
+@media (max-width: 575.98px) {
+  .actionCard {
+    padding: 1rem;
+  }
+  .jobStepLabel {
+    font-size: 0.625rem;
+  }
+}
+
+.nextStep {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+// Thumb-sized: a rider taps it with gloves on, in the sun
+.bigAction {
+  min-height: 3.25rem;
+  font-weight: 800;
+}
+
+.otpForm {
+  max-width: 32rem;
+}
+
+.otpInput {
+  width: 9rem;
+  text-align: center;
+  letter-spacing: 0.6em;
+  font-family: var(--bs-font-monospace);
+  font-weight: 800;
+}
+
+.receiptPreview {
+  display: block;
+  max-height: 160px;
+  border-radius: var(--hm-radius);
+  border: 1px solid var(--hm-border);
+}
+
+// ======================================================================
+// Earnings: balance, commission split, pure CSS bar chart
+// ======================================================================
+
+.balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.5rem;
+  border-radius: var(--hm-radius-xl);
+  background: linear-gradient(120deg, var(--hm-navy) 0%, #143a72 70%, #1d4ed8 120%);
+  color: rgba(255, 255, 255, 0.82);
+  box-shadow: var(--hm-shadow);
+}
+
+.balanceLabel,
+.balanceSub {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.balanceLabel {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bs-info);
+}
+
+.balanceValue {
+  display: block;
+  color: #fff;
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.balanceNote {
+  max-width: 26rem;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+// One bar, two parts: what I keep (green) and the commission (sky)
+.split {
+  display: flex;
+  height: 0.875rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--hm-skeleton-base);
+  margin-bottom: 1rem;
+}
+
+.splitMine {
+  background: var(--bs-success);
+}
+
+.splitFee {
+  background: var(--bs-info);
+}
+
+.splitRows {
+  margin: 0 0 0.75rem;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.375rem 0;
+    font-size: 0.875rem;
+  }
+
+  dt {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 500;
+    color: var(--hm-muted);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 700;
+    color: var(--hm-heading);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.splitTotal {
+  border-top: 1px solid var(--hm-border);
+  margin-top: 0.25rem;
+  padding-top: 0.625rem !important;
+
+  dt,
+  dd {
+    color: var(--bs-success);
+    font-weight: 800;
+  }
+}
+
+.dot {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+}
+
+.dotMine {
+  background: var(--bs-success);
+}
+
+.dotFee {
+  background: var(--bs-info);
+}
+
+// The chart: one grid column per day (--bars is set by the page)
+.chart {
+  display: grid;
+  grid-template-columns: repeat(var(--bars, 7), minmax(0, 1fr));
+  gap: 0.375rem;
+  height: 220px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chartCol {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.chartTrack {
+  position: relative;
+  flex: 1;
+  border-radius: 0.375rem;
+  background: var(--hm-surface-muted);
+}
+
+.chartBar {
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: 0.375rem;
+  background: linear-gradient(0deg, var(--bs-primary), var(--bs-info));
+  transition: height 0.5s ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.chartCol:hover .chartBar {
+  filter: brightness(1.12);
+}
+
+.chartLabel {
+  height: 1rem;
+  overflow: hidden;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  color: var(--hm-muted);
+}
+
+.serviceList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 0;
+
+    & + li {
+      border-top: 1px solid var(--hm-border);
+    }
+  }
+}
+
+// ======================================================================
+// Reviews & rank
+// ======================================================================
+
+.ratingCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.ratingBig {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--hm-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.rankLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  color: var(--hm-muted);
+}
+
+.rankBig {
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--bs-primary);
+}
+
+.reviewAvatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--hm-icon-tile-bg);
+  color: var(--bs-primary);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.board {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1.25rem;
+
+    & + li {
+      border-top: 1px solid var(--hm-border);
+    }
+  }
+}
+
+.boardMe {
+  background: color-mix(in srgb, var(--bs-primary) 8%, var(--hm-surface));
+  box-shadow: inset 3px 0 0 var(--bs-primary);
+}
+
+.boardRank {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--hm-surface-muted);
+  border: 1px solid var(--hm-border);
+  font-weight: 800;
+  color: var(--hm-heading);
+}
+
+// ======================================================================
+// Documents (onboarding + profile)
+// ======================================================================
+
+.docGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+
+.docSlot {
+  display: flex;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1.5px dashed var(--hm-border);
+  border-radius: var(--hm-radius-lg);
+  background: var(--hm-surface);
+  transition: border-color 0.2s ease;
+}
+
+.docDone {
+  border-style: solid;
+  border-color: rgba(22, 163, 74, 0.45);
+}
+
+.docError {
+  border-color: var(--bs-danger);
+}
+
+.docThumb {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 5rem;
+  height: 5rem;
+  overflow: hidden;
+  border-radius: var(--hm-radius);
+  background: var(--hm-surface-muted);
+  color: var(--bs-primary);
+  font-size: 1.75rem;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.docBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.docInput:focus-visible + label {
+  outline: 3px solid var(--hm-ring, rgba(37, 99, 235, 0.45));
+  outline-offset: 2px;
+}
+
+// ======================================================================
+// Profile
+// ======================================================================
+
+.idCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.5rem;
+  text-align: center;
+}

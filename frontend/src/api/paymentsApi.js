@@ -14,6 +14,10 @@ export const paymentsApi = {
   // POST /api/payments/requests/:id/pay { method, cardNumber? | mobileNumber? }
   // -> 201 { message, payment, summary }; 402 = card declined or wallet too low
   pay: (id, body) => api.post(`/payments/requests/${id}/pay`, body).then((res) => res.data),
+
+  // Day 10 (provider): POST /api/payments/requests/:id/cash-received
+  // -> every PENDING cash payment of the job becomes PAID; 409 = none waiting
+  cashReceived: (id) => api.post(`/payments/requests/${id}/cash-received`).then((res) => res.data),
 }
 
 export const walletApi = {

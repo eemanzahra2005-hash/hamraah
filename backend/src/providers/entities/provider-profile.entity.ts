@@ -10,11 +10,15 @@ import {
   OneToOne,
 } from 'typeorm';
 import { VerifiableEntity } from '../../common/entities/verifiable.entity';
-import { ProviderVehicleType } from '../../common/enums';
+import { ProviderDocumentType, ProviderVehicleType } from '../../common/enums';
 import { numericTransformer } from '../../common/transformers/numeric.transformer';
 import { Partner } from '../../partners/entities/partner.entity';
 import { ServiceType } from '../../service-types/entities/service-type.entity';
 import { User } from '../../users/entities/user.entity';
+
+// Day 10: the onboarding files, one URL per document type, e.g.
+// { "CNIC_FRONT": "/uploads/provider-<uuid>.jpg", "PHOTO": "/uploads/..." }
+export type ProviderDocuments = Partial<Record<ProviderDocumentType, string>>;
 
 // Extra details for a PROVIDER user (fuel rider, mechanic, tow driver...).
 // verificationStatus, documentUrl, verifiedBy, verifiedAt and rejectionReason
@@ -43,6 +47,23 @@ export class ProviderProfile extends VerifiableEntity {
 
   @Column({ type: 'enum', enum: ProviderVehicleType })
   vehicleType: ProviderVehicleType;
+
+  // Day 10: vehicle details from the onboarding wizard (optional), so the
+  // customer can recognise the rider and the admin can check the licence.
+  // Registration plate, same format as a customer's car: ICT-1234
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  vehicleNumber: string | null;
+
+  // Make and model, e.g. "Honda CD 70 (2022)"
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  vehicleModel: string | null;
+
+  // Day 10: CNIC front/back, driving licence and profile photo (JSONB).
+  // Four optional files that are always read together do not need a table
+  // of their own. null = nothing uploaded yet. (The Day 3 documentUrl column
+  // from VerifiableEntity still holds a single untyped document.)
+  @Column({ type: 'jsonb', nullable: true })
+  documents: ProviderDocuments | null;
 
   // National ID card number, e.g. 61101-1234567-1
   @Column({ type: 'varchar', length: 15, unique: true })

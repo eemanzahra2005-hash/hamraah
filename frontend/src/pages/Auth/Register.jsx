@@ -198,6 +198,9 @@ export default function Register() {
       const firstName = result.payload.name.split(' ')[0]
       if (role === 'CUSTOMER') {
         toast.success(`Welcome to Hamraah, ${firstName}! Add your vehicle to book faster.`, 'Account created')
+      } else if (role === 'PROVIDER') {
+        // Day 10: the dashboard sends a new provider to the onboarding wizard
+        toast.success('Add your vehicle and upload 4 documents; then an admin reviews them.', 'Account created')
       } else {
         toast.success(
           'An admin will review your details. Upload your documents from the dashboard.',

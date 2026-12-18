@@ -258,3 +258,25 @@ export function paymentBody({ method, cardNumber, mobileNumber }) {
   if (method === 'JAZZCASH' || method === 'EASYPAISA') return { method, mobileNumber: normalisePhone(mobileNumber) }
   return { method }
 }
+
+// ---------- Day 10: provider work details (onboarding + profile) ----------
+// Same rules as the backend's UpdateProviderDto: at least one service, a
+// vehicle type from the list, a plate like ICT-1234 and a model of 2-60
+// characters. hasPump: fuel riders must belong to an approved petrol pump
+// (backend provider-rules.ts assertFuelRiderRule).
+export function validateWorkDetails(form, { hasPump = false } = {}) {
+  const errors = {}
+  if (form.services.length === 0) errors.services = 'Choose at least one service you offer.'
+  else if (form.services.includes('FUEL') && !hasPump) {
+    errors.services = 'Fuel delivery is only for riders of an approved petrol pump. Untick Fuel.'
+  }
+  if (!PROVIDER_VEHICLE_TYPES.some((type) => type.value === form.vehicleType)) {
+    errors.vehicleType = 'Choose what you ride or drive.'
+  }
+  if (!PLATE_REGEX.test(normalisePlate(form.vehicleNumber))) {
+    errors.vehicleNumber = 'Enter a plate like ICT-1234, LEB-12-1234 or ICT-AQB-482.'
+  }
+  const model = form.vehicleModel.trim()
+  if (model.length < 2 || model.length > 60) errors.vehicleModel = 'Enter the make and model, like Honda CG 125.'
+  return errors
+}

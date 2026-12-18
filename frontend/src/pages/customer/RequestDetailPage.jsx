@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link, useParams } from 'react-router-dom'
-import { getErrorMessage } from '../../api/errors'
 import { paymentsApi } from '../../api/paymentsApi'
 import { requestsApi } from '../../api/requestsApi'
 import { SOCKET_EVENTS } from '../../api/socket'
@@ -37,6 +36,7 @@ import { useRequestTracking } from '../../hooks/useRequestTracking'
 import { useSocket, useSocketEvent } from '../../hooks/useSocket'
 import { useToast } from '../../hooks/useToast'
 import { formatPKR, shortId } from '../../utils/format'
+import { downloadInvoice } from '../../utils/invoice'
 import { DemoSimulation } from './request/DemoSimulation'
 import { OtpCard, Panel, ProviderCard, ReceiptCheckCard, RequestFacts, ShareCard } from './request/RequestCards'
 import { PaymentPanel } from './request/PaymentPanel'
@@ -228,33 +228,15 @@ export default function RequestDetailPage() {
     }
   }
 
-  // The invoice is a PDF (binary), so it is fetched as a Blob WITH the
-  // login token and saved through a temporary object URL: a plain <a href>
-  // to the API would not send the Authorization header.
-  const downloadInvoice = async () => {
+  // The invoice PDF: utils/invoice.js fetches it as a Blob WITH the login
+  // token (a plain link would not send it) and saves it (Day 10: shared
+  // with the provider's job page)
+  const saveInvoice = async () => {
     setBusy('invoice')
     try {
-      const blob = await requestsApi.invoice(id)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `hamraah-invoice-${shortId(id).slice(1)}.pdf`
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await downloadInvoice(id)
     } catch (error) {
-      // With responseType 'blob', the JSON error body is a Blob too
-      let message = getErrorMessage(error)
-      const body = error?.response?.data
-      if (body instanceof Blob) {
-        try {
-          message = JSON.parse(await body.text()).message ?? message
-        } catch {
-          // not JSON: keep the general message
-        }
-      }
-      toast.error(message, 'Invoice not ready')
+      toast.error(error.message, 'Invoice not ready')
     } finally {
       setBusy('')
     }
@@ -485,7 +467,7 @@ export default function RequestDetailPage() {
                   variant="outline-primary"
                   loading={busy === 'invoice'}
                   loadingText="Preparing PDF…"
-                  onClick={downloadInvoice}
+                  onClick={saveInvoice}
                 >
                   <i className="bi bi-file-earmark-pdf me-1" aria-hidden="true" /> Download invoice
                 </LoadingButton>

@@ -7,6 +7,7 @@ import { Stars } from '../../../components/RatingInput/RatingInput'
 import { useToast } from '../../../hooks/useToast'
 import { backendFileUrl, formatDateTime, formatPKR, humanize, initials } from '../../../utils/format'
 import { PROVIDER_VEHICLE_TYPES } from '../../../utils/validators'
+import { MAX_RECEIPT_MB, RECEIPT_TEXT, RECEIPT_TONE, RECEIPT_TYPES, checkReceiptFile } from '../../../config/receipt'
 import shared from '../Customer.module.scss'
 import styles from './Request.module.scss'
 
@@ -152,34 +153,28 @@ export function ShareCard({ shareToken }) {
   )
 }
 
-const RECEIPT_TONE = { MATCH: 'success', MISMATCH: 'danger', UNREADABLE: 'warning' }
-const RECEIPT_TEXT = {
-  MATCH: 'The pump receipt matches your order (within 5%).',
-  MISMATCH: 'The pump receipt does not match your order. Hamraah support and the pump have been told.',
-  UNREADABLE: 'The receipt photo could not be read clearly. Hamraah support will check it by hand.',
-}
-
-// The same limits as the backend (receipt-upload.ts): checked here first,
-// so the customer gets the message before a 5 MB upload, not after it
-const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp']
-const MAX_RECEIPT_MB = 5
-
 // FUEL only: the result of the OCR check of the pump receipt. The rider
 // uploads the photo (POST /requests/:id/fuel-receipt); OCR reads the litres
 // and the amount and compares them with the order.
 // Day 9: the CUSTOMER may upload it too (e.g. the rider forgot), and may
 // send a clearer photo when the last one was UNREADABLE.
-export function ReceiptCheckCard({ check, status, requestId, onUploaded }) {
+// Day 10: viewer="PROVIDER" = the same card on the rider's job page.
+export function ReceiptCheckCard({ check, status, requestId, onUploaded, viewer = 'CUSTOMER' }) {
+  const rider = viewer === 'PROVIDER'
   if (!check) {
     if (status !== 'COMPLETED') return null
     return (
       <Panel title="Fuel receipt check" icon="bi-receipt">
         <p className="small text-muted-hm mb-0">
-          <i className="bi bi-hourglass-split me-1" aria-hidden="true" />
-          Waiting for the rider to upload the pump receipt. Hamraah reads it with OCR and checks the litres and the
-          amount against your order.
+          <i className={`bi ${rider ? 'bi-camera' : 'bi-hourglass-split'} me-1`} aria-hidden="true" />
+          {rider ? 'Upload a photo of the pump receipt.' : 'Waiting for the rider to upload the pump receipt.'} Hamraah
+          reads it with OCR and checks the litres and the amount against the order.
         </p>
-        <ReceiptUpload requestId={requestId} onUploaded={onUploaded} />
+        <ReceiptUpload
+          requestId={requestId}
+          onUploaded={onUploaded}
+          label={rider ? 'Photo of the pump receipt' : 'Have the receipt? Upload it yourself'}
+        />
       </Panel>
     )
   }
@@ -233,7 +228,7 @@ export function ReceiptCheckCard({ check, status, requestId, onUploaded }) {
 }
 
 // The upload form: pick a photo, see a preview, send it, show the result
-function ReceiptUpload({ requestId, onUploaded, again = false }) {
+function ReceiptUpload({ requestId, onUploaded, again = false, label }) {
   const toast = useToast()
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
@@ -252,11 +247,7 @@ function ReceiptUpload({ requestId, onUploaded, again = false }) {
 
   const choose = (event) => {
     const picked = event.target.files?.[0] ?? null
-    let problem = ''
-    if (picked && !RECEIPT_TYPES.includes(picked.type)) problem = 'Choose a JPG, PNG or WEBP photo of the receipt.'
-    else if (picked && picked.size > MAX_RECEIPT_MB * 1024 * 1024) {
-      problem = `The photo must be ${MAX_RECEIPT_MB} MB or smaller.`
-    }
+    const problem = checkReceiptFile(picked)
     if (problem) event.target.value = ''
     const ok = problem ? null : picked
     setError(problem)
@@ -286,7 +277,7 @@ function ReceiptUpload({ requestId, onUploaded, again = false }) {
   return (
     <form onSubmit={upload} className="mt-3 pt-3 border-top" noValidate>
       <label htmlFor={inputId} className="form-label small fw-semibold">
-        {again ? 'Send a clearer photo' : 'Have the receipt? Upload it yourself'}
+        {again ? 'Send a clearer photo' : (label ?? 'Have the receipt? Upload it yourself')}
       </label>
       <input
         id={inputId}

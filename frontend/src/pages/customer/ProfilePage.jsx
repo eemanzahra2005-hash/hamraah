@@ -101,7 +101,15 @@ export default function ProfilePage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="My profile" subtitle="Keep your phone number right: providers call it when they arrive." />
+      <PageHeader
+        title={user.role === 'PROVIDER' ? 'Account & password' : 'My profile'}
+        subtitle={
+          // Day 10: providers use this page too (/provider/account)
+          user.role === 'PROVIDER'
+            ? 'Keep your phone number right: customers call it while you are on the way.'
+            : 'Keep your phone number right: providers call it when they arrive.'
+        }
+      />
 
       <div className="row g-3">
         <div className="col-lg-4">

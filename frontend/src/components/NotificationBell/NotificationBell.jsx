@@ -68,6 +68,10 @@ export function NotificationBell() {
     const requestId = notification.data?.requestId
     if (requestId && pathname.endsWith(`/requests/${requestId}`)) return
     if (notification.type === 'WALLET' && pathname.endsWith('/wallet')) return
+    // Day 10: a provider's job page shows its own toasts, and a new offer
+    // already opens the big offer card with the 45 s ring
+    if (requestId && pathname.endsWith(`/jobs/${requestId}`)) return
+    if (notification.type === 'NEW_OFFER' && role === ROLES.PROVIDER) return
     toast.info(notification.body, notification.title)
   })
 
@@ -87,9 +91,13 @@ export function NotificationBell() {
   const openNotification = (notification) => {
     if (!notification.read) dispatch(markNotificationRead(notification.id))
     setOpen(false)
-    // Customers jump to the request; the other portals get their pages later
+    // Customers jump to the request; Day 10: providers to the job (or to
+    // the dashboard for an offer: the job is not theirs until they accept)
     const requestId = notification.data?.requestId
     if (requestId && role === ROLES.CUSTOMER) navigate(`/customer/requests/${requestId}`)
+    if (requestId && role === ROLES.PROVIDER) {
+      navigate(notification.type === 'NEW_OFFER' ? '/provider' : `/provider/jobs/${requestId}`)
+    }
   }
 
   const badge = unreadCount > 9 ? '9+' : unreadCount

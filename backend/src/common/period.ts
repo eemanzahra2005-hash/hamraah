@@ -27,3 +27,28 @@ export function periodRange(
   const days = period === 'week' ? 7 : 30;
   return { from: new Date(now.getTime() - days * DAY_MS), to: now };
 }
+
+// Day 10: the calendar date in PAKISTAN of a moment, as "2026-12-18".
+// 18 Dec 21:00 UTC is already 19 Dec 02:00 in Pakistan, so it belongs to the
+// 19th: the earnings chart puts a late-night job on the day the rider worked.
+export function pktDateKey(date: Date): string {
+  const pkt = new Date(date.getTime() + PKT_UTC_OFFSET_HOURS * HOUR_MS);
+  return pkt.toISOString().slice(0, 10);
+}
+
+// Day 10: every Pakistan date from `from` to `to`, oldest first, so a day
+// with no jobs still gets a bar (of height 0) in the chart.
+// "week" (a rolling 7 days) touches 8 calendar dates: both ends included.
+export function pktDatesBetween(from: Date, to: Date): string[] {
+  const dates: string[] = [];
+  const last = pktDateKey(to);
+  let day = pktDateKey(from);
+  // Walk one day at a time in UTC (date strings, so no time zone surprises)
+  while (day <= last) {
+    dates.push(day);
+    const next = new Date(`${day}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    day = next.toISOString().slice(0, 10);
+  }
+  return dates;
+}

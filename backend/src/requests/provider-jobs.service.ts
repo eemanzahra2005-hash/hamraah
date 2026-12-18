@@ -10,19 +10,35 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, MoreThan, Repository } from 'typeorm';
+import {
+  DataSource,
+  In,
+  MoreThan,
+  MoreThanOrEqual,
+  Repository,
+} from 'typeorm';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
-import { OfferStatus, RequestStatus, ServiceCode } from '../common/enums';
+import {
+  OfferStatus,
+  RequestStatus,
+  ServiceCode,
+  SettingKey,
+} from '../common/enums';
+import { periodRange } from '../common/period';
 import { LiveUpdatesService } from '../notifications/live-updates.service';
+import { splitEarning } from '../payments/commission';
 import type { Payment } from '../payments/entities/payment.entity';
+import { fuelCostOf } from '../payments/payment-rules';
 import { PaymentsService } from '../payments/payments.service';
 import { PRICING_STRATEGY } from '../pricing/pricing.constants';
 import type { PricingStrategy } from '../pricing/pricing-strategy.interface';
 import { ProvidersService } from '../providers/providers.service';
+import { SettingsService } from '../settings/settings.service';
 import { DispatchService } from './dispatch.service';
 import { UpdateRequestStatusDto } from './dto/request-actions.dto';
 import { RequestOffer } from './entities/request-offer.entity';
 import { ServiceRequest } from './entities/service-request.entity';
+import { acceptanceRate, countOffers } from './provider-stats';
 import { addHistory, changeStatus } from './request-history';
 import { JOB_STATUSES, nextProviderStatus } from './request-state-machine';
 import { firstName, MAX_OTP_ATTEMPTS, otpMatches } from './request-utils';
@@ -46,6 +62,8 @@ export class ProviderJobsService {
     private readonly paymentsService: PaymentsService,
     private readonly liveUpdates: LiveUpdatesService,
     @Inject(PRICING_STRATEGY) private readonly pricing: PricingStrategy,
+    // Day 10: the commission percent, for "what will I earn?" on an offer
+    private readonly settingsService: SettingsService,
   ) {}
 
   // ---------- GET /api/requests/offers/mine ----------
@@ -65,6 +83,13 @@ export class ProviderJobsService {
       },
       order: { expiresAt: 'ASC' },
     });
+    // Day 10: read once, used for every offer below
+    const percent =
+      offers.length > 0
+        ? await this.settingsService.getNumber(
+            SettingKey.PLATFORM_COMMISSION_PERCENT,
+          )
+        : 0;
 
     const now = Date.now();
     return offers.map(({ request, ...offer }) => ({
@@ -96,7 +121,73 @@ export class ProviderJobsService {
       customerFirstName: firstName(request.customer.name),
       priceEstimate: request.priceEstimate,
       priceBreakdown: request.priceBreakdown,
+      // Day 10: what the provider keeps if the job is done at this price.
+      // The SAME splitEarning() that creates the Earning row after payment,
+      // so the offer card and the earnings page can never disagree.
+      earning:
+        request.priceEstimate === null
+          ? null
+          : splitEarning(
+              request.priceEstimate,
+              fuelCostOf(request.priceBreakdown),
+              percent,
+            ),
     }));
+  }
+
+  // ---------- Day 10: GET /api/providers/me/stats ----------
+
+  // The provider dashboard's numbers that no other route has: the
+  // acceptance rate (last 30 days), jobs completed today and the job that
+  // is running now (for the "current job" card). Works online and offline.
+  async stats(userId: string) {
+    const provider = await this.providersService.getMine(userId);
+    const since = periodRange('month').from; // the last 30 days
+    const today = periodRange('today').from; // midnight, Pakistan time
+
+    const [offerRows, completedToday, activeJob] = await Promise.all([
+      // One row per offer status: SELECT status, COUNT(*) ... GROUP BY status
+      this.offersRepo
+        .createQueryBuilder('offer')
+        .select('offer.status', 'status')
+        .addSelect('COUNT(*)', 'count')
+        .where('offer.providerId = :providerId', { providerId: provider.id })
+        .andWhere('offer.createdAt >= :since', { since })
+        .groupBy('offer.status')
+        .getRawMany<{ status: OfferStatus; count: string }>(),
+      this.dataSource.getRepository(ServiceRequest).count({
+        where: {
+          providerId: provider.id,
+          status: RequestStatus.COMPLETED,
+          completedAt: MoreThanOrEqual(today),
+        },
+      }),
+      this.dataSource.getRepository(ServiceRequest).findOne({
+        where: { providerId: provider.id, status: In([...JOB_STATUSES]) },
+        relations: { serviceType: true },
+      }),
+    ]);
+    const offers = countOffers(offerRows);
+
+    return {
+      isOnline: provider.isOnline,
+      ratingAvg: provider.ratingAvg,
+      ratingCount: provider.ratingCount,
+      today: { from: today, completedJobs: completedToday },
+      offers: { since, ...offers, acceptanceRate: acceptanceRate(offers) },
+      activeJob: activeJob
+        ? {
+            id: activeJob.id,
+            status: activeJob.status,
+            service: {
+              code: activeJob.serviceType.code,
+              name: activeJob.serviceType.name,
+            },
+            address: activeJob.address,
+            etaMinutes: activeJob.etaMinutes,
+          }
+        : null,
+    };
   }
 
   // ---------- POST /api/requests/:id/accept (race-safe) ----------

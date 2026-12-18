@@ -92,6 +92,7 @@ $colors: map-remove($colors, 'orange');
   --hm-radius-xl: #{$border-radius-xl};
   --hm-sidebar-width: 264px;
   --hm-topbar-height: 64px;
+  --hm-bottom-nav-height: 64px; // Day 10: the phone tab bar (BottomNav)
 }
 
 [data-bs-theme='dark'] {

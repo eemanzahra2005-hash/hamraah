@@ -26,6 +26,29 @@ function useNow(everyMs) {
   return now
 }
 
+// Day 10: the same section on the PROVIDER's job page speaks to the rider
+// ("You are nearby"), so the sentences come from this table
+const TEXTS = {
+  CUSTOMER: {
+    nearbyTitle: (name) => `${name} is nearby`,
+    nearbyText: 'Less than 300 m away. Get ready.',
+    arriveLabel: 'Arrives in',
+    arrived: (name) => `${name} is at the car.`,
+    working: (name) => `${name} is working on the car.`,
+    waiting: 'Waiting for the provider’s location…',
+    firstPoint: (name) => `Waiting for ${name}’s first location…`,
+  },
+  PROVIDER: {
+    nearbyTitle: () => 'You are nearby',
+    nearbyText: 'Less than 300 m to the customer’s car.',
+    arriveLabel: 'You arrive in',
+    arrived: () => 'You are at the customer’s car.',
+    working: () => 'You are working on the car.',
+    waiting: 'Waiting for your GPS location…',
+    firstPoint: () => 'Waiting for your first GPS point…',
+  },
+}
+
 function freshness(at, now) {
   const seconds = Math.max(0, Math.round((now - new Date(at).getTime()) / 1000))
   if (seconds < 10) return 'just now'
@@ -43,8 +66,10 @@ function freshness(at, now) {
 //   providerName  the full name (customer) or the first name (share page)
 //   customer      { lat, lng } to show before the route has loaded
 //   children      extra panel content (e.g. the demo simulation buttons)
-export function LiveTracking({ tracking, status, providerName, vehicleType, customer, children }) {
+//   viewer        'CUSTOMER' (default) or 'PROVIDER' (Day 10: the rider)
+export function LiveTracking({ tracking, status, providerName, vehicleType, customer, children, viewer = 'CUSTOMER' }) {
   const now = useNow(5_000)
+  const text = TEXTS[viewer] ?? TEXTS.CUSTOMER
   const name = providerName || 'Your provider'
   const vehicle = PROVIDER_VEHICLE_TYPES.find((option) => option.value === vehicleType)?.label
   const customerAt = useMemo(
@@ -78,7 +103,7 @@ export function LiveTracking({ tracking, status, providerName, vehicleType, cust
           ) : (
             <div className={styles.empty}>
               <i className="bi bi-geo-alt" aria-hidden="true" />
-              <span>{failed ? 'The map could not be loaded. Retrying…' : 'Waiting for the provider’s location…'}</span>
+              <span>{failed ? 'The map could not be loaded. Retrying…' : text.waiting}</span>
             </div>
           )}
         </div>
@@ -87,7 +112,7 @@ export function LiveTracking({ tracking, status, providerName, vehicleType, cust
           {connection.text}
         </span>
         {noLocationYet && (customerAt || tracking.provider) && (
-          <span className={styles.mapNote}>Waiting for {name}’s first location…</span>
+          <span className={styles.mapNote}>{text.firstPoint(name)}</span>
         )}
       </div>
 
@@ -100,13 +125,13 @@ export function LiveTracking({ tracking, status, providerName, vehicleType, cust
               <div className={styles.nearby} role="status">
                 <i className="bi bi-geo-alt-fill" aria-hidden="true" />
                 <div>
-                  <strong>{name} is nearby</strong>
-                  <span>Less than 300 m away. Get ready.</span>
+                  <strong>{text.nearbyTitle(name)}</strong>
+                  <span>{text.nearbyText}</span>
                 </div>
               </div>
             )}
 
-            <Eta tracking={tracking} status={status} name={name} />
+            <Eta tracking={tracking} status={status} name={name} text={text} />
 
             <div className={styles.person}>
               <span className={styles.avatar} aria-hidden="true">
@@ -137,7 +162,7 @@ export function LiveTracking({ tracking, status, providerName, vehicleType, cust
 
 // The big number: minutes left, the distance and how much of the route
 // is done; at ARRIVED / IN_PROGRESS there is nothing left to drive
-function Eta({ tracking, status, name }) {
+function Eta({ tracking, status, name, text }) {
   if (status === 'ARRIVED' || status === 'IN_PROGRESS') {
     return (
       <div className={styles.eta}>
@@ -145,9 +170,7 @@ function Eta({ tracking, status, name }) {
         <strong>
           <i className={`bi ${status === 'ARRIVED' ? 'bi-flag-fill' : 'bi-tools'}`} aria-hidden="true" />
         </strong>
-        <span className={styles.etaSub}>
-          {status === 'ARRIVED' ? `${name} is at the car.` : `${name} is working on the car.`}
-        </span>
+        <span className={styles.etaSub}>{status === 'ARRIVED' ? text.arrived(name) : text.working(name)}</span>
       </div>
     )
   }
@@ -159,7 +182,7 @@ function Eta({ tracking, status, name }) {
 
   return (
     <div className={styles.eta} aria-live="polite">
-      <span className={styles.etaLabel}>Arrives in</span>
+      <span className={styles.etaLabel}>{text.arriveLabel}</span>
       <strong>{!known ? '—' : etaMinutes === 0 ? 'Now' : `${etaMinutes} min`}</strong>
       <span className={styles.etaSub}>
         {known ? `${formatDistance(distanceKm)} away by road` : 'Working out the route…'}

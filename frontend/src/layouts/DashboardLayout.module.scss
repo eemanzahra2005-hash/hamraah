@@ -29,3 +29,11 @@
     padding: var(--hm-space-3) var(--hm-space-2);
   }
 }
+
+// Day 10: a role with a bottom tab bar (BottomNav) on phones: keep the last
+// part of the page (and the footer) above the bar, not hidden under it
+.withBottomNav {
+  @media (max-width: 991.98px) {
+    padding-bottom: calc(var(--hm-bottom-nav-height) + env(safe-area-inset-bottom));
+  }
+}

@@ -15,13 +15,17 @@ export const NAVIGATION = {
     { to: '/customer/leaderboard', label: 'Top providers', icon: 'bi-trophy-fill' },
     { to: '/customer/profile', label: 'My profile', icon: 'bi-person-circle' },
   ],
+  // Day 10: the provider portal is live. `bottom` = also in the phone tab
+  // bar (BottomNav) with this short label; `hidden` = not in the sidebar
+  // (reached from a button), but still gives the page its topbar title.
   PROVIDER: [
-    { to: '/provider', label: 'Overview', icon: 'bi-grid-1x2-fill', end: true },
-    { label: 'Job offers', icon: 'bi-broadcast', soon: true },
-    { label: 'Active job', icon: 'bi-signpost-split', soon: true },
-    { label: 'Earnings', icon: 'bi-cash-stack', soon: true },
-    { label: 'Reviews & badges', icon: 'bi-star-fill', soon: true },
-    { label: 'Documents', icon: 'bi-file-earmark-text', soon: true },
+    { to: '/provider', label: 'Overview', icon: 'bi-grid-1x2-fill', end: true, bottom: 'Home' },
+    { to: '/provider/jobs', label: 'My jobs', icon: 'bi-signpost-split', bottom: 'Jobs' },
+    { to: '/provider/earnings', label: 'Earnings', icon: 'bi-cash-stack', bottom: 'Earnings' },
+    { to: '/provider/reviews', label: 'Reviews & rank', icon: 'bi-star-fill', bottom: 'Reviews' },
+    { to: '/provider/profile', label: 'My profile', icon: 'bi-person-badge', bottom: 'Profile' },
+    { to: '/provider/account', label: 'Account & password', icon: 'bi-shield-lock' },
+    { to: '/provider/onboarding', label: 'Onboarding', icon: 'bi-ui-checks', hidden: true },
   ],
   PARTNER: [
     { to: '/partner', label: 'Overview', icon: 'bi-grid-1x2-fill', end: true },
@@ -49,3 +53,6 @@ export function pageTitle(role, pathname) {
     .sort((a, b) => b.to.length - a.to.length)[0]
   return match?.label ?? null
 }
+
+// Day 10: the links of the phone tab bar (BottomNav) for a role
+export const bottomNavItems = (role) => (NAVIGATION[role] ?? []).filter((item) => item.bottom && item.to)

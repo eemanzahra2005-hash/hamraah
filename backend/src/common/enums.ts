@@ -206,3 +206,14 @@ export enum SosStatus {
   OPEN = 'OPEN',
   RESOLVED = 'RESOLVED',
 }
+
+// ---------- Day 10 ----------
+
+// The documents a provider uploads in the onboarding wizard, one file each.
+// The admin checks them before approving (see ProviderProfile.documents).
+export enum ProviderDocumentType {
+  CNIC_FRONT = 'CNIC_FRONT',
+  CNIC_BACK = 'CNIC_BACK',
+  LICENCE = 'LICENCE', // driving licence
+  PHOTO = 'PHOTO', // profile photo (an image, never a PDF)
+}

@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Hamraah API (Day 9)",
+    "name": "Hamraah API (Day 10)",
     "description": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C\n\nAuth, Users, Vehicles, Emergency Contacts, (Day 3) Partners, Providers and Admin, (Day 4) Requests, and (Day 5) Wallet, Payments, Reviews, Leaderboard, Invoices and Notifications, (Day 6) Weather, SOS and AI, and (Day 9) Live tracking.\n\n1. Start the API (npm run start:dev) and run the seed (npm run seed).\n2. Check the collection variable baseUrl (default http://localhost:4000/api).\n3. Run the folders in order (Auth first): the login requests save the tokens into {{token}}, {{adminToken}}, {{partnerToken}} and {{providerToken}}. The Admin folder needs the Users, Partners and Providers folders to have run first; the Requests folder needs all of them.\n\nEvery request has a status-code test. Login and register are limited to 5 requests per minute, so wait one minute before running the whole collection again.\n\nDay 5: run the new folders after Requests (they reuse its customer, its finished fuel job and Usman). The receipt OCR request uploads postman/sample-fuel-receipt.png: set Postman's working directory to the backend/postman folder (Settings -> General), or pick the file by hand; with newman add --working-dir postman. Run npm run seed first (commission setting, flagged provider Nasir).\n\nRun the whole collection in order with the Collection Runner (or newman). Optional: import Hamraah.postman_environment.json and pick the \"Hamraah (local)\" environment; it only sets baseUrl (the tokens stay collection variables, saved by the login requests).\n\nDay 6: the SOS and AI folders reuse the Requests-folder customer, Usman and the admin. The Weather folder needs no token and no earlier folder (it calls Open-Meteo; without internet it still answers 200 with source \"unavailable\").\n\nDay 9: the Live tracking folder (provider location, route + ETA, the public share-page route, the demo simulation) runs last and reuses the Requests-folder customer, Usman and the admin. Two Payments-folder requests show that the customer may now upload the fuel receipt too.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -4889,6 +4889,11 @@
                   "pm.test('The new request is offered to me, without the OTP', function () {",
                   "    pm.expect(offer).to.be.an('object');",
                   "    pm.expect(JSON.stringify(offer)).to.not.include('\"otp');",
+                  "});",
+                  "pm.test('Day 10: the offer says what I would earn (fuel + commission + mine = price)', function () {",
+                  "    const e = offer.earning;",
+                  "    pm.expect(e.grossAmount).to.be.closeTo(offer.priceEstimate, 0.01);",
+                  "    pm.expect(e.fuelAmount + e.commissionAmount + e.providerAmount).to.be.closeTo(e.grossAmount, 0.01);",
                   "});"
                 ]
               }
@@ -11936,6 +11941,574 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"lat\": 33.7105,\n  \"lng\": 73.0552\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Provider portal (Day 10)",
+      "description": "Day 10: the routes the React provider portal needed: the job history, the dashboard numbers (acceptance rate), the daily earnings chart, the four onboarding documents and the vehicle details. Run after the folders above (Usman = {{providerToken}}, the rejected rider = {{riderToken}}).",
+      "item": [
+        {
+          "name": "Provider: my jobs (paginated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('A page of my jobs, newest first', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.data).to.be.an('array');",
+                  "    pm.expect(body.meta).to.include.keys('total', 'page', 'limit', 'totalPages');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me/jobs?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me",
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Provider: completed jobs, searched",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Only COMPLETED jobs, and no customer phone in the list', function () {",
+                  "    pm.response.json().data.forEach(function (job) {",
+                  "        pm.expect(job.status).to.eql('COMPLETED');",
+                  "        pm.expect(job.customer).to.not.have.property('phone');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me/jobs?status=COMPLETED&search=ICT",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me",
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "COMPLETED"
+                },
+                {
+                  "key": "search",
+                  "value": "ICT"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Provider: my stats (acceptance rate)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Acceptance rate is 0-100 (or null), plus today and the running job', function () {",
+                  "    const body = pm.response.json();",
+                  "    const rate = body.offers.acceptanceRate;",
+                  "    pm.expect(rate === null || (rate >= 0 && rate <= 100)).to.be.true;",
+                  "    pm.expect(body.today.completedJobs).to.be.a('number');",
+                  "    pm.expect(body).to.have.property('activeJob');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me",
+                "stats"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Provider: earnings with daily bars",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('8 daily bars (a rolling week) that add up to the total jobs', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.daily).to.have.lengthOf(8);",
+                  "    const jobs = body.daily.reduce(function (sum, day) { return sum + day.jobs; }, 0);",
+                  "    pm.expect(jobs).to.eql(body.totals.jobs);",
+                  "    pm.expect(body.allTime.netEarnings).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me/earnings?period=week",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me",
+                "earnings"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "week"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{providerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Rejected rider: my jobs (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me/jobs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me",
+                "jobs"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Rider: unknown document type (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Lists the allowed types', function () {",
+                  "    pm.expect(pm.response.json().message).to.include('CNIC_FRONT');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=HamraahBoundary"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me/documents?type=SELFIE",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me",
+                "documents"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "SELFIE"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "--HamraahBoundary\r\nContent-Disposition: form-data; name=\"document\"; filename=\"cnic.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\r\n--HamraahBoundary--\r\n",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Rider: profile photo as a PDF (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('The photo must be an image', function () {",
+                  "    pm.expect(pm.response.json().message).to.include('profile photo');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=HamraahBoundary"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me/documents?type=PHOTO",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me",
+                "documents"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "PHOTO"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "--HamraahBoundary\r\nContent-Disposition: form-data; name=\"document\"; filename=\"photo.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\r\n--HamraahBoundary--\r\n",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Rider: upload the CNIC back (typed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Saved in documents.CNIC_BACK, application PENDING again', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.documents.CNIC_BACK).to.match(/^\\/uploads\\/provider-/);",
+                  "    pm.expect(body.verificationStatus).to.eql('PENDING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=HamraahBoundary"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me/documents?type=CNIC_BACK",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me",
+                "documents"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "CNIC_BACK"
+                }
+              ]
+            },
+            "description": "Day 10: ?type= puts the file in one of the four onboarding slots (CNIC_FRONT, CNIC_BACK, LICENCE, PHOTO). This rider was REJECTED above, so a new document sends the application back to PENDING.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "--HamraahBoundary\r\nContent-Disposition: form-data; name=\"document\"; filename=\"cnic-back.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\r\n--HamraahBoundary--\r\n",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Rider: vehicle details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('The plate is cleaned up like a car plate', function () {",
+                  "    pm.expect(pm.response.json().vehicleNumber).to.eql('ICT-5678');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleNumber\": \"ict 5678\",\n  \"vehicleModel\": \"Honda CD 70 (2022)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Rider: invalid plate (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/providers/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleNumber\": \"12\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

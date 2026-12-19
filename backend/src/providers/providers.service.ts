@@ -147,7 +147,8 @@ export class ProvidersService {
     if (dto.vehicleNumber !== undefined) {
       provider.vehicleNumber = dto.vehicleNumber;
     }
-    if (dto.vehicleModel !== undefined) provider.vehicleModel = dto.vehicleModel;
+    if (dto.vehicleModel !== undefined)
+      provider.vehicleModel = dto.vehicleModel;
 
     await this.providersRepo.save(provider);
     return this.getMine(userId);

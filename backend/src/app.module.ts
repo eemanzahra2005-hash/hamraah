@@ -20,6 +20,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
+import { validateEnv } from './config/env.validation';
 import { databaseNameFor } from './database/database-name';
 import { EmergencyContactsModule } from './emergency-contacts/emergency-contacts.module';
 import { InvoicesModule } from './invoices/invoices.module';
@@ -43,7 +44,9 @@ import { WeatherModule } from './weather/weather.module';
 @Module({
   imports: [
     // Reads backend/.env once. isGlobal = ConfigService can be injected anywhere.
-    ConfigModule.forRoot({ isGlobal: true }),
+    // Day 13: validate = check every setting at startup (config/env.validation.ts);
+    // a missing or wrong value stops the server with a clear list.
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
 
     // PostgreSQL connection. forRootAsync waits for ConfigService (dependency
     // injection) so the values come from .env instead of being hard-coded.

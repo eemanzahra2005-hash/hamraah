@@ -78,7 +78,7 @@ export function ApprovalStatus({ compact = false }) {
     <section className={`card ${styles.statusCard} ${compact ? styles.statusCompact : ''}`} aria-live="polite">
       <div className={styles.statusHead}>
         <span className={`${styles.statusIcon} ${styles[`status${status}`] ?? ''}`} aria-hidden="true">
-          <i className={`bi ${APPROVAL_INFO[status]?.icon ?? 'bi-hourglass-split'}`} />
+          <i className={`bi ${APPROVAL_INFO[status]?.icon ?? 'bi-hourglass-split'}`} aria-hidden="true" />
         </span>
         <div className="min-w-0">
           <ApprovalBadge status={status} />

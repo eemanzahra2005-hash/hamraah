@@ -298,7 +298,9 @@
   width: 5rem;
   height: 5rem;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--hm-navy) 0%, var(--hm-primary) 100%);
+  // --bs-primary (not --hm-primary): white initials need the dark brand blue
+  // in both themes
+  background: linear-gradient(135deg, var(--hm-navy) 0%, var(--bs-primary) 100%);
   color: #fff;
   font-size: 1.75rem;
   font-weight: 800;

@@ -12,7 +12,9 @@ import {
   ApiBody,
   ApiConsumes,
   ApiPayloadTooLargeResponse,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   DOCUMENT_FIELD,
   DOCUMENT_TYPES_LABEL,
@@ -26,9 +28,15 @@ import {
 // - FileInterceptor (Multer) reads ONE file from the multipart field "document".
 //   No storage option = memory storage, so file.buffer is filled in.
 // - Swagger shows a "Choose file" button for the route.
+// - Day 13: at most 15 uploads a minute per IP on each upload route (the
+//   default is 100). An upload costs memory (the file is held in RAM) and
+//   disk space, so it gets a lower limit, like login.
 // applyDecorators combines several decorators into one custom decorator.
+export const DOCUMENT_UPLOAD_LIMIT = { default: { limit: 15, ttl: 60_000 } };
+
 export function DocumentUpload() {
   return applyDecorators(
+    Throttle(DOCUMENT_UPLOAD_LIMIT),
     UseInterceptors(
       FileInterceptor(DOCUMENT_FIELD, {
         limits: { fileSize: MULTER_HARD_LIMIT_BYTES, files: 1 },
@@ -49,6 +57,9 @@ export function DocumentUpload() {
       description: `No file, a file over ${MAX_DOCUMENT_MB} MB, or not ${DOCUMENT_TYPES_LABEL}`,
     }),
     ApiPayloadTooLargeResponse({ description: 'File far too large (Multer)' }),
+    ApiTooManyRequestsResponse({
+      description: 'More than 15 uploads a minute',
+    }),
   );
 }
 

@@ -162,8 +162,15 @@ export default function LeaderboardPage() {
               {data.data.map((row) => (
                 <li key={row.providerId} className={styles.leaderRow}>
                   <div className={styles.requestRow}>
-                    <span className={`${styles.rank} ${MEDAL[row.rank] ?? ''}`} aria-label={`Rank ${row.rank}`}>
-                      {row.rank <= 3 ? <i className="bi bi-trophy-fill" aria-hidden="true" /> : row.rank}
+                    {/* Day 13: aria-label is not allowed on a plain <span>; a
+                        screen reader reads the hidden "Rank 1" text instead */}
+                    <span className={`${styles.rank} ${MEDAL[row.rank] ?? ''}`}>
+                      {row.rank <= 3 ? (
+                        <i className="bi bi-trophy-fill" aria-hidden="true" />
+                      ) : (
+                        <span aria-hidden="true">{row.rank}</span>
+                      )}
+                      <span className="visually-hidden">Rank {row.rank}</span>
                     </span>
                     <div className={styles.rowMain}>
                       <div className={styles.rowTitle}>
@@ -238,7 +245,12 @@ function ProviderReviews({ providerId }) {
             <span>
               <Stars value={review.rating} /> <strong className="ms-1">{review.customerName}</strong>
               {review.service && (
-                <i className={`bi ${serviceStyle(review.service).icon} ms-2 text-muted-hm`} title={review.service} />
+                <i
+                  className={`bi ${serviceStyle(review.service).icon} ms-2 text-muted-hm`}
+                  role="img"
+                  aria-label={review.service}
+                  title={review.service}
+                />
               )}
             </span>
             <span className="small text-muted-hm">{timeAgo(review.createdAt)}</span>

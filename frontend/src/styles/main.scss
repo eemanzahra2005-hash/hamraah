@@ -13,6 +13,7 @@
 @import 'variables';
 @import 'bootstrap/scss/variables';
 @import 'bootstrap/scss/variables-dark';
+@import 'fonts'; // Day 13: the self-hosted Inter variable font (_fonts.scss)
 
 // The brand has no orange: drop it from the colour map, so Bootstrap does not
 // even generate the --bs-orange custom property.
@@ -69,7 +70,11 @@ $colors: map-remove($colors, 'orange');
   --hm-surface-muted: #{$gray-50};
   --hm-border: #{$gray-200};
   --hm-input-border: #{$gray-300};
-  --hm-muted: #{$gray-500};
+  --hm-muted: #{$gray-550};
+  // Day 13 (accessibility): text colours that pass 4.5:1 on cards AND on
+  // their own tinted backgrounds (the plain brand colours do not)
+  --hm-primary-strong: #1d4ed8; // blue text on a light-blue tint
+  --hm-success-text: #15803d; // green text (#16A34A is only 3.3:1 on white)
   --hm-heading: #{$gray-900};
   --hm-topbar-bg: rgba(255, 255, 255, 0.82);
   --hm-skeleton-base: #{$gray-200};
@@ -100,11 +105,18 @@ $colors: map-remove($colors, 'orange');
   // Day 11: navy on the dark navy page is nearly invisible, so charts use
   // a lighter navy-blue in dark mode (still brand blue, never orange)
   --hm-chart-navy: #4a6fa5;
+  // Day 13 (accessibility): royal blue #2563EB on the dark navy page is only
+  // 3.4:1, below the WCAG AA minimum of 4.5:1 for text. In dark mode blue
+  // text, icons and focus rings use a lighter blue (blue-400, about 7:1).
+  // Filled buttons keep the real brand colour (--bs-primary).
+  --hm-primary: #60a5fa;
   --hm-surface: #0d1d36;
   --hm-surface-muted: #0a1830;
   --hm-border: #1d3459;
   --hm-input-border: #284372;
   --hm-muted: #{$gray-400};
+  --hm-primary-strong: #93c5fd;
+  --hm-success-text: #4ade80;
   --hm-heading: #{$gray-50};
   --hm-topbar-bg: rgba(7, 20, 42, 0.8);
   --hm-skeleton-base: #16294a;
@@ -232,6 +244,69 @@ h3,
 
 .badge {
   letter-spacing: 0.02em;
+}
+
+// ---------- Day 13: colour contrast (WCAG AA, 4.5:1 for text) ----------
+// axe-core checked every page in light and dark mode. Bootstrap compiles the
+// theme colours ONCE (from $primary, $danger, ...), so outline buttons and
+// .text-* utilities kept the light-mode colours on the dark navy page,
+// e.g. #2563EB on #0D1D36 is only 3.3:1. Bootstrap reads them from CSS
+// variables, so redefining the variables is enough (no new classes).
+
+// Green TEXT: green-700 in light mode (5:1), green-400 in dark mode.
+// Filled green buttons and badges keep the brand green.
+.text-success {
+  --bs-success-rgb: 21, 128, 61;
+}
+
+[data-bs-theme='dark'] {
+  .text-success {
+    --bs-success-rgb: 74, 222, 128;
+  }
+  .text-primary {
+    --bs-primary-rgb: 96, 165, 250; // blue-400, like the links
+  }
+  .text-danger {
+    --bs-danger-rgb: 248, 113, 113; // red-400
+  }
+
+  .btn-outline-primary {
+    --bs-btn-color: #60a5fa;
+    --bs-btn-border-color: #60a5fa;
+    --bs-btn-hover-color: #{$navy};
+    --bs-btn-hover-bg: #60a5fa;
+    --bs-btn-hover-border-color: #60a5fa;
+    --bs-btn-active-color: #{$navy};
+    --bs-btn-active-bg: #93c5fd;
+    --bs-btn-active-border-color: #93c5fd;
+  }
+  .btn-outline-secondary {
+    --bs-btn-color: #{$gray-300};
+    --bs-btn-border-color: #{$gray-600};
+    --bs-btn-hover-color: #{$navy};
+    --bs-btn-hover-bg: #{$gray-300};
+    --bs-btn-hover-border-color: #{$gray-300};
+    --bs-btn-active-color: #{$navy};
+    --bs-btn-active-bg: #{$gray-200};
+    --bs-btn-active-border-color: #{$gray-200};
+  }
+  .btn-outline-danger {
+    --bs-btn-color: #f87171;
+    --bs-btn-border-color: #f87171;
+    --bs-btn-hover-color: #{$navy};
+    --bs-btn-hover-bg: #f87171;
+    --bs-btn-hover-border-color: #f87171;
+    --bs-btn-active-color: #{$navy};
+    --bs-btn-active-bg: #fca5a5;
+    --bs-btn-active-border-color: #fca5a5;
+  }
+}
+
+// A link inside a sentence must not rely on colour alone (WCAG 1.4.1):
+// next to muted text the blue is hard to tell apart, so it is underlined.
+p a:not(.btn) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 // =============================================================================

@@ -60,9 +60,20 @@
   align-items: flex-start;
   line-height: 1.15;
 
-  // Phones: only the avatar, to save space
+  // Phones: only the avatar, to save space.
+  // Day 13: hidden on SCREEN only (the "visually hidden" trick), not with
+  // display: none. The avatar initials are aria-hidden, so with display: none
+  // the button had no name at all for a screen reader on phones.
   @media (max-width: 575.98px) {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 }
 

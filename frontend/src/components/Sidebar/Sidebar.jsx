@@ -1,4 +1,5 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { useEffect, useRef } from 'react'
 import { NavLink } from 'react-router-dom'
 import { NAVIGATION } from '../../config/navigation'
 import { ROLE_INFO } from '../../config/roles'
@@ -12,15 +13,44 @@ export function Sidebar({ role, open, onClose }) {
   // Day 10: `hidden` links are reached from buttons, not from the sidebar
   const items = (NAVIGATION[role] ?? []).filter((item) => !item.hidden)
 
+  // Day 13 (keyboard): when the drawer opens, focus moves to its close
+  // button and Escape closes it; when it closes, focus goes back to the
+  // button that opened it (the menu button), like a dialog.
+  // onClose is a new function on every render of the layout, so it is kept
+  // in a ref: the effect then depends on `open` only and does not re-run
+  // (and steal the focus) on every render.
+  const closeButton = useRef(null)
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
+  useEffect(() => {
+    if (!open) return undefined
+    const opener = document.activeElement
+    closeButton.current?.focus()
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') onCloseRef.current()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      opener?.focus?.()
+    }
+  }, [open])
+
   return (
     <>
       {/* Dark overlay behind the drawer on phones; click to close */}
       <div className={`${styles.overlay} ${open ? styles.overlayShow : ''}`} onClick={onClose} aria-hidden="true" />
 
-      <aside className={`${styles.sidebar} ${open ? styles.open : ''}`} aria-label="Dashboard navigation">
+      <aside
+        id="dashboard-sidebar"
+        className={`${styles.sidebar} ${open ? styles.open : ''}`}
+        aria-label="Dashboard navigation"
+      >
         <div className={styles.brandRow}>
           <BrandLogo tone="light" to={ROLE_INFO[role]?.home ?? '/'} />
-          <button type="button" className={styles.close} onClick={onClose} aria-label="Close menu">
+          <button type="button" ref={closeButton} className={styles.close} onClick={onClose} aria-label="Close menu">
             <i className="bi bi-x-lg" aria-hidden="true" />
           </button>
         </div>

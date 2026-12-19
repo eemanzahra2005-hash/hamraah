@@ -9,6 +9,7 @@ import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { StatusTimeline } from '../../components/StatusTimeline/StatusTimeline'
 import { DRIVING_STATUSES, STATUS_INFO, TRACKING_STATUSES, isActiveStatus } from '../../config/requestStatus'
 import { useRequestTracking } from '../../hooks/useRequestTracking'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { useToast } from '../../hooks/useToast'
 import { formatDateTime, formatTime } from '../../utils/format'
 import { PROVIDER_VEHICLE_TYPES } from '../../utils/validators'
@@ -28,6 +29,7 @@ const POLL_MS = 15_000 // the endpoint allows 30 calls a minute per visitor
 export default function TrackPage() {
   const { shareToken } = useParams()
   const toast = useToast()
+  useDocumentTitle('Live trip')
   const [state, setState] = useState({ status: 'loading', trip: null, error: null })
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((value) => value + 1), [])

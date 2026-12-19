@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PasswordInput } from '../../components/PasswordInput/PasswordInput'
 import { clearAuthError, login, selectAuth } from '../../features/auth/authSlice'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { useToast } from '../../hooks/useToast'
 import { AuthLayout } from '../../layouts/AuthLayout'
 import { validateLogin } from '../../utils/validators'
@@ -27,6 +28,7 @@ export default function Login() {
   const dispatch = useDispatch()
   const toast = useToast()
   const { status, error, notice } = useSelector(selectAuth)
+  useDocumentTitle('Log in')
   const [form, setForm] = useState({ email: '', password: '' })
   const [touched, setTouched] = useState({})
   const [submitted, setSubmitted] = useState(false)

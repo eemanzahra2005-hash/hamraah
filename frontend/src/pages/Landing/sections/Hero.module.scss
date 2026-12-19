@@ -37,30 +37,31 @@
   }
 }
 
-// Coloured lights: plain circles, made soft with the CSS filter blur()
+// Coloured lights: soft circles made with a radial-gradient.
+// Day 13 (performance): this used to be a solid circle + filter: blur(90px).
+// A big blur is very slow to paint on a phone (Lighthouse measured seconds of
+// main-thread work); a gradient that fades to transparent looks the same and
+// costs almost nothing.
 .light {
   position: absolute;
   border-radius: 50%;
-  filter: blur(90px);
   pointer-events: none;
 }
 
 .lightBlue {
-  width: 480px;
-  height: 480px;
-  top: -140px;
-  right: 6%;
-  background: var(--bs-primary);
-  opacity: 0.45;
+  width: 680px;
+  height: 680px;
+  top: -240px;
+  right: calc(6% - 100px);
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.45) 0%, rgba(37, 99, 235, 0.18) 40%, transparent 70%);
 }
 
 .lightSky {
-  width: 360px;
-  height: 360px;
-  bottom: -160px;
-  left: -80px;
-  background: var(--bs-info);
-  opacity: 0.3;
+  width: 560px;
+  height: 560px;
+  bottom: -260px;
+  left: -180px;
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.32) 0%, rgba(14, 165, 233, 0.12) 40%, transparent 70%);
 }
 
 .inner {
@@ -183,7 +184,10 @@
   padding: var(--hm-space-4) 0;
 }
 
-// Glassmorphism: translucent background + backdrop-filter blur + thin light border
+// Glassmorphism: translucent background + backdrop-filter blur + thin light border.
+// Day 13 (performance): the glass card itself stays still. Moving an element
+// with backdrop-filter forces the browser to re-blur what is behind it on
+// every animation frame; the two small chips below (no blur) still float.
 .glassCard {
   position: relative;
   padding: var(--hm-space-3);
@@ -195,7 +199,6 @@
     0 40px 80px -30px rgba(0, 0, 0, 0.7),
     inset 0 1px 0 rgba(255, 255, 255, 0.15);
   color: #fff;
-  animation: float 6s ease-in-out infinite;
 }
 
 .cardHead,
@@ -213,8 +216,9 @@
   border-radius: var(--hm-radius);
   background: linear-gradient(135deg, var(--bs-primary), var(--bs-info));
   font-size: 1.25rem;
-  // CSS filter: glow under the icon
-  filter: drop-shadow(0 8px 16px rgba(37, 99, 235, 0.5));
+  // Glow under the icon. Day 13: box-shadow, not filter: drop-shadow (same
+  // look on a rounded square, much cheaper to paint)
+  box-shadow: 0 8px 16px rgba(37, 99, 235, 0.5);
 }
 
 .cardTitle {

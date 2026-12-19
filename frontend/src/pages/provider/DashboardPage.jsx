@@ -114,7 +114,7 @@ export default function DashboardPage() {
                 {toggling ? (
                   <span className="spinner-border spinner-border-sm" />
                 ) : (
-                  <i className={`bi ${isOnline ? 'bi-broadcast' : 'bi-power'}`} />
+                  <i className={`bi ${isOnline ? 'bi-broadcast' : 'bi-power'}`} aria-hidden="true" />
                 )}
               </span>
             </span>
@@ -243,7 +243,7 @@ function CurrentJob({ activeJob, isOnline, loading }) {
         aria-live="polite"
       >
         <span className={dashboard.activeIcon} aria-hidden="true">
-          <i className={`bi ${style.icon}`} />
+          <i className={`bi ${style.icon}`} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-grow-1">
           <div className="d-flex flex-wrap align-items-center gap-2">
@@ -270,7 +270,7 @@ function CurrentJob({ activeJob, isOnline, loading }) {
       {isOnline ? (
         <div className={styles.waiting} role="status">
           <span className={styles.radar} aria-hidden="true">
-            <i className="bi bi-broadcast" />
+            <i className="bi bi-broadcast" aria-hidden="true" />
           </span>
           <div>
             <strong>Waiting for job offers…</strong>

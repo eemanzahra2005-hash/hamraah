@@ -79,7 +79,7 @@ export default function ReceiptsPage() {
             onClick={() => update({ receipt: item.value, id: '' })}
           >
             {item.label}
-            {counts && <span className="ms-1 opacity-75">({formatNumber(counts[item.value] ?? 0)})</span>}
+            {counts && <span className="ms-1">({formatNumber(counts[item.value] ?? 0)})</span>}
           </button>
         ))}
       </div>

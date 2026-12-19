@@ -3,13 +3,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
 import { BrowserRouter } from 'react-router-dom'
+// Day 13 (PWA): start listening for "beforeinstallprompt" straight away;
+// the browser fires it only once, possibly before React has rendered.
+import './pwa/installPrompt'
 
-// Inter font, self-hosted (no request to Google Fonts): only the weights we use
-import '@fontsource/inter/400.css'
-import '@fontsource/inter/500.css'
-import '@fontsource/inter/600.css'
-import '@fontsource/inter/700.css'
-import '@fontsource/inter/800.css'
+// Day 13: the Inter font is now ONE variable font file, declared in
+// styles/_fonts.scss (self-hosted, no request to Google Fonts)
 // Bootstrap Icons font (<i className="bi bi-fuel-pump-fill" />)
 import 'bootstrap-icons/font/bootstrap-icons.css'
 // Our customised Bootstrap + design tokens (Sass, compiled by Vite)

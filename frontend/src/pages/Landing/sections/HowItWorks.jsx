@@ -31,7 +31,10 @@ export function HowItWorks() {
   return (
     <section id="how-it-works" className={styles.section} aria-labelledby="how-title">
       <div className="container">
-        <div className="row g-5 align-items-start">
+        {/* Day 13: a small gutter on phones. A row's negative margin is half the
+            gutter; g-4/g-5 (2-3 rem here) is wider than the container's padding and
+            made the page scroll sideways at 360 px. */}
+        <div className="row g-3 g-lg-5 align-items-start">
           <div className="col-lg-5">
             <div className={styles.intro}>
               <span className="eyebrow">

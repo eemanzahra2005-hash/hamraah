@@ -1,9 +1,8 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 // Day 5: names shared by the Socket.io gateway and the services that emit.
 
-// The React app (Vite dev server). Used for CORS by both the REST API
-// (main.ts) and the Socket.io gateway.
-export const FRONTEND_ORIGIN = 'http://localhost:5173';
+// Day 13: the allowed frontend origins (CORS) moved to CORS_ORIGINS in
+// .env (config/cors-origins.ts), used by the REST API and Socket.io.
 
 // Events the server sends to the browser
 export const WS_EVENTS = {

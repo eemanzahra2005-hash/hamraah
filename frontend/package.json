@@ -7,11 +7,14 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "format": "prettier --write \"src/**/*.{js,jsx,scss}\"",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "generate-pwa-assets": "pwa-assets-generator"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.2",
+    "@fontsource-variable/inter": "^5.3.2",
     "@reduxjs/toolkit": "^2.16.0",
     "axios": "^1.22.0",
     "bootstrap": "^5.3.9",
@@ -22,16 +25,25 @@
     "react-leaflet": "^5.0.0",
     "react-redux": "^9.3.1",
     "react-router-dom": "^7.18.7",
-    "socket.io-client": "^4.8.4"
+    "socket.io-client": "^4.8.4",
+    "workbox-window": "^7.4.1"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
     "oxlint": "^1.97.0",
     "prettier": "^3.10.3",
     "sass": "^1.109.0",
-    "vite": "^8.4.3"
+    "vite": "^8.4.3",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
   },
   "description": "Hamraah - AI Road Companion (React frontend)",
   "author": "Syeda Eeman Zahra | 242762 | BSCS-V-C"

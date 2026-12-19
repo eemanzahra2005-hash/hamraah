@@ -3,8 +3,11 @@ import { useEffect } from 'react'
 import { useDispatch } from 'react-redux'
 import { useLocation } from 'react-router-dom'
 import { tokenStorage } from './api/tokenStorage'
+import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary'
 import { OfflineBanner } from './components/OfflineBanner/OfflineBanner'
+import { PwaPrompts } from './components/PwaPrompts/PwaPrompts'
 import { fetchMe } from './features/auth/authSlice'
+import ServerError from './pages/ServerError/ServerError'
 import { AppRoutes } from './routes/AppRoutes'
 
 // Root component.
@@ -12,6 +15,9 @@ import { AppRoutes } from './routes/AppRoutes'
 //    who they belong to (GET /auth/me). Protected pages wait for the answer.
 // 2. Scroll to the top when the page changes (React Router does not).
 // 3. Offline banner + every route.
+// 4. Day 13: an ErrorBoundary around every route (a crash shows the friendly
+//    500 page instead of a white screen; changing the URL clears it) and the
+//    PWA prompts (install, "new version available").
 export default function App() {
   const dispatch = useDispatch()
   const { pathname } = useLocation()
@@ -35,7 +41,10 @@ export default function App() {
         Skip to content
       </a>
       <OfflineBanner />
-      <AppRoutes />
+      <PwaPrompts />
+      <ErrorBoundary resetKey={pathname} fallback={({ error }) => <ServerError error={error} />}>
+        <AppRoutes />
+      </ErrorBoundary>
     </>
   )
 }

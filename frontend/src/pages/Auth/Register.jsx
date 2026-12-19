@@ -10,6 +10,7 @@ import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { serviceStyle } from '../../config/services'
 import { clearAuthError, register, selectAuth } from '../../features/auth/authSlice'
 import { useGeolocation } from '../../hooks/useGeolocation'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { useToast } from '../../hooks/useToast'
 import { AuthLayout } from '../../layouts/AuthLayout'
 import {
@@ -95,6 +96,7 @@ export default function Register() {
   const toast = useToast()
   const { status, error } = useSelector(selectAuth)
   const [searchParams] = useSearchParams()
+  useDocumentTitle('Create an account')
 
   // ?role=PROVIDER (from the landing page CTA) preselects the role
   const roleParam = searchParams.get('role')?.toUpperCase()

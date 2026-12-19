@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Hamraah API (Day 12)",
-    "description": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C\n\nAuth, Users, Vehicles, Emergency Contacts, (Day 3) Partners, Providers and Admin, (Day 4) Requests, and (Day 5) Wallet, Payments, Reviews, Leaderboard, Invoices and Notifications, (Day 6) Weather, SOS and AI, and (Day 9) Live tracking.\n\n1. Start the API (npm run start:dev) and run the seed (npm run seed).\n2. Check the collection variable baseUrl (default http://localhost:4000/api).\n3. Run the folders in order (Auth first): the login requests save the tokens into {{token}}, {{adminToken}}, {{partnerToken}} and {{providerToken}}. The Admin folder needs the Users, Partners and Providers folders to have run first; the Requests folder needs all of them.\n\nEvery request has a status-code test. Login and register are limited to 5 requests per minute, so wait one minute before running the whole collection again.\n\nDay 5: run the new folders after Requests (they reuse its customer, its finished fuel job and Usman). The receipt OCR request uploads postman/sample-fuel-receipt.png: set Postman's working directory to the backend/postman folder (Settings -> General), or pick the file by hand; with newman add --working-dir postman. Run npm run seed first (commission setting, flagged provider Nasir).\n\nRun the whole collection in order with the Collection Runner (or newman). Optional: import Hamraah.postman_environment.json and pick the \"Hamraah (local)\" environment; it only sets baseUrl (the tokens stay collection variables, saved by the login requests).\n\nDay 6: the SOS and AI folders reuse the Requests-folder customer, Usman and the admin. The Weather folder needs no token and no earlier folder (it calls Open-Meteo; without internet it still answers 200 with source \"unavailable\").\n\nDay 9: the Live tracking folder (provider location, route + ETA, the public share-page route, the demo simulation) runs last and reuses the Requests-folder customer, Usman and the admin. Two Payments-folder requests show that the customer may now upload the fuel receipt too.\n\nDay 12: the Warning lights folder runs last (reuses the Requests-folder customer and Usman). Its scan uploads postman/sample-dashboard.jpg (same working-directory rule as the receipt). Without a trained model or without the ML service the scan answers 503 and the test accepts that.",
+    "name": "Hamraah API (Day 13)",
+    "description": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C\n\nAuth, Users, Vehicles, Emergency Contacts, (Day 3) Partners, Providers and Admin, (Day 4) Requests, and (Day 5) Wallet, Payments, Reviews, Leaderboard, Invoices and Notifications, (Day 6) Weather, SOS and AI, and (Day 9) Live tracking, (Day 10-11) the provider, partner and admin portals, (Day 12) Warning lights and (Day 13) Security.\n\n1. Start the API (npm run start:dev) and run the seed (npm run seed).\n2. Check the collection variable baseUrl (default http://localhost:4000/api).\n3. Run the folders in order (Auth first): the login requests save the tokens into {{token}}, {{adminToken}}, {{partnerToken}} and {{providerToken}}. The Admin folder needs the Users, Partners and Providers folders to have run first; the Requests folder needs all of them.\n\nEvery request has a status-code test. Login and register are limited to 5 requests per minute, so wait one minute before running the whole collection again.\n\nDay 5: run the new folders after Requests (they reuse its customer, its finished fuel job and Usman). The receipt OCR request uploads postman/sample-fuel-receipt.png: set Postman's working directory to the backend/postman folder (Settings -> General), or pick the file by hand; with newman add --working-dir postman. Run npm run seed first (commission setting, flagged provider Nasir).\n\nRun the whole collection in order with the Collection Runner (or newman). Optional: import Hamraah.postman_environment.json and pick the \"Hamraah (local)\" environment; it only sets baseUrl (the tokens stay collection variables, saved by the login requests).\n\nDay 6: the SOS and AI folders reuse the Requests-folder customer, Usman and the admin. The Weather folder needs no token and no earlier folder (it calls Open-Meteo; without internet it still answers 200 with source \"unavailable\").\n\nDay 9: the Live tracking folder (provider location, route + ETA, the public share-page route, the demo simulation) runs last and reuses the Requests-folder customer, Usman and the admin. Two Payments-folder requests show that the customer may now upload the fuel receipt too.\n\nDay 12: the Warning lights folder runs last (reuses the Requests-folder customer and Usman). Its scan uploads postman/sample-dashboard.jpg (same working-directory rule as the receipt). Without a trained model or without the ML service the scan answers 503 and the test accepts that.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -198,6 +198,10 @@
     {
       "key": "detectorStatus",
       "value": ""
+    },
+    {
+      "key": "frontendOrigin",
+      "value": "http://localhost:5173"
     }
   ],
   "item": [
@@ -14155,6 +14159,196 @@
                 }
               ]
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Security (Day 13)",
+      "description": "Day 13 hardening: helmet security headers, CORS origins from CORS_ORIGINS in .env (default http://localhost:5173, the {{frontendOrigin}} variable), and the global ValidationPipe (whitelist + forbidNonWhitelisted). Uses {{reqCustomerToken}} from the Requests folder.",
+      "item": [
+        {
+          "name": "Security headers on an API answer (helmet)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('helmet headers are present', function () {",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "    pm.expect(pm.response.headers.get('X-Frame-Options')).to.eql('SAMEORIGIN');",
+                  "    pm.expect(pm.response.headers.get('Content-Security-Policy')).to.include(\"default-src 'self'\");",
+                  "});",
+                  "pm.test('the server software is not advertised (no X-Powered-By)', function () {",
+                  "    pm.expect(pm.response.headers.has('X-Powered-By')).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "helmet adds headers that make the browser stricter: nosniff (never guess a file type), X-Frame-Options and a Content-Security-Policy (no clickjacking, only our own scripts), and it removes X-Powered-By: Express."
+          }
+        },
+        {
+          "name": "CORS: the frontend origin may read answers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Access-Control-Allow-Origin is the frontend', function () {",
+                  "    pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.eql(pm.collectionVariables.get('frontendOrigin'));",
+                  "    pm.expect(pm.response.headers.get('Access-Control-Allow-Credentials')).to.eql('true');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-types"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "A browser sends an Origin header with every cross-origin call. The API answers with Access-Control-Allow-Origin only for origins listed in CORS_ORIGINS."
+          }
+        },
+        {
+          "name": "CORS: another website gets no CORS header",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 (CORS is enforced by the browser)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('no Access-Control-Allow-Origin for an unknown origin', function () {",
+                  "    pm.expect(pm.response.headers.has('Access-Control-Allow-Origin')).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "https://evil.example"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service-types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service-types"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "The server still answers (Postman is not a browser), but without the CORS header a browser on https://evil.example cannot read the answer."
+          }
+        },
+        {
+          "name": "A customer cannot send role: ADMIN (400, forbidNonWhitelisted)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('the unknown field is named, no stack trace', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.message).to.include('property role should not exist');",
+                  "    pm.expect(Object.keys(body).sort()).to.eql(['message', 'path', 'statusCode', 'timestamp']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Islamabad\",\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The global ValidationPipe has whitelist + forbidNonWhitelisted: a field that is not in UpdateProfileDto is refused with 400, so nobody can give themselves a new role. Error answers always have exactly statusCode, message, path and timestamp."
           }
         }
       ]

@@ -29,8 +29,12 @@
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 0.625rem;
-  // CSS filter: a soft blue glow that follows the rounded shape of the SVG
-  filter: drop-shadow(0 4px 10px rgba(37, 99, 235, 0.45));
+  // A soft blue glow. Day 13 (performance): box-shadow instead of
+  // filter: drop-shadow. The logo is a rounded square, so a box-shadow with
+  // the same border-radius looks identical, but the browser draws it in one
+  // step instead of rendering the SVG off-screen and blurring a copy of it
+  // (the logo is on every page, so this saves paint work everywhere).
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.45);
   transition: transform 0.25s ease;
 }
 

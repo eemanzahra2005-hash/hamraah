@@ -91,7 +91,7 @@ function OfferDialog({ offer, myPosition, onAccept, onReject, onExpire }) {
           <div className={`modal-content border-0 ${styles.offer}`}>
             <div className={styles.offerHead}>
               <span className={styles.offerIcon} style={{ '--service-colour': style.color }} aria-hidden="true">
-                <i className={`bi ${style.icon}`} />
+                <i className={`bi ${style.icon}`} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-grow-1">
                 <span className={styles.offerEyebrow}>New job offer</span>

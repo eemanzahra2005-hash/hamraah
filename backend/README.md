@@ -84,7 +84,17 @@ The API runs at **http://localhost:4000/api**, and the Swagger docs are at **htt
 | `GEMINI_API_KEY` | empty | Day 6, optional. Empty = voice intent uses the offline keyword rules. With a key (free from aistudio.google.com) the sentence is sent to Google Gemini. |
 | `GEMINI_MODEL` | `gemini-flash-latest` | Day 6, optional. The Gemini model name, in case Google renames its models. |
 | `DEMO_MODE` | `false` | Day 9, optional (default `false`). `false`: only an ADMIN may start the live-tracking demo simulation. `true`: the request's customer and assigned provider may start it too (for a viva or a demo). Keep it `false` on a real server. |
+| `NODE_ENV` | empty | Day 13, optional: `development`, `production` or `test`. In `production` a 500 answer says only "Something went wrong on the server" (the real error is only in the log), and both JWT secrets must be 32+ characters and must not contain `change_me`. |
+| `CORS_ORIGINS` | `http://localhost:5173` | Day 13, optional. Comma-separated frontend addresses that may call the API and open a Socket.io connection (e.g. `http://localhost:5173,http://localhost:4173` to also allow `npm run preview`). Each must be a plain `http(s)://host:port` with no path. |
 | `ML_SERVICE_URL` | `http://localhost:8000` | Day 12, optional. Address of the Python warning-light detector (`../ml-service`). Empty, or the service not running = the scan route answers **503 "detector unavailable"** and every other route still works. |
+
+**Day 13: the `.env` is checked at startup** (`src/config/env.validation.ts`, the `validate` option of `ConfigModule`). A missing `DB_HOST`, a `DB_PORT` that is not a number, two equal JWT secrets, an unknown `ROUTING_PROVIDER` or a bad `CORS_ORIGINS` entry stops the API **before** it connects to the database, with one line per problem:
+
+```
+Error: Invalid settings in backend/.env:
+  - DB_PORT must be a whole number, e.g. 5432
+  - JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different
+```
 
 ## API at a glance (all 99 routes)
 
@@ -1049,6 +1059,17 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 - **Flagged:** `GET /api/admin/providers?flagged=true` lists Nasir.
 - Running the seed again adds no second payment, earning, review or wallet line.
 
+## Security (Day 13)
+
+| What | How |
+|---|---|
+| Security headers | **helmet** (`src/common/security-headers.ts`, applied in `configureApp()`): `Content-Security-Policy`, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `Referrer-Policy`, and no `X-Powered-By`. The `/uploads` files get a second rule set: the frontend (another port) may show them in its document viewer, but no other site may frame them |
+| CORS from `.env` | `CORS_ORIGINS` (`src/config/cors-origins.ts`) is the one list used by `enableCors()` **and** by Socket.io (`CorsIoAdapter`), so the REST API and the live connection always allow the same sites |
+| Validation | Global `ValidationPipe` with `whitelist` + `forbidNonWhitelisted` + `transform` (since Day 1): an unknown field such as `role` is a **400**, not silently saved |
+| No stack traces | `AllExceptionsFilter` never puts a stack in the answer; with `NODE_ENV=production` a 500 says only "Something went wrong on the server" and the details go to the log |
+| Settings checked at startup | `validateEnv()` (class-validator on the `.env` values): a wrong setting stops the app at once with a clear message instead of failing later on the first request |
+| Rate limits | login and the 3 register routes 5/min, refresh 10/min (Day 2), **document uploads 15/min** (Day 13, `DOCUMENT_UPLOAD_LIMIT` in `@DocumentUpload()`), fuel receipt 10/min, scan 10/min, everything else 100/min (`ThrottlerGuard`, per route and IP) |
+
 ## Scripts
 
 | Command | What it does |
@@ -1057,13 +1078,13 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `npm run db:create` | Create `hamraah_db` if it does not exist |
 | `npm run seed` | Build, then seed demo data (idempotent) |
 | `npm run build` | Compile to `dist/` |
-| `npm test` | 464 unit tests (no database, no internet) |
-| `npm run test:e2e` | Day 6: 62 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11, 5 from Day 12, 1 from Day 12B) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL). Day 12: a small fake ML service is started inside the test, so Python is not needed |
+| `npm test` | 482 unit tests (no database, no internet) |
+| `npm run test:e2e` | Day 6: 67 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11, 5 from Day 12, 1 from Day 12B, 5 from Day 13) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL). Day 12: a small fake ML service is started inside the test, so Python is not needed |
 | `npm run lint` / `npm run format` | oxlint / Prettier |
 
 ## Tests
 
-`npm test` runs **464** unit tests in 45 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12, 15 from Day 12B). No database and no internet are needed. `npm run test:e2e` runs 62 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
+`npm test` runs **482** unit tests in 48 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12, 15 from Day 12B, 18 from Day 13). No database and no internet are needed. `npm run test:e2e` runs 67 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -1120,6 +1141,9 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `src/warning-lights/http-ml.service.spec.ts` | Day 12 with a mocked `fetch`: the photo goes as multipart field `file`; Python's 503 = MODEL_NOT_TRAINED, 400 / 415 = BAD_IMAGE with the reason; down, 500 or nonsense JSON = UNAVAILABLE; `/health` → READY with classes; `sanitisePrediction()` drops broken rows and clamps boxes and confidence; the `useFactory` picks the HTTP class only when `ML_SERVICE_URL` has a value; the fallback never throws |
 | `src/warning-lights/warning-lights.service.spec.ts` | Day 12 with a mocked `ML_SERVICE` and repository, the real JSON and the rules as `AI_PROVIDER`: worst light first and saved; the same light twice = one card with the best confidence; an unknown class gets the safe default; seat belt = nothing to book; a tyre light = TYRE / LOW_PRESSURE; nothing found is still saved; not trained / down = **503** and nothing saved; an unreadable photo = **400**; history only has my scans |
 | `src/ai/warning-explanation.spec.ts` | Day 12 explanation: the rules' text for one, several and no lights; Gemini's text is cleaned of markdown, cut at a full sentence, and **refused** when a STOP_NOW light was found but it does not say to stop; Gemini gets only the light facts; any Gemini failure falls back to the rules |
+| `src/config/env.validation.spec.ts` | Day 13 **startup check of `.env`**: a valid `.env` passes unchanged; every missing required setting is listed in one error; ports must be whole numbers from 1 to 65535; `NODE_ENV`, `ROUTING_PROVIDER` and `DEMO_MODE` must be one of their choices; `ML_SERVICE_URL` is empty or an http(s) URL; a CORS entry with a path is refused; the two JWT secrets must differ; `production` refuses short or `change_me` secrets; an empty `DB_PASSWORD=` is allowed, a missing one is not |
+| `src/config/cors-origins.spec.ts` | Day 13: `CORS_ORIGINS` split on commas, spaces and trailing slashes removed, duplicates dropped, the default when empty; `isValidOrigin()` refuses paths, other protocols and text that is not a URL |
+| `src/common/filters/all-exceptions.filter.spec.ts` | Day 13 **error answers**: an unexpected error is a 500 with a generic message and **no stack**; a 4xx keeps its message; our own 500 shows its message in development but not in `production`; a 503 (detector offline) keeps its friendly text |
 
 ### End-to-end tests (Day 6)
 
@@ -1147,12 +1171,13 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | 10. Provider portal (Day 10) | `GET /providers/me/jobs` (+ `?status=COMPLETED` and `?search=`), **403** for a PENDING provider on jobs and stats; `GET /providers/me/stats` (today, acceptance rate, no active job); earnings `daily` bars add up to the totals; typed documents: **400** for an unknown `type`, **400** for a PDF photo, 201 for `CNIC_FRONT`; `PATCH /providers/me` cleans the plate |
 | 11. Partner and admin portals (Day 11) | Job filters for provider and partner (`?service=fuel`, dates; **400** when `from` is after `to`); the partner downloads its rider's invoice (PDF), another partner gets **403**; partner `daily` earnings add up; a PENDING partner reads and edits its business (**400** for a pump without FUEL) but gets **403** on its providers; settings: 9 keys, **400** for 5 PKR, **403** for a customer, 300 PKR/litre shows in the next quote (3 L = 900), then put back; service prices (**400** for `PIZZA`); the dashboard; admin cancel of an accepted request (live list without phones, **403** for the customer, fee 0, **409** the second time); admin reviews |
 | 12. Warning-light detector (Day 12) | A fake ML service (`node:http`, a random free port) stands in for Python, so the real `HttpMlService` is used. Status MODEL_NOT_TRAINED, **403** for a provider; the guide has 14 lights; `ParseFilePipe`: **400** for no photo, for a text file named `.png` and for a photo over 5 MB, **403** for a provider (the fake service never receives these); not trained → **503** and nothing saved; trained → **201** with COOLANT_TEMPERATURE (STOP_NOW) first, LOW_FUEL second, the fake digit box "7" dropped (Day 12B), MECHANIC / OVERHEATING suggested, the rules' explanation; the customer's history has the scan, another customer's is empty |
+| 13. Hardening (Day 13) | helmet headers on `/api/health` (CSP, `X-Frame-Options`, `nosniff`, no `X-Powered-By`); a real PDF in `/uploads` may be shown in the frontend's `<iframe>` (`Cross-Origin-Resource-Policy: cross-origin`, CSP `frame-ancestors` with the `CORS_ORIGINS`); CORS answers the allowed origin and not an unknown one, and a preflight gets **204**; **400** "property role should not exist" when a customer tries to make themselves ADMIN; an error body has exactly `statusCode`, `message`, `path`, `timestamp` |
 
-All 62 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
+All 67 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **270 requests in 21 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, from Day 10 **Provider portal**, and from Day 11 **Partner and admin portals** (22: job filters, daily earnings, business services, settings with a quote at the new fuel price, service prices, dashboard, live list, admin cancel, reviews), and from Day 12 **Warning lights** (7). Day 11 also changed three older requests on purpose: a PENDING partner now gets **200** on `GET /partners/me` (its status screen) and **403** on `/partners/me/providers`, and the rider's partner gets the invoice (**200**).
+Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **274 requests in 22 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, from Day 10 **Provider portal**, and from Day 11 **Partner and admin portals** (22: job filters, daily earnings, business services, settings with a quote at the new fuel price, service prices, dashboard, live list, admin cancel, reviews), from Day 12 **Warning lights** (7), and from Day 13 **Security** (4: helmet headers, CORS for the frontend and for an unknown site, and the 400 for an extra `role` field). Day 11 also changed three older requests on purpose: a PENDING partner now gets **200** on `GET /partners/me` (its status screen) and **403** on `/partners/me/providers`, and the rider's partner gets the invoice (**200**).
 
 **Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 12, with the ML service running) had **270 requests, 412 assertions, 0 failures, 0 skipped**:
 
@@ -1195,7 +1220,7 @@ backend/
 ├── uploads/                  # Day 3: uploaded documents and (Day 5) receipt photos (git-ignored), served at /uploads
 ├── invoices/                 # Day 5: a copy of every PDF invoice (git-ignored)
 ├── postman/                  # Hamraah.postman_collection.json, (Day 5) sample-fuel-receipt.png, (Day 6) Hamraah.postman_environment.json, (Day 12) sample-dashboard.jpg
-├── test/                     # Day 6: app.e2e-spec.ts (supertest, 62 tests by Day 12B) and jest-e2e.json
+├── test/                     # Day 6: app.e2e-spec.ts (supertest, 67 tests by Day 13) and jest-e2e.json
 └── src/
     ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (25 tags), port
     ├── app.setup.ts          # Day 6: the /api prefix and the global ValidationPipe, shared by main.ts and the e2e test
@@ -1503,6 +1528,21 @@ The model trained in Colab is in `../ml-service/models`; the backend only needed
 | Testing | 15 new unit tests: every warning-light class of the trained model maps to its own light, the digits are ignored, and a **guard test** reads `../ml-service/models/classes.json` so a retrained model with an unknown class name fails the build. e2e: the fake ML service now also returns a digit box, which the API must drop (62 e2e). Newman with the real model: 270 requests, 412 assertions, 0 failures |
 | Testing (fix) | The Day 11 e2e date-filter test built "today" in UTC; the server reads Pakistan dates, so it failed every night from 00:00 to 05:00 PKT. It now uses `pktDateKey()` |
 
+## Course outline coverage (Day 13)
+
+Day 13 hardened the API. No route or table changed, so the frontend needed nothing new:
+
+| Course topic | Where it is used |
+|---|---|
+| Middleware | helmet as Express middleware: `securityHeaders()` picks one of two helmet rule sets by path (`/uploads/` or the API) |
+| Configuration | `ConfigModule.forRoot({ validate: validateEnv })`; `EnvironmentVariables` is a class with class-validator decorators, the same tool as the DTOs, plus cross-field rules (`crossFieldProblems()`); new `NODE_ENV` and `CORS_ORIGINS` in `.env.example` |
+| Exception filters | `AllExceptionsFilter` now gets `ConfigService` injected (it is registered with `APP_FILTER`, so DI works) and hides 500 details in production |
+| WebSockets | `CorsIoAdapter extends IoAdapter` (inheritance + `override`): the gateway no longer reads the origin itself |
+| Custom decorators | `@DocumentUpload()` now also applies `@Throttle(DOCUMENT_UPLOAD_LIMIT)` and documents the 429 in Swagger |
+| Security | helmet, CORS list, whitelist validation, no stack traces, rate limits (see [Security (Day 13)](#security-day-13)) |
+| Testing | 18 new unit tests (env validation, CORS parsing, the filter), 5 new e2e tests (headers, uploads, CORS, extra field, error shape), Postman folder **Security** (4); full run 274 requests, 421 assertions, 0 failures |
+| Clean code | Prettier and oxlint on the whole backend; no `console.log` left in `src/` |
+
 ## Course outline coverage (full backend)
 
 The whole backend in one table: each course topic, where to find it, and the day it was added.
@@ -1516,7 +1556,7 @@ The whole backend in one table: each course topic, where to find it, and the day
 | Custom providers and **injection tokens** | 7 tokens (see [Injection tokens](#injection-tokens)): `useClass` for `PRICING_STRATEGY`, `PAYMENT_GATEWAY`, `OCR_SERVICE`, `WEATHER_SERVICE`; `useFactory` for `ROUTING_SERVICE`, `AI_PROVIDER` and (Day 12) `ML_SERVICE`; `useValue` fakes in the tests; `APP_GUARD`, `APP_FILTER`, `APP_INTERCEPTOR` | 2, 4-6, 12 |
 | DTOs and validation | Global `ValidationPipe` (whitelist, forbidNonWhitelisted, transform); mapped types (`PartialType`, `PickType`, `IntersectionType`) and DTO inheritance; nested and **polymorphic** `details`; `@ValidateIf`; a custom validator `@IsInServiceArea` | 1-6 |
 | Pipes | `ValidationPipe`, `ParseUUIDPipe`, `ParseEnumPipe`, `ParseFloatPipe`, `ParseFilePipe` (size and real file type), and the custom `ParseCoordinatePipe` | 1-6 |
-| Middleware | `LoggerMiddleware`: method, URL, status and time of every request, to `logs/app.log` | 1 |
+| Middleware | `LoggerMiddleware`: method, URL, status and time of every request, to `logs/app.log`; (Day 13) helmet security headers | 1, 13 |
 | Guards | 4 global guards in order: `ThrottlerGuard` (429), `JwtAuthGuard` (401), `RolesGuard` (403), `ApprovedGuard` (403 while PENDING); `Reflector` reads method and class metadata | 2-3 |
 | Authentication and authorization | JWT access (15 min) and refresh (7 days) tokens with rotation and logout; bcrypt hashes; 4 roles; ownership checks in the services; a socket login check | 2, 5 |
 | Custom decorators | `@Public()`, `@Roles()`, `@RequireApproved()` (`SetMetadata`), `@CurrentUser()` (`createParamDecorator`), `@DocumentUpload()` (`applyDecorators`) | 2-3 |
@@ -1530,12 +1570,12 @@ The whole backend in one table: each course topic, where to find it, and the day
 | WebSockets | Socket.io `RealtimeGateway`: JWT check before connecting, rooms `user:<id>`, `request:<id>` and `admins`, events after the transaction commits | 5-6 |
 | Outside APIs | `fetch` with a timeout and a fallback: OSRM (roads), Open-Meteo (weather), Gemini (AI), (Day 12) our own Python ML service | 4, 6, 12 |
 | AI | Voice intent (Gemini structured output or offline keyword rules), OCR of fuel receipts (Tesseract), (Day 12) warning-light detection (YOLOv8 → ONNX, in `../ml-service`) with a checked Gemini explanation | 5-6, 12 |
-| Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`, `ML_SERVICE_URL`) | 1-6, 12 |
-| Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated | 2-6 |
+| Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`, `ML_SERVICE_URL`); (Day 13) the whole `.env` validated at startup, `CORS_ORIGINS`, `NODE_ENV` | 1-6, 12-13 |
+| Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated; (Day 13) helmet, CORS from `.env`, settings checked at startup, no 500 details in production | 2-6, 13 |
 | API documentation | Swagger UI at `/api/docs`: 25 tags with descriptions (Day 9: Live tracking, Day 12: Warning lights), bearer login, examples and response schemas | 1-6, 9, 12 |
-| Unit testing | Jest: 464 tests in 45 files (Day 12B), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
-| End-to-end testing | supertest: 62 tests on the real app and a separate database (Day 12: with a fake ML server) | 6, 8-12 |
-| API testing | Postman: 270 requests in 21 folders, an environment file, 412 assertions (Day 12), runnable with the Collection Runner or Newman | 2-6, 8 |
+| Unit testing | Jest: 482 tests in 48 files (Day 13), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
+| End-to-end testing | supertest: 67 tests on the real app and a separate database (Day 12: with a fake ML server; Day 13: headers and CORS) | 6, 8-13 |
+| API testing | Postman: 274 requests in 22 folders, an environment file, 421 assertions (Day 13), runnable with the Collection Runner or Newman | 2-6, 8 |
 
 ## Notes
 

@@ -27,5 +27,6 @@ export const DOCUMENT_EXTENSIONS: Record<string, string> = {
   'image/webp': '.webp',
   'application/pdf': '.pdf',
 };
-export const DOCUMENT_TYPES_REGEX = /^(image\/(jpeg|png|webp)|application\/pdf)$/;
+export const DOCUMENT_TYPES_REGEX =
+  /^(image\/(jpeg|png|webp)|application\/pdf)$/;
 export const DOCUMENT_TYPES_LABEL = 'JPG, PNG, WEBP or PDF';

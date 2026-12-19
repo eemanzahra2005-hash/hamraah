@@ -1,4 +1,6 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// Day 13: shared by the 404 (NotFound) and the 500 (ServerError) pages
+// (moved here from NotFound.module.scss)
 
 .page {
   display: flex;
@@ -41,8 +43,11 @@
   font-size: 0.8em;
   animation: roll 3s linear infinite;
   -webkit-text-fill-color: currentColor;
-  // CSS filter: soft shadow that follows the round icon
-  filter: drop-shadow(0 10px 14px rgba(11, 31, 58, 0.35));
+  // Day 13: a round box-shadow instead of filter: drop-shadow (the icon is
+  // a circle, so it looks the same and is much cheaper to repaint while
+  // it spins)
+  border-radius: 50%;
+  box-shadow: 0 10px 24px -6px rgba(11, 31, 58, 0.35);
 }
 
 [data-bs-theme='dark'] .wheel {

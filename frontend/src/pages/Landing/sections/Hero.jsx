@@ -31,7 +31,10 @@ export function Hero() {
       <span className={`${styles.light} ${styles.lightSky}`} aria-hidden="true" />
 
       <div className={`container ${styles.inner}`}>
-        <div className="row align-items-center g-5">
+        {/* Day 13: a small gutter on phones. A row's negative margin is half the
+            gutter; g-4/g-5 (2-3 rem here) is wider than the container's padding and
+            made the page scroll sideways at 360 px. */}
+        <div className="row align-items-center g-3 g-lg-5">
           {/* ---------- Text ---------- */}
           <div className="col-lg-6">
             <span className={styles.chip}>
@@ -85,7 +88,7 @@ export function Hero() {
               <div className={styles.glassCard}>
                 <div className={styles.cardHead}>
                   <span className={styles.serviceIcon}>
-                    <i className="bi bi-fuel-pump-fill" />
+                    <i className="bi bi-fuel-pump-fill" aria-hidden="true" />
                   </span>
                   <div className="flex-grow-1">
                     <div className={styles.cardTitle}>Fuel delivery</div>
@@ -98,10 +101,10 @@ export function Hero() {
                   <span className={styles.avatar}>UG</span>
                   <div className="flex-grow-1">
                     <div className={styles.providerName}>
-                      Usman G. <i className="bi bi-patch-check-fill" />
+                      Usman G. <i className="bi bi-patch-check-fill" aria-hidden="true" />
                     </div>
                     <div className={styles.cardSub}>
-                      <i className="bi bi-star-fill" /> 4.8 · Motorbike
+                      <i className="bi bi-star-fill" aria-hidden="true" /> 4.8 · Motorbike
                     </div>
                   </div>
                   <div className={styles.eta}>
@@ -123,16 +126,16 @@ export function Hero() {
 
                 <div className={styles.cardFoot}>
                   <span>
-                    <i className="bi bi-shield-lock-fill" /> OTP <strong>4821</strong>
+                    <i className="bi bi-shield-lock-fill" aria-hidden="true" /> OTP <strong>4821</strong>
                   </span>
                   <span>
-                    <i className="bi bi-share-fill" /> Trip shared with Abbu
+                    <i className="bi bi-share-fill" aria-hidden="true" /> Trip shared with Abbu
                   </span>
                 </div>
               </div>
 
               <div className={`${styles.floating} ${styles.weather}`}>
-                <i className="bi bi-cloud-fog2-fill" />
+                <i className="bi bi-cloud-fog2-fill" aria-hidden="true" />
                 <div>
                   <strong>Fog on M-2</strong>
                   <span>Visibility 200 m · drive slow</span>
@@ -140,7 +143,7 @@ export function Hero() {
               </div>
 
               <div className={`${styles.floating} ${styles.voice}`}>
-                <i className="bi bi-mic-fill" />
+                <i className="bi bi-mic-fill" aria-hidden="true" />
                 <span>“Petrol khatam ho gaya hai”</span>
               </div>
             </div>

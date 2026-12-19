@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { homeForRole } from '../../config/roles'
 import { selectAuth } from '../../features/auth/authSlice'
 import { BrandLogo } from '../BrandLogo/BrandLogo'
+import { InstallAppButton } from '../InstallAppButton/InstallAppButton'
 import { ProfileDropdown } from '../ProfileDropdown/ProfileDropdown'
 import { ThemeToggle } from '../ThemeToggle/ThemeToggle'
 import styles from './AppNavbar.module.scss'
@@ -67,6 +68,8 @@ export function AppNavbar() {
 
           <div className={styles.actions}>
             <ThemeToggle tone="light" />
+            {/* Day 13: only visible when the browser can install the PWA */}
+            <InstallAppButton tone="light" />
             {user ? (
               <>
                 <Link to={homeForRole(role)} className="btn btn-primary btn-sm" onClick={closeMenu}>

@@ -3,14 +3,44 @@
 <html lang="en" data-bs-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hamraah – AI Road Companion</title>
     <meta
       name="description"
       content="Hamraah - AI road companion for Islamabad and Rawalpindi: fuel delivery, tyre, battery, mechanic and towing on demand."
     />
     <meta name="theme-color" content="#0B1F3A" />
-    <title>Hamraah – AI Road Companion</title>
+
+    <!-- Icons (generated from public/logo.svg: npm run generate-pwa-assets).
+         The .ico is for old browsers, the SVG stays sharp at every size,
+         the apple-touch-icon is used when an iPhone adds the app to its home screen. -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" sizes="any" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
+    <meta name="apple-mobile-web-app-title" content="Hamraah" />
+
+    <!-- Open Graph + Twitter card: the preview shown when the link is shared
+         (WhatsApp, Facebook, LinkedIn, X). __SITE_URL__ is filled in by vite.config.js. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hamraah" />
+    <meta property="og:title" content="Hamraah – AI Road Companion" />
+    <meta
+      property="og:description"
+      content="Fuel delivery, tyre, battery, mechanic and towing help on demand in Islamabad and Rawalpindi, with live tracking and an AI warning-light scanner."
+    />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:image" content="__SITE_URL__/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Hamraah logo and the text: AI road companion" />
+    <meta property="og:locale" content="en_PK" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Hamraah – AI Road Companion" />
+    <meta
+      name="twitter:description"
+      content="Roadside help on demand in Islamabad and Rawalpindi, with live tracking."
+    />
+    <meta name="twitter:image" content="__SITE_URL__/og-image.png" />
 
     <!--
       Set the saved theme BEFORE React loads, so a dark-mode user never sees

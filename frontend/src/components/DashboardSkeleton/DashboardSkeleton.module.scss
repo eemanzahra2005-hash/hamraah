@@ -1,0 +1,112 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// Day 13: the same sizes as DashboardLayout, Sidebar and Topbar (CSS
+// variables from main.scss), so the real page replaces it without a jump.
+
+.shell {
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--hm-sidebar-width);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: var(--hm-space-3) var(--hm-space-2);
+  background: var(--hm-navy);
+
+  @media (max-width: 991.98px) {
+    display: none; // phones: the sidebar is a closed drawer
+  }
+}
+
+.logo,
+.link {
+  display: block;
+  border-radius: var(--hm-radius);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.logo {
+  width: 60%;
+  height: 2rem;
+  margin-bottom: var(--hm-space-2);
+}
+
+.link {
+  height: 2.5rem;
+}
+
+.main {
+  margin-left: var(--hm-sidebar-width);
+
+  @media (max-width: 991.98px) {
+    margin-left: 0;
+  }
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--hm-topbar-height);
+  padding: 0 var(--hm-space-3);
+  border-bottom: 1px solid var(--hm-border);
+  background: var(--hm-surface);
+}
+
+.content {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: var(--hm-space-4) var(--hm-space-3);
+
+  @media (max-width: 575.98px) {
+    padding: var(--hm-space-3) var(--hm-space-2);
+  }
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hm-space-2);
+}
+
+// CSS grid: 4 stat cards in a row on desktop, 2 on tablets, 1 on phones
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--hm-space-2);
+  margin-top: var(--hm-space-2);
+
+  @media (max-width: 991.98px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (max-width: 575.98px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--hm-space-2);
+
+  @media (max-width: 991.98px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: var(--hm-space-3);
+  border: 1px solid var(--hm-border);
+  border-radius: var(--hm-radius-lg);
+  background: var(--hm-surface);
+}
+
+.tall {
+  min-height: 220px;
+}

@@ -19,11 +19,14 @@ export function ToastProvider({ children }) {
   }, [])
 
   // variant: 'success' | 'danger' | 'warning' | 'info'
+  // Day 13: action = an optional button, e.g. { label: 'Refresh', onClick }
+  // (the PWA's "New version available" toast). duration 0 = stays until
+  // the user closes it or presses the button.
   const showToast = useCallback(
-    ({ title, message, variant = 'info', duration = 4500 }) => {
+    ({ title, message, variant = 'info', duration = 4500, action }) => {
       const id = nextId++
       // Keep at most 4 on screen: drop the oldest
-      setToasts((list) => [...list.slice(-3), { id, title, message, variant }])
+      setToasts((list) => [...list.slice(-3), { id, title, message, variant, action }])
       if (duration > 0) {
         timers.current.set(
           id,

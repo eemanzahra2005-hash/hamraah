@@ -8,6 +8,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { QueryFailedError } from 'typeorm';
 
@@ -20,11 +21,29 @@ export interface ErrorResponseBody {
   timestamp: string;
 }
 
+// The answer to an unexpected server error
+export const GENERIC_SERVER_ERROR =
+  'Something went wrong on our side. Please try again.';
+
 // Global exception filter (registered with APP_FILTER in AppModule).
 // @Catch() with no argument = catch every error, not only HttpExceptions.
+//
+// Day 13 (no stack traces in production): the response body is ALWAYS just
+// { statusCode, message, path, timestamp }. A stack trace (file names, line
+// numbers, library versions) only goes to the server log, never to the
+// client, in any mode. In production (NODE_ENV=production) a 5xx also
+// loses its message, because some of our 500s name an internal setting
+// ("Setting X is missing, run npm run seed"): useful for the developer on
+// localhost, not for a stranger on the internet.
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('ExceptionFilter');
+  private readonly isProduction: boolean;
+
+  // Dependency injection works in a filter registered with APP_FILTER
+  constructor(config: ConfigService) {
+    this.isProduction = config.get<string>('NODE_ENV') === 'production';
+  }
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
@@ -50,9 +69,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       );
     }
 
+    // 503 is excluded: it is thrown on purpose with a friendly text for
+    // the user ("the warning-light detector is offline, try again later")
+    const hideDetails =
+      this.isProduction &&
+      statusCode >= 500 &&
+      !(exception instanceof ServiceUnavailableException);
+
     const body: ErrorResponseBody = {
       statusCode,
-      message,
+      message: hideDetails ? GENERIC_SERVER_ERROR : message,
       path: request.originalUrl,
       timestamp: new Date().toISOString(),
     };
@@ -110,7 +136,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // 4. Anything else is unexpected: 500 with a safe message
     return {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-      message: 'Something went wrong on our side. Please try again.',
+      message: GENERIC_SERVER_ERROR,
     };
   }
 }

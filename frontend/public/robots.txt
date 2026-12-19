@@ -1,0 +1,11 @@
+# Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+# Search engines may index the public pages (landing, login, register).
+# The dashboards need a login, so there is nothing to index behind them,
+# and the share-trip links (/track/...) are private to a family.
+User-agent: *
+Allow: /
+Disallow: /customer
+Disallow: /provider
+Disallow: /partner
+Disallow: /admin
+Disallow: /track/

@@ -44,7 +44,9 @@ these in.
 | `npm run build` | Production build into `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run lint` | oxlint (React hooks rules) |
+| `npm test` | Day 13: the Vitest + React Testing Library tests once (`npm run test:watch` keeps them running) |
 | `npm run format` | Prettier on `src/` |
+| `npm run generate-pwa-assets` | Day 13: makes the PWA icons and favicons from `public/logo.svg` (`pwa-assets.config.js`) |
 
 ### Environment (`.env`, never committed)
 
@@ -52,6 +54,7 @@ these in.
 |---|---|---|
 | `VITE_API_URL` | `http://localhost:4000/api` | Base URL of every REST call (axios instance) |
 | `VITE_SOCKET_URL` | `http://localhost:4000` | Socket.io server for live updates |
+| `VITE_SITE_URL` | `http://localhost:5173` | Day 13: public address of the site, used in the Open Graph tags of `index.html` |
 
 Vite only exposes variables that start with `VITE_`, and everything in them ends up in the built JavaScript, so
 no secret ever goes in this file.
@@ -80,6 +83,9 @@ src/
                          useSocket + useSocketEvent, useSpeechRecognition (Day 8), useRequestTracking (Day 9),
                          useWatchPosition, useLocationSync, useCountdown, useProvider (Day 10), usePartner (Day 11)
   routes/                AppRoutes, ProtectedRoute, RoleRoute, GuestRoute
+  portals/               Day 13: CustomerPortal, ProviderPortal, PartnerPortal, AdminPortal (one lazy chunk each)
+  pwa/                   Day 13: installPrompt.js (keeps the browser's install event)
+  test/                  Day 13: setup.js for Vitest (jest-dom matchers, cleanup)
   layouts/               PublicLayout, AuthLayout, DashboardLayout
   components/            Reusable UI, each with its own *.module.scss
                          (Day 9: TrackingMap = the Leaflet map, LiveTracking = map + ETA side panel;
@@ -390,6 +396,41 @@ YOLOv8 as ONNX) and the answer comes back the same way.
   Book button. **Scan history** (`ScanHistory.jsx`): 5 per page, refreshed after each scan.
 * Phone: the result column moves under the photo and scrolls into view after a scan; no sideways scroll at 390 px.
 
+### PWA, performance and accessibility (Day 13)
+
+No new page and no new backend route: Day 13 made the whole app faster, installable, safer to use with a keyboard
+or a screen reader, and tested.
+
+* **PWA** (`vite.config.js`, `vite-plugin-pwa`): a web app manifest (name Hamraah, navy `#0B1F3A` theme, icons made
+  from `public/logo.svg`) and a Workbox service worker. It **precaches** the built JS, CSS, fonts and icons; pages
+  and `GET /api/service-types` are **network-first** (online = always the newest, offline = the last copy); a page
+  never visited before shows `public/offline.html`. `components/PwaPrompts` turns the service worker's events into
+  toasts: "Ready to work offline" and a sticky **"New version available – Refresh"** (the page is never reloaded
+  without asking, so no half-typed form is lost). **Install app** (`InstallAppButton`, `pwa/installPrompt.js`,
+  `hooks/useInstallPrompt.js`) appears only when the browser offers installation (`beforeinstallprompt`, read with
+  `useSyncExternalStore`). The service worker exists only in the production build (`npm run build` + `preview`).
+* **Code splitting per portal** (`portals/*Portal.jsx`): `AppRoutes.jsx` loads each portal with `React.lazy()`, so
+  a landing-page visitor downloads none of the dashboards, and a provider never downloads the admin pages. While a
+  portal loads, `DashboardSkeleton` shows the shape of the dashboard (no jump when it arrives). The Leaflet maps
+  and the admin charts stay lazy inside their pages.
+* **Fonts** (`styles/_fonts.scss`, `preloadFonts()` in `vite.config.js`): only the Latin subset of Inter and
+  Bootstrap Icons, `font-display: swap`, and `<link rel="preload">` for the two fonts every page needs.
+* **Errors and states**: `ErrorBoundary` (a class component: `getDerivedStateFromError`) around every route in `App.jsx` (shows the 500 page) and around the page inside `DashboardLayout` (the sidebar keeps working), so a
+  bug shows a friendly card with **Try again** instead of a white screen; `StatusPage` for the 404 page and the
+  new 500 page (`pages/ServerError`); every list has its loading skeleton, empty state and error state.
+* **Titles and link previews**: `hooks/useDocumentTitle.js` gives every page its own tab title ("My requests ·
+  Hamraah"); `index.html` has the description, theme colour, Open Graph and Twitter tags, `og-image.png`, the
+  favicon set and `robots.txt`.
+* **Accessibility**: a **Skip to content** link on every page (`App.jsx`); one `<main>` landmark per page; visible
+  focus rings; the phone sidebar drawer moves focus to **Close menu** when it opens, closes with **Escape**, gives
+  focus back to the menu button and is taken out of the Tab order when closed (`visibility: hidden`); the menu
+  button says `aria-expanded`; icon buttons have labels; scrollable tables can be reached with the keyboard.
+  Colours meet **WCAG AA (4.5:1)** in light and dark mode: a darker muted grey (`$gray-550`), `--hm-success-text`
+  and `--hm-primary-strong` for small coloured text, navy text on the yellow and sky pills, and Bootstrap's
+  outline buttons re-coloured for dark mode. Links inside sentences are underlined.
+* **Responsive fixes**: the landing rows use `g-3 g-lg-5` (a 3 rem gutter made a 360 px phone scroll sideways);
+  the admin Requests filters sit in a row again (Bootstrap's `.card` made them a column).
+
 ### Backend routes used on Day 7
 
 | Method | Route | Where |
@@ -658,7 +699,34 @@ lighter navy in dark mode.
 | Accessibility | `role="alert"` on the result summary, `aria-busy` while loading, labelled sections, the canvas is `aria-hidden` (the cards carry the same facts as text), cards are focusable and highlight their box on focus |
 | Responsive | the results move under the photo on phones and scroll into view; no sideways scroll at 390 px |
 
+## Course outline coverage (Day 13)
+
+| Topic | Where to show it |
+|---|---|
+| Code splitting, `React.lazy` + `Suspense` | `routes/AppRoutes.jsx` (one chunk per portal), `portals/*Portal.jsx`, `components/DashboardSkeleton` as the fallback |
+| Error Boundaries (class component) | `components/ErrorBoundary/ErrorBoundary.jsx` (`getDerivedStateFromError`, `componentDidCatch`, `resetKey`), used in `App.jsx` and `layouts/DashboardLayout.jsx` |
+| Custom hooks | `hooks/useDocumentTitle.js`, `hooks/useInstallPrompt.js` (`useSyncExternalStore` over `pwa/installPrompt.js`) |
+| `useRef` + `useEffect` cleanup | `components/Sidebar/Sidebar.jsx`: focus the close button on open, Escape listener removed in the cleanup, focus returned to the opener |
+| PWA: manifest, service worker, caching strategies | `vite.config.js` (precache, network-first pages and service types, offline fallback), `components/PwaPrompts`, `public/offline.html` |
+| Browser APIs | `beforeinstallprompt` / `appinstalled`, `navigator.serviceWorker` (through `virtual:pwa-register/react`) |
+| Performance | lazy portals and maps, preloaded and subset fonts, `vite build` chunk sizes, Lighthouse |
+| Accessibility (WCAG AA) | skip link in `App.jsx`, one `<main>` per layout, `aria-expanded` / `aria-controls` in `Topbar.jsx`, `visually-hidden` text (`LeaderboardPage.jsx`), focusable scroll region (`partner/EarningsPage.jsx`), contrast variables in `styles/main.scss` |
+| Sass variables + CSS variables | `$gray-550` in `_variables.scss`; `--hm-success-text`, `--hm-primary-strong`, `--tone-text` for light and dark mode |
+| SEO and meta tags | `index.html` (description, Open Graph, `theme-color`), `siteUrl()` plugin in `vite.config.js`, `public/robots.txt` |
+| Testing (Vitest + React Testing Library) | `features/auth/authSlice.test.js`, `routes/guards.test.jsx`, `hooks/useDebounce.test.js`, `pages/customer/booking/bookingReducer.test.js`, `components/StatusTimeline/StatusTimeline.test.jsx` |
+
 ## Files to read first (viva)
+
+Day 13 (PWA, performance, accessibility, tests):
+
+1. `vite.config.js` – the PWA manifest, the service-worker caching rules and the font preload plugin
+2. `src/components/PwaPrompts/PwaPrompts.jsx` and `src/pwa/installPrompt.js` – update toast and install button
+3. `src/routes/AppRoutes.jsx` and `src/portals/CustomerPortal.jsx` – one lazy chunk per portal
+4. `src/components/ErrorBoundary/ErrorBoundary.jsx` – why it must be a class
+5. `src/components/Sidebar/Sidebar.jsx` – keyboard and focus handling of the drawer
+6. `src/routes/guards.test.jsx` and `src/pages/customer/booking/bookingReducer.test.js` – component and pure-function tests
+7. Backend: `backend/src/app.setup.ts`, `backend/src/common/security-headers.ts`, `backend/src/config/env.validation.ts`
+
 
 Day 12 (warning-light detector):
 
@@ -862,3 +930,32 @@ Day 7 (setup):
 * Found and fixed during the check: the summary and the cards ignored their tone (the default `--tone` came
   after the tone classes in the SCSS; the tone classes are now last); box labels covered each other when two
   lights were close (labels now try above, below, then inside the box); the legend pills wrapped on narrow screens.
+
+## Day 13 checks
+
+* `npm run lint`: 0 warnings. `npm test`: **36 tests in 5 files** pass. `npm run build`: passes; the main chunk is
+  about 404 kB (132 kB gzip), each portal is its own chunk, and the service worker precaches 64 files.
+  Backend: lint clean, 482 unit tests, 67 e2e tests and Newman (274 requests, 421 assertions, 0 failures) pass.
+  `ml-service`: 27 pytest tests pass.
+* **Every page, both themes, three widths:** headless Edge against a test copy of the backend (port 4100,
+  `hamraah_test`) opened 39 pages (public, customer, provider, partner, admin) in light and dark mode at 360, 768
+  and 1280 px (234 loads). Each load checked: no sideways scroll, no crash, no console error, its own title, a
+  skip link and one `<main>`. **axe-core** (WCAG 2.1 A + AA) ran at 1280 and 360 px.
+  * First run: 33 colour-contrast problems, 2 links in sentences without an underline, 4 wrong ARIA attributes,
+    a 12 px sideways scroll on the landing page at 360 px.
+  * After the fixes: **0 axe violations, no sideways scroll** on any page. The only console message is the
+    expected 410 of the expired demo share link, which shows the friendly "Trip ended" card.
+  * The screenshots also showed two older layout bugs, now fixed: the admin Requests filters were stacked in a
+    column at every width, and the closed phone drawer threw a shadow on the page edge.
+* **Keyboard:** Tab never enters the closed drawer; opening it sets `aria-expanded="true"` and focuses "Close
+  menu"; Escape closes it and focus returns to "Open menu".
+* **Lighthouse** (landing page, production build, headless Edge):
+
+  | Run (median of 3) | Performance | Accessibility | Best practices | SEO |
+  |---|---|---|---|---|
+  | Before Day 13 (mobile) | 68 | 96 | 96 | 91 |
+  | **Mobile** (slow 4G, mid-range phone) | **96** (95-98) | **100** | **100** | **100** |
+  | **Desktop** | **100** | **100** | **100** | **100** |
+
+  Mobile: first and largest paint 1.1 s, total blocking time 230 ms, layout shift 0. The biggest gains were the
+  lazy portals (the landing page no longer downloads the dashboards) and the preloaded fonts (no late font swap).

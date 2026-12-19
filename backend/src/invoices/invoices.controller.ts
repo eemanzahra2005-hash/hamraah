@@ -46,7 +46,7 @@ export class InvoicesController {
     },
   })
   @ApiForbiddenResponse({
-    description: 'Not your request (or not your rider\'s job)',
+    description: "Not your request (or not your rider's job)",
   })
   @ApiConflictResponse({ description: 'Not COMPLETED yet' })
   async getInvoice(

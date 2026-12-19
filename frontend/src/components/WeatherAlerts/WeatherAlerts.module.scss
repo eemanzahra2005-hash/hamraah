@@ -23,15 +23,22 @@
 }
 .warning {
   --tone: var(--bs-warning); // yellow #CA8A04, not orange
+  --tone-text: var(--hm-navy);
 }
 .info {
   --tone: var(--bs-info);
+  --tone-text: var(--hm-navy);
 }
 .clear {
   --tone: var(--bs-success);
+  --tone-text: var(--hm-navy);
 }
 .neutral {
   --tone: var(--hm-muted);
+}
+// Day 13 (contrast): the dark-mode muted grey is light, so navy text on it
+:global([data-bs-theme='dark']) .neutral {
+  --tone-text: var(--hm-navy);
 }
 
 .icon {
@@ -53,7 +60,9 @@
   padding: 0.0625rem 0.4375rem;
   border-radius: 999px;
   background: var(--tone);
-  color: #fff;
+  // Day 13 (contrast): white on yellow, sky or green is below 3.3:1, so
+  // those tones set --tone-text to navy (5-6:1); the others stay white
+  color: var(--tone-text, #fff);
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.04em;

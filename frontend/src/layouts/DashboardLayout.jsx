@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Outlet, useLocation } from 'react-router-dom'
 import { BottomNav } from '../components/BottomNav/BottomNav'
+import { ErrorBoundary } from '../components/ErrorBoundary/ErrorBoundary'
+import { PageError } from '../components/ErrorBoundary/PageError'
 import { Footer } from '../components/Footer/Footer'
 import { Sidebar } from '../components/Sidebar/Sidebar'
 import { Topbar } from '../components/Topbar/Topbar'
@@ -10,6 +12,7 @@ import { bottomNavItems, pageTitle } from '../config/navigation'
 import { ROLE_INFO } from '../config/roles'
 import { SocketProvider } from '../context/SocketProvider'
 import { selectAuth } from '../features/auth/authSlice'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { greeting } from '../utils/format'
 import styles from './DashboardLayout.module.scss'
 
@@ -19,6 +22,8 @@ import styles from './DashboardLayout.module.scss'
 // (notification bell, request page), only once the user is logged in.
 // Day 10: roles with "bottom" links (the provider) also get a tab bar at the
 // bottom of the screen on phones (BottomNav).
+// Day 13: the browser tab title follows the page (useDocumentTitle), and an
+// ErrorBoundary around the page keeps the sidebar working if a page crashes.
 export function DashboardLayout() {
   const { user, role } = useSelector(selectAuth)
   // Phones: is the sidebar drawer open? (Sidebar closes it when a link is clicked)
@@ -27,8 +32,11 @@ export function DashboardLayout() {
   const { pathname } = useLocation()
 
   const firstName = user?.name?.split(' ')[0] ?? ''
-  const title = pageTitle(role, pathname) ?? `${greeting()}, ${firstName}`
+  const subPage = pageTitle(role, pathname) // e.g. "My requests", null on the home page
+  const title = subPage ?? `${greeting()}, ${firstName}`
   const hasBottomNav = bottomNavItems(role).length > 0
+  // "My requests · Hamraah", or "Customer dashboard · Hamraah" on the home page
+  useDocumentTitle(subPage ?? `${ROLE_INFO[role]?.label ?? ''} dashboard`)
 
   return (
     <SocketProvider>
@@ -40,9 +48,13 @@ export function DashboardLayout() {
             title={title}
             subtitle={`${ROLE_INFO[role]?.label ?? ''} dashboard · ${user?.city ?? ''}`}
             onMenuClick={() => setSidebarOpen(true)}
+            menuOpen={sidebarOpen}
           />
           <main className={styles.content} id="main-content">
-            <Outlet />
+            {/* resetKey: opening another page clears a previous crash */}
+            <ErrorBoundary resetKey={pathname} fallback={(props) => <PageError {...props} />}>
+              <Outlet />
+            </ErrorBoundary>
           </main>
           <Footer variant="compact" />
         </div>

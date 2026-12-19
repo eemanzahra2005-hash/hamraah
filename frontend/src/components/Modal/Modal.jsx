@@ -54,7 +54,7 @@ export function Modal({ show, title, icon, onClose, busy = false, size, footer, 
             <div className={`modal-header ${styles.header}`}>
               {icon && (
                 <span className="icon-tile" aria-hidden="true">
-                  <i className={`bi ${icon}`} />
+                  <i className={`bi ${icon}`} aria-hidden="true" />
                 </span>
               )}
               <h2 id={titleId} className="modal-title h5 mb-0">

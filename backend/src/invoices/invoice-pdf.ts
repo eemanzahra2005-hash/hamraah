@@ -206,7 +206,10 @@ export function renderInvoicePdf(data: InvoiceData): Promise<Buffer> {
       doc.moveTo(LEFT, y).lineTo(RIGHT, y).strokeColor('#d1d5db').stroke();
       y += 6;
     };
-    const row = (cells: { text: string; x: number; w: number }[], bold = false) => {
+    const row = (
+      cells: { text: string; x: number; w: number }[],
+      bold = false,
+    ) => {
       if (y > 760) {
         doc.addPage();
         y = 50;
@@ -233,7 +236,11 @@ export function renderInvoicePdf(data: InvoiceData): Promise<Buffer> {
         { text: formatPkr(line.amount), x: LEFT + 360, w: WIDTH - 360 },
       ]);
     }
-    doc.moveTo(LEFT + 300, y).lineTo(RIGHT, y).strokeColor('#d1d5db').stroke();
+    doc
+      .moveTo(LEFT + 300, y)
+      .lineTo(RIGHT, y)
+      .strokeColor('#d1d5db')
+      .stroke();
     y += 6;
     row(
       [
@@ -279,7 +286,11 @@ export function renderInvoicePdf(data: InvoiceData): Promise<Buffer> {
             x: cols[2].x,
             w: cols[5].x - cols[2].x,
           },
-          { text: `-${formatPkr(p.refundedAmount)}`, x: cols[5].x, w: cols[5].w },
+          {
+            text: `-${formatPkr(p.refundedAmount)}`,
+            x: cols[5].x,
+            w: cols[5].w,
+          },
         ]);
       }
     }

@@ -202,7 +202,11 @@ export default function EarningsPage() {
                 message="Paid jobs of your riders and mechanics show up here, one line per person."
               />
             ) : (
-              <div className="table-responsive">
+              // Day 13 (keyboard): on a phone this table scrolls sideways but has
+              // no link or button inside, so tabIndex={0} lets a keyboard user
+              // focus the box and scroll it with the arrow keys; role +
+              // aria-label tell a screen reader what the box is
+              <div className="table-responsive" tabIndex={0} role="region" aria-label="Earnings per rider or mechanic">
                 <table className="table table-hover align-middle mb-0">
                   <thead>
                     <tr>

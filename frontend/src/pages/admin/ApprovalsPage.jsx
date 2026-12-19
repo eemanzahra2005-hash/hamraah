@@ -173,7 +173,10 @@ export default function ApprovalsPage() {
                 >
                   <span className={styles.avatar} aria-hidden="true">
                     {tab === 'partners' ? (
-                      <i className={`bi ${row.type === 'WORKSHOP' ? 'bi-tools' : 'bi-fuel-pump-fill'}`} />
+                      <i
+                        className={`bi ${row.type === 'WORKSHOP' ? 'bi-tools' : 'bi-fuel-pump-fill'}`}
+                        aria-hidden="true"
+                      />
                     ) : (
                       initials(row.user?.name)
                     )}

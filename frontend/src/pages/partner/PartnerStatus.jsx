@@ -115,7 +115,7 @@ export function PartnerStatusCard({ compact = false }) {
     >
       <div className={providerStyles.statusHead}>
         <span className={`${providerStyles.statusIcon} ${providerStyles[`status${status}`] ?? ''}`} aria-hidden="true">
-          <i className={`bi ${APPROVAL_INFO[status]?.icon ?? 'bi-hourglass-split'}`} />
+          <i className={`bi ${APPROVAL_INFO[status]?.icon ?? 'bi-hourglass-split'}`} aria-hidden="true" />
         </span>
         <div className="min-w-0">
           <PartnerBadge status={status} />

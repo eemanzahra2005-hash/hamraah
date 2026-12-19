@@ -89,7 +89,11 @@
 }
 
 .empty {
-  opacity: 0.6;
+  // Day 13 (contrast): only the icon fades. Fading the whole row made
+  // "Not chosen yet" 2.3:1; muted text at full opacity is 4.8:1.
+  > i {
+    opacity: 0.5;
+  }
 
   strong {
     font-weight: 500;

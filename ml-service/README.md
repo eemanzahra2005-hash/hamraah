@@ -76,6 +76,17 @@ symbol the backend does not know gets safe default advice.
 *Sample predictions of the trained model on test photos (from the Colab
 notebook). The last photo also shows digit boxes ("3", "9"): see below.*
 
+**Metric images.** The Colab download (`hamraah_model.zip`, git-ignored)
+held `best.onnx`, `classes.json`, `metrics.json` and `sample_predictions.png`;
+the last two are in `training/results/` (byte-for-byte the same files). The
+training curves (`results.png`), the confusion matrix and the PR / F1 curves
+were not in it: the notebook looked for them by fixed names in a folder
+worked out by hand. Day 13 changed the notebook to ask Ultralytics where it
+saved the run (`model.trainer.save_dir`, `metrics.save_dir`) and to copy
+**every** chart it drew (test-split charts get the prefix `test_`), so the
+next training run brings them all. The numbers above come from
+`metrics.json`, not from the images.
+
 ### Its 19 classes
 
 | Model class | Backend light (`backend/data/warning-lights.json`) |
@@ -102,6 +113,11 @@ retrained model with a new class name fails the test instead of showing
 **Checked locally:** `GET /health` → `modelLoaded: true`, 19 classes,
 input 640. `POST /predict` with `backend/postman/sample-dashboard.jpg`
 finds the red battery symbol as *Charging System Issue* (0.83).
+Day 13 re-check through the backend (`POST /api/warning-lights/scan` as a
+customer): status READY with the 10 light classes (no digits); a dashboard
+with only speedometer digits → "no lights" (the digits are hidden); a tyre +
+ABS dashboard → *Tyre pressure* 0.52 and *ABS* 0.32; the sample dashboard →
+*Battery / charging* 0.83. No photo was saved.
 
 **Dataset:** [Roboflow Universe – "Car Dashboard Icons"](https://universe.roboflow.com),
 licensed **CC BY 4.0** (free to use with credit). Some photos in the dataset

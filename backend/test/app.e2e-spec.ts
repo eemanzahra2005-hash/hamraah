@@ -10,23 +10,23 @@
 // Needs PostgreSQL running (the same login as in .env). No internet:
 // routing uses the offline Haversine estimate and the voice intent the
 // keyword rules. No Python either: Day 12 starts a small fake ML service.
-import { INestApplication } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { createServer, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import request from 'supertest';
-import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
-import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { ACCESS_TOKEN_TTL_SECONDS } from '../src/auth/auth.constants';
 import { pktDateKey } from '../src/common/period';
+import { parseCorsOrigins } from '../src/config/cors-origins';
 import { createDatabaseIfMissing } from '../src/database/create-database';
 import { databaseNameFor } from '../src/database/database-name';
-import { seedDemoData } from '../src/database/seed';
+import { UPLOADS_DIR } from '../src/uploads/uploads.constants';
 import { UploadsService } from '../src/uploads/uploads.service';
 import { User } from '../src/users/entities/user.entity';
 
@@ -115,7 +115,8 @@ const TINY_PNG = Buffer.from(
 const customerSpot = { lat: 33.7077, lng: 73.0498 };
 
 describe('Hamraah API (e2e)', () => {
-  let app: INestApplication<App>;
+  // Day 13: the Express version (configureApp also serves /uploads)
+  let app: NestExpressApplication;
   const api = () => request(app.getHttpServer());
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -171,14 +172,33 @@ describe('Hamraah API (e2e)', () => {
     // Day 12: the backend's ML_SERVICE talks to the fake service above
     process.env.ML_SERVICE_URL = await startFakeMlService();
 
+    // Day 13: AppModule (and the seed, which imports it) are loaded HERE,
+    // after the lines above. ConfigModule now validates the settings and
+    // keeps that copy when AppModule is first loaded (env.validation.ts),
+    // so the test's own settings must be in process.env before that.
+    // (jest.requireActual = a require() through Jest's module registry, so
+    // the classes are the same ones as in the imports at the top)
+    const { AppModule } =
+      jest.requireActual<typeof import('../src/app.module')>(
+        '../src/app.module',
+      );
+    const { seedDemoData } = jest.requireActual<
+      typeof import('../src/database/seed')
+    >('../src/database/seed');
+    // Loading AppModule starts ConfigModule, which copies backend/.env into
+    // process.env; wait for it (createDatabaseIfMissing reads DB_PASSWORD)
+    await ConfigModule.envVariablesLoaded;
+
     const testDb = databaseNameFor(process.env); // NODE_ENV=test here
     await createDatabaseIfMissing(testDb);
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
-    app = moduleRef.createNestApplication({ logger: ['error'] });
-    configureApp(app); // the same /api prefix and ValidationPipe as main.ts
+    app = moduleRef.createNestApplication<NestExpressApplication>({
+      logger: ['error'],
+    });
+    configureApp(app); // the same settings as main.ts (prefix, pipes, helmet, CORS)
     await app.init();
 
     // Safety check BEFORE deleting anything: connected to the test database?
@@ -1363,6 +1383,96 @@ describe('Hamraah API (e2e)', () => {
         status: 'READY',
         classes: ['Engine Overheating', 'low_fuel'],
       });
+    });
+  });
+
+  describe('13. Hardening: helmet, CORS, validation, errors (Day 13)', () => {
+    // The frontend origin(s) from CORS_ORIGINS (default http://localhost:5173)
+    const frontendOrigins = () =>
+      parseCorsOrigins(app.get(ConfigService).get<string>('CORS_ORIGINS'));
+
+    it('helmet on API answers: nosniff, no framing, a CSP, no X-Powered-By', async () => {
+      const res = await api().get('/api/health').expect(200);
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+      expect(res.headers['content-security-policy']).toContain(
+        "default-src 'self'",
+      );
+      // plain http on localhost: no forced upgrade to https (Swagger)
+      expect(res.headers['content-security-policy']).not.toContain(
+        'upgrade-insecure-requests',
+      );
+      expect(res.headers['x-powered-by']).toBeUndefined();
+    });
+
+    it('uploads: the frontend may show them in an <img> and an <iframe>', async () => {
+      // A real file in backend/uploads, served like a provider's document
+      const name = `e2e-headers-${Date.now()}.pdf`;
+      const file = join(UPLOADS_DIR, name);
+      await mkdir(UPLOADS_DIR, { recursive: true });
+      await writeFile(file, '%PDF-1.4\n%e2e header check\n');
+      try {
+        const res = await api().get(`/uploads/${name}`).expect(200);
+        expect(res.headers['content-type']).toBe('application/pdf');
+        expect(res.headers['x-content-type-options']).toBe('nosniff');
+        expect(res.headers['cross-origin-resource-policy']).toBe(
+          'cross-origin',
+        );
+        expect(res.headers['x-frame-options']).toBeUndefined();
+        expect(res.headers['content-security-policy']).toBe(
+          `frame-ancestors 'self' ${frontendOrigins().join(' ')}`,
+        );
+      } finally {
+        await unlink(file); // the test file is not kept in backend/uploads
+      }
+    });
+
+    it('CORS: the frontend may read answers, another website may not', async () => {
+      const [frontend] = frontendOrigins();
+      const allowed = await api()
+        .get('/api/service-types')
+        .set('Origin', frontend)
+        .expect(200);
+      expect(allowed.headers['access-control-allow-origin']).toBe(frontend);
+      expect(allowed.headers['access-control-allow-credentials']).toBe('true');
+
+      const other = await api()
+        .get('/api/service-types')
+        .set('Origin', 'https://evil.example')
+        .expect(200);
+      expect(other.headers['access-control-allow-origin']).toBeUndefined();
+
+      // The browser's "may I?" question before a POST with a JSON body
+      const preflight = await api()
+        .options('/api/auth/login')
+        .set('Origin', frontend)
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type,authorization')
+        .expect(204);
+      expect(preflight.headers['access-control-allow-origin']).toBe(frontend);
+    });
+
+    it('ValidationPipe: a customer cannot make themself ADMIN by sending role', async () => {
+      const res = await api()
+        .patch('/api/users/me')
+        .set(bearer(state.customerToken))
+        .send({ city: 'Islamabad', role: 'ADMIN' })
+        .expect(400);
+      expect(res.body.message).toContain('property role should not exist');
+    });
+
+    it('error answers have exactly 4 fields: no stack trace, no internals', async () => {
+      const res = await api()
+        .get('/api/requests/not-a-uuid')
+        .set(bearer(state.customerToken))
+        .expect(400);
+      expect(Object.keys(res.body).sort()).toEqual([
+        'message',
+        'path',
+        'statusCode',
+        'timestamp',
+      ]);
+      expect(JSON.stringify(res.body)).not.toMatch(/\.ts:\d+|node_modules/);
     });
   });
 });

@@ -6,8 +6,6 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
-import { FRONTEND_ORIGIN } from './notifications/realtime.constants';
-import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from './uploads/uploads.constants';
 
 // Swagger groups (the @ApiTags of the controllers), in this order
 const SWAGGER_TAGS: [string, string][] = [
@@ -42,30 +40,14 @@ const SWAGGER_TAGS: [string, string][] = [
 
 async function bootstrap() {
   // NestExpressApplication: the Express version of the app, which can
-  // serve static files (useStaticAssets below)
+  // serve static files (useStaticAssets, in app.setup.ts)
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
 
-  // The /api prefix and the global ValidationPipe (Day 6: moved to
-  // app.setup.ts, so the e2e tests use exactly the same settings)
+  // The /api prefix, the global ValidationPipe (Day 6) and, Day 13,
+  // helmet, CORS from .env and the /uploads files: all in app.setup.ts,
+  // so the e2e tests use exactly the same settings
   configureApp(app);
-
-  // Day 3: uploaded documents are served as static files from backend/uploads,
-  // e.g. http://localhost:4000/uploads/provider-<uuid>.pdf (no /api prefix).
-  // The names are random UUIDs, so a file cannot be guessed; no folder
-  // listing, no hidden files, and nosniff stops the browser from treating
-  // a file as a different type than the one we checked.
-  app.useStaticAssets(UPLOADS_DIR, {
-    prefix: UPLOADS_URL_PREFIX,
-    index: false,
-    dotfiles: 'deny',
-    setHeaders: (res: { setHeader: (name: string, value: string) => void }) =>
-      res.setHeader('X-Content-Type-Options', 'nosniff'),
-  });
-
-  // Allow the React frontend (Vite dev server) to call this API from the browser.
-  // Day 5: the same origin is allowed by the Socket.io gateway (one constant).
-  app.enableCors({ origin: FRONTEND_ORIGIN, credentials: true });
 
   // Swagger: interactive API docs at /api/docs, with an "Authorize" button for JWT tokens.
   // addBearerAuth() defines the "bearer" scheme; @ApiBearerAuth() on a controller

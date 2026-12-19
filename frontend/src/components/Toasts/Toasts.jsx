@@ -21,6 +21,20 @@ export function Toasts({ toasts, onDismiss }) {
             <div className={styles.text}>
               {toast.title && <strong className={styles.title}>{toast.title}</strong>}
               {toast.message && <div className={styles.message}>{toast.message}</div>}
+              {/* Day 13: an optional button inside the toast (e.g. "Refresh") */}
+              {toast.action && (
+                <button
+                  type="button"
+                  className={`btn btn-sm btn-primary ${styles.action}`}
+                  onClick={() => {
+                    onDismiss(toast.id)
+                    toast.action.onClick()
+                  }}
+                >
+                  {toast.action.icon && <i className={`bi ${toast.action.icon} me-1`} aria-hidden="true" />}
+                  {toast.action.label}
+                </button>
+              )}
             </div>
             <button type="button" className="btn-close" aria-label="Close" onClick={() => onDismiss(toast.id)} />
           </div>

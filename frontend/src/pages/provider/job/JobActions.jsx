@@ -25,7 +25,7 @@ export function JobSteps({ status, paid }) {
         return (
           <li key={step.status} className={state} aria-current={index === current ? 'step' : undefined}>
             <span className={styles.jobStepDot} aria-hidden="true">
-              {done ? <i className="bi bi-check-lg" /> : index + 1}
+              {done ? <i className="bi bi-check-lg" aria-hidden="true" /> : index + 1}
             </span>
             <span className={styles.jobStepLabel}>{step.label}</span>
           </li>

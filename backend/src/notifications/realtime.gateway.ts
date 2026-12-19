@@ -33,7 +33,6 @@ import { viewerOf, ViewerIds } from '../requests/request-view';
 import { UsersService } from '../users/users.service';
 import {
   ADMINS_ROOM,
-  FRONTEND_ORIGIN,
   requestRoom,
   trackRoom,
   userRoom,
@@ -77,7 +76,9 @@ type AppSocket = Socket<
 //    unexpired share token lets the socket into ONE room, track:<id>,
 //    which only receives the provider's position, the ETA and the status.
 //    A guest cannot join any other room (request:join refuses it).
-@WebSocketGateway({ cors: { origin: FRONTEND_ORIGIN, credentials: true } })
+// Day 13: CORS (which websites may connect) is set by CorsIoAdapter from
+// CORS_ORIGINS in .env, the same list as the REST API (app.setup.ts).
+@WebSocketGateway()
 export class RealtimeGateway
   implements OnGatewayInit<Server>, OnGatewayConnection<AppSocket>
 {

@@ -45,8 +45,9 @@
   border-radius: 999px;
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--bs-success);
-  background: color-mix(in srgb, var(--bs-success) 10%, var(--hm-surface));
+  color: var(--hm-success-text); // Day 13: #16A34A text was 3:1 here
+  // 6% tint (was 10%): keeps the green text above 4.5:1
+  background: color-mix(in srgb, var(--bs-success) 6%, var(--hm-surface));
   border: 1px solid color-mix(in srgb, var(--bs-success) 30%, transparent);
 }
 
@@ -353,17 +354,10 @@
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: #fff;
+  // Day 13 (contrast): white text only on the dark tones; the light ones
+  // (yellow, sky, green) set --tone-text to navy below
+  color: var(--tone-text, #fff);
   background: var(--tone);
-
-  // White on yellow is too faint: navy text on the warning colour
-  &.warning {
-    color: var(--hm-navy);
-  }
-}
-
-.warning .pill {
-  color: var(--hm-navy);
 }
 
 .meaning {
@@ -497,13 +491,19 @@
 }
 .warning {
   --tone: var(--bs-warning);
+  --tone-text: var(--hm-navy);
 }
 .info {
   --tone: var(--bs-info);
+  --tone-text: var(--hm-navy);
 }
 .success {
   --tone: var(--bs-success);
+  --tone-text: var(--hm-navy);
 }
 .neutral {
   --tone: var(--hm-muted);
+}
+:global([data-bs-theme='dark']) .neutral {
+  --tone-text: var(--hm-navy);
 }

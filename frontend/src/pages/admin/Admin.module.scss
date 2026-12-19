@@ -84,6 +84,10 @@
 // ---------- Filters row ----------
 .filters {
   display: flex;
+  // Day 13 fix: the filter box is also a Bootstrap .card, and .card sets
+  // flex-direction: column. Without this line the filters stood in one
+  // right-aligned column and the search box grew 16rem TALL.
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: end;
   gap: 0.75rem;

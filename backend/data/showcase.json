@@ -1,0 +1,336 @@
+{
+  "about": "Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C. Day 14 showcase for `npm run seed:demo`: extra customers, jobs in every status, SOS alerts and warning-light scans, so every portal looks busy in the viva. All people, phones and plates are made up.",
+  "customers": [
+    {
+      "name": "Hina Aslam",
+      "email": "hina@hamraah.pk",
+      "phone": "03331234561",
+      "role": "CUSTOMER",
+      "city": "Islamabad",
+      "vehicle": { "make": "Suzuki", "model": "Cultus", "year": 2019, "plateNumber": "ICT-HNA-219", "colour": "White" },
+      "emergencyContacts": [{ "name": "Kashif Aslam", "phone": "03005550101", "relation": "BROTHER" }]
+    },
+    {
+      "name": "Omer Farooq",
+      "email": "omer@hamraah.pk",
+      "phone": "03451234562",
+      "role": "CUSTOMER",
+      "city": "Islamabad",
+      "vehicle": { "make": "Toyota", "model": "Corolla", "year": 2018, "plateNumber": "ICT-OFR-118", "colour": "Grey" },
+      "emergencyContacts": [{ "name": "Saima Farooq", "phone": "03125550102", "relation": "SPOUSE" }]
+    },
+    {
+      "name": "Zainab Riaz",
+      "email": "zainab@hamraah.pk",
+      "phone": "03011234563",
+      "role": "CUSTOMER",
+      "city": "Islamabad",
+      "vehicle": { "make": "Honda", "model": "City", "year": 2020, "plateNumber": "ICT-ZRZ-720", "colour": "Silver" },
+      "emergencyContacts": [{ "name": "Riaz Ahmed", "phone": "03335550103", "relation": "FATHER" }]
+    },
+    {
+      "name": "Fahad Saleem",
+      "email": "fahad@hamraah.pk",
+      "phone": "03121234564",
+      "role": "CUSTOMER",
+      "city": "Rawalpindi",
+      "vehicle": { "make": "Suzuki", "model": "Wagon R", "year": 2017, "plateNumber": "RIK-3317", "colour": "Blue" },
+      "emergencyContacts": [{ "name": "Nida Saleem", "phone": "03215550104", "relation": "SISTER" }]
+    },
+    {
+      "name": "Mariam Khan",
+      "email": "mariam@hamraah.pk",
+      "phone": "03211234565",
+      "role": "CUSTOMER",
+      "city": "Rawalpindi",
+      "vehicle": { "make": "Suzuki", "model": "Mehran", "year": 2012, "plateNumber": "RIR-5521", "colour": "Maroon" },
+      "emergencyContacts": [{ "name": "Asma Khan", "phone": "03455550105", "relation": "MOTHER" }]
+    }
+  ],
+  "requests": [
+    {
+      "key": "hina-mechanic-searching",
+      "customer": "hina@hamraah.pk",
+      "plateNumber": "ICT-HNA-219",
+      "service": "MECHANIC",
+      "status": "SEARCHING",
+      "minutesAgo": 9,
+      "address": "Service Road East, Sector G-11/3, Islamabad",
+      "lat": 33.672,
+      "lng": 72.996,
+      "details": { "problem": "ENGINE_WONT_START", "notes": "The car stopped at the signal and will not start again." },
+      "distanceKm": 8.4,
+      "etaMinutes": 17,
+      "offers": [
+        { "provider": "bilal@hamraah.pk", "status": "EXPIRED", "distanceKm": 8.4, "etaMinutes": 17 },
+        { "provider": "mudassar@hamraah.pk", "status": "REJECTED", "distanceKm": 12.9, "etaMinutes": 26, "rejectReason": "Too far from Saddar right now" }
+      ]
+    },
+    {
+      "key": "omer-battery-accepted",
+      "customer": "omer@hamraah.pk",
+      "plateNumber": "ICT-OFR-118",
+      "service": "BATTERY",
+      "provider": "rizwan@hamraah.pk",
+      "status": "ACCEPTED",
+      "minutesAgo": 4,
+      "address": "Kashmir Highway, near the G-9/1 bus stop, Islamabad",
+      "lat": 33.6905,
+      "lng": 73.0335,
+      "details": { "batteryService": "JUMP_START" },
+      "distanceKm": 2.1,
+      "etaMinutes": 6
+    },
+    {
+      "key": "zainab-mechanic-on-the-way",
+      "customer": "zainab@hamraah.pk",
+      "plateNumber": "ICT-ZRZ-720",
+      "service": "MECHANIC",
+      "provider": "imran@hamraah.pk",
+      "status": "ON_THE_WAY",
+      "minutesAgo": 7,
+      "address": "IJP Road, near Sector I-8/4, Islamabad",
+      "lat": 33.6745,
+      "lng": 73.069,
+      "details": { "problem": "OVERHEATING", "notes": "The temperature needle is in the red and steam is coming from the bonnet." },
+      "distanceKm": 3.4,
+      "etaMinutes": 9,
+      "providerAt": { "lat": 33.6717, "lng": 73.0721, "heading": 315 }
+    },
+    {
+      "key": "fahad-tyre-arrived",
+      "customer": "fahad@hamraah.pk",
+      "plateNumber": "RIK-3317",
+      "service": "TYRE",
+      "provider": "shahid@hamraah.pk",
+      "status": "ARRIVED",
+      "minutesAgo": 12,
+      "address": "Faisal Avenue, near F-8 Kachehri Chowk, Islamabad",
+      "lat": 33.7032,
+      "lng": 73.045,
+      "details": { "tyrePosition": "FRONT_LEFT", "tubeType": "TUBELESS", "problem": "PUNCTURE" },
+      "distanceKm": 1.3,
+      "etaMinutes": 4
+    },
+    {
+      "key": "mariam-towing-in-progress",
+      "customer": "mariam@hamraah.pk",
+      "plateNumber": "RIR-5521",
+      "service": "TOWING",
+      "provider": "naveed@hamraah.pk",
+      "status": "IN_PROGRESS",
+      "minutesAgo": 18,
+      "address": "Islamabad Expressway, near Koral Chowk",
+      "lat": 33.629,
+      "lng": 73.117,
+      "details": {
+        "dropOffAddress": "Saddar Motors & Tyre Works, Saddar, Rawalpindi",
+        "dropOffLat": 33.597,
+        "dropOffLng": 73.053,
+        "towDistanceKm": 8.9
+      },
+      "distanceKm": 2.6,
+      "etaMinutes": 7
+    },
+    {
+      "key": "hina-fuel-cancelled",
+      "customer": "hina@hamraah.pk",
+      "plateNumber": "ICT-HNA-219",
+      "service": "FUEL",
+      "status": "CANCELLED",
+      "cancelledAfter": "SEARCHING",
+      "cancellationReason": "A friend brought fuel, I do not need it any more",
+      "daysAgo": 4,
+      "time": "18:05",
+      "address": "Srinagar Highway, near the G-11 flyover, Islamabad",
+      "lat": 33.6802,
+      "lng": 72.9985,
+      "details": { "litres": 3, "fuelType": "PETROL" },
+      "distanceKm": 2,
+      "etaMinutes": 6
+    },
+    {
+      "key": "omer-fuel-match",
+      "customer": "omer@hamraah.pk",
+      "plateNumber": "ICT-OFR-118",
+      "service": "FUEL",
+      "provider": "usman@hamraah.pk",
+      "status": "COMPLETED",
+      "daysAgo": 1,
+      "time": "10:15",
+      "address": "7th Avenue, near Sector G-7/2, Islamabad",
+      "lat": 33.7085,
+      "lng": 73.071,
+      "details": { "litres": 3, "fuelType": "PETROL" },
+      "litresDelivered": 3,
+      "distanceKm": 1.4,
+      "etaMinutes": 4,
+      "arrivalMinutes": 4,
+      "payments": { "fuel": "CARD", "service": "JAZZCASH" },
+      "review": { "rating": 5, "comment": "Usman came quickly and the pump receipt matched my order exactly." },
+      "receipt": {
+        "litresRead": 3,
+        "amountRead": 796.35,
+        "ocrConfidence": 91,
+        "ocrText": "BLUE AREA SERVICE STATION Hamraah partner pump - Islamabad Date: 15/12/2026 Time: 14:32 Pump: 2 Nozzle: 3 Product: PETROL (PMG) Rate/Ltr: Rs 265.45 Volume: 3.00 L Amount: Rs 796.35 Paid: CASH Thank you!"
+      }
+    },
+    {
+      "key": "zainab-fuel-mismatch",
+      "customer": "zainab@hamraah.pk",
+      "plateNumber": "ICT-ZRZ-720",
+      "service": "FUEL",
+      "provider": "asif@hamraah.pk",
+      "status": "COMPLETED",
+      "daysAgo": 2,
+      "time": "19:40",
+      "address": "Jinnah Avenue, near Jinnah Super, F-7 Markaz, Islamabad",
+      "lat": 33.7215,
+      "lng": 73.056,
+      "details": { "litres": 4, "fuelType": "PETROL" },
+      "litresDelivered": 4,
+      "distanceKm": 2.9,
+      "etaMinutes": 7,
+      "arrivalMinutes": 8,
+      "payments": { "fuel": "CARD", "service": "EASYPAISA" },
+      "review": { "rating": 3, "comment": "Polite, but the pump receipt shows less fuel than I paid for." },
+      "receipt": {
+        "litresRead": 3,
+        "amountRead": 796.35,
+        "ocrConfidence": 89,
+        "ocrText": "BLUE AREA SERVICE STATION Hamraah partner pump - Islamabad Product: PETROL (PMG) Rate/Ltr: Rs 265.45 Volume: 3.00 L Amount: Rs 796.35 Paid: CASH Thank you!"
+      }
+    },
+    {
+      "key": "fahad-fuel-unreadable",
+      "customer": "fahad@hamraah.pk",
+      "plateNumber": "RIK-3317",
+      "service": "FUEL",
+      "provider": "arshad@hamraah.pk",
+      "status": "COMPLETED",
+      "daysAgo": 1,
+      "time": "16:50",
+      "address": "GT Road, near Tarnol Phatak, Islamabad",
+      "lat": 33.629,
+      "lng": 73.039,
+      "details": { "litres": 3, "fuelType": "PETROL" },
+      "litresDelivered": 3,
+      "distanceKm": 1.1,
+      "etaMinutes": 3,
+      "payments": { "fuel": "CASH", "service": "CASH" },
+      "receipt": {
+        "litresRead": null,
+        "amountRead": null,
+        "ocrConfidence": 34,
+        "ocrText": "8LU3 AR3A S3RV|C3 STAT|ON ... Pr0duct: P3TR0L ... V0lum3: ... Am0unt: ..."
+      }
+    },
+    {
+      "key": "mariam-towing-completed",
+      "customer": "mariam@hamraah.pk",
+      "plateNumber": "RIR-5521",
+      "service": "TOWING",
+      "provider": "javed@hamraah.pk",
+      "status": "COMPLETED",
+      "daysAgo": 3,
+      "time": "13:25",
+      "address": "Peshawar Road, near Golra Morr, Rawalpindi",
+      "lat": 33.618,
+      "lng": 72.998,
+      "details": {
+        "dropOffAddress": "Capital Auto Care Workshop, I-8 Markaz, Islamabad",
+        "dropOffLat": 33.668,
+        "dropOffLng": 73.076,
+        "towDistanceKm": 7.5
+      },
+      "distanceKm": 2.2,
+      "etaMinutes": 6,
+      "payments": { "service": "CASH" },
+      "review": { "rating": 4, "comment": "Careful with my car and the tow truck came on time." }
+    }
+  ],
+  "sosAlerts": [
+    {
+      "key": "sos-zainab-open",
+      "customer": "zainab@hamraah.pk",
+      "request": "demo-zainab-mechanic-on-the-way",
+      "minutesAgo": 3,
+      "lat": 33.6745,
+      "lng": 73.069,
+      "message": "Steam is coming from the engine and I am alone on IJP Road. Please hurry."
+    },
+    {
+      "key": "sos-ayesha-resolved",
+      "customer": "ayesha@hamraah.pk",
+      "request": "seed-ayesha-tyre-night",
+      "daysAgo": 9,
+      "time": "23:16",
+      "lat": 33.7065,
+      "lng": 73.042,
+      "message": "It is late and the street is dark. Please stay in touch until the tyre is fixed.",
+      "resolvedAfterMinutes": 14,
+      "resolutionNote": "Called the customer. The tyre provider was already with her and stayed until the job was done."
+    },
+    {
+      "key": "sos-hina-resolved",
+      "customer": "hina@hamraah.pk",
+      "daysAgo": 5,
+      "time": "21:40",
+      "lat": 33.6802,
+      "lng": 72.9985,
+      "message": "My car broke down on Srinagar Highway and I feel unsafe.",
+      "resolvedAfterMinutes": 9,
+      "resolutionNote": "Called Police 15 and her brother (emergency contact). She reached home safely."
+    }
+  ],
+  "warningScans": [
+    {
+      "key": "scan-ayesha-battery",
+      "customer": "ayesha@hamraah.pk",
+      "daysAgo": 4,
+      "time": "08:40",
+      "photo": "backend/postman/sample-dashboard.jpg (a drawn dashboard)",
+      "prediction": {
+        "detections": [
+          { "class": "Charging System Issue", "classId": 11, "confidence": 0.8266, "box": { "x1": 292.8, "y1": 423.4, "x2": 366.9, "y2": 489.0 } },
+          { "class": "Charging System Issue", "classId": 11, "confidence": 0.499, "box": { "x1": 502.9, "y1": 420.3, "x2": 590.8, "y2": 496.6 } },
+          { "class": "Charging System Issue", "classId": 11, "confidence": 0.4094, "box": { "x1": 394.4, "y1": 430.7, "x2": 475.1, "y2": 495.2 } }
+        ],
+        "image": { "width": 960, "height": 540 },
+        "model": "warning_lights.onnx",
+        "inferenceMs": 74.4
+      }
+    },
+    {
+      "key": "scan-ayesha-tyre-abs",
+      "customer": "ayesha@hamraah.pk",
+      "daysAgo": 1,
+      "time": "17:05",
+      "photo": "a test photo from the Roboflow 'Car Dashboard Icons' dataset (CC BY 4.0)",
+      "prediction": {
+        "detections": [
+          { "class": "Tire Pressure Warning", "classId": 18, "confidence": 0.5238, "box": { "x1": 236.8, "y1": 46.1, "x2": 248.3, "y2": 57.6 } },
+          { "class": "ABS", "classId": 9, "confidence": 0.3182, "box": { "x1": 118.0, "y1": 78.5, "x2": 132.9, "y2": 89.4 } }
+        ],
+        "image": { "width": 528, "height": 297 },
+        "model": "warning_lights.onnx",
+        "inferenceMs": 56.8
+      }
+    },
+    {
+      "key": "scan-omer-digits-only",
+      "customer": "omer@hamraah.pk",
+      "daysAgo": 6,
+      "time": "07:55",
+      "photo": "a dataset photo where the model only saw a speedometer digit (dropped by ignoredClasses)",
+      "prediction": {
+        "detections": [
+          { "class": "4", "classId": 4, "confidence": 0.5277, "box": { "x1": 316.3, "y1": 44.2, "x2": 455.4, "y2": 183.9 } }
+        ],
+        "image": { "width": 528, "height": 318 },
+        "model": "warning_lights.onnx",
+        "inferenceMs": 65.9
+      }
+    }
+  ]
+}

@@ -17,6 +17,10 @@
 // for the leaderboard, and for every completed demo request its payments,
 // wallet ledger (through the real WalletService.post), earning and review.
 // Each is created once: a request that already has payments is skipped.
+// Day 14: the steps below are EXPORTED and take their rows as a parameter,
+// so `npm run seed:demo` (seed-demo.ts + seed-showcase.ts) adds more demo
+// jobs through exactly the same code. They now also handle jobs that are
+// still running (SEARCHING ... IN_PROGRESS) and fuel receipt checks.
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as bcrypt from 'bcryptjs';
@@ -63,9 +67,15 @@ import { WalletEntry, WalletService } from '../payments/wallet.service';
 import { PRICING_STRATEGY } from '../pricing/pricing.constants';
 import type { PricingStrategy } from '../pricing/pricing-strategy.interface';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
+import {
+  compareReceipt,
+  expectedFromRequest,
+  RECEIPT_TOLERANCE_PERCENT,
+} from '../receipts/receipt-check';
 import { RequestOffer } from '../requests/entities/request-offer.entity';
 import { RequestStatusHistory } from '../requests/entities/request-status-history.entity';
 import {
+  ReceiptCheck,
   RequestDetails,
   ServiceRequest,
 } from '../requests/entities/service-request.entity';
@@ -76,13 +86,29 @@ import { addRating, shouldFlag } from '../reviews/rating-math';
 import { ServiceType } from '../service-types/entities/service-type.entity';
 import { Setting } from '../settings/entities/setting.entity';
 import { SettingsService } from '../settings/settings.service';
+import { UPLOADS_DIR, UPLOADS_URL_PREFIX } from '../uploads/uploads.constants';
 import { User } from '../users/entities/user.entity';
 import { Vehicle } from '../vehicles/entities/vehicle.entity';
 import { VehicleSpec } from '../vehicles/entities/vehicle-spec.entity';
+import {
+  DemoMoment,
+  momentToDate,
+  otpCheckedAt,
+  stepsUpTo,
+} from './seed-rules';
 
 // backend/data (this file runs from backend/dist/database)
-const DATA_DIR = path.join(__dirname, '..', '..', 'data');
-const DEMO_PASSWORD = 'Demo@123';
+export const DATA_DIR = path.join(__dirname, '..', '..', 'data');
+export const DEMO_PASSWORD = 'Demo@123';
+
+// Day 14: the picture used for the seeded fuel receipts (the same file the
+// Postman upload test sends: 3.00 L of petrol for Rs 796.35)
+const SAMPLE_RECEIPT = path.join(
+  DATA_DIR,
+  '..',
+  'postman',
+  'sample-fuel-receipt.png',
+);
 
 // ---------- Shape of each JSON file ----------
 interface ServiceTypeRow {
@@ -114,7 +140,7 @@ interface UserRow {
   role: Role;
   city: string;
 }
-interface DemoUserRow extends UserRow {
+export interface DemoUserRow extends UserRow {
   vehicle?: {
     make: string;
     model: string;
@@ -159,18 +185,18 @@ interface ProviderRow {
   verificationStatus?: VerificationStatus; // default APPROVED (Day 3)
 }
 
-// Day 4: a finished demo request (data/service-requests.json)
-interface ServiceRequestRow {
+// Day 4: a finished demo request (data/service-requests.json).
+// Day 14: any status (data/showcase.json also has running jobs). When it
+// was booked: "daysAgo" + "time" (Pakistan time), or "minutesAgo".
+export interface ServiceRequestRow extends DemoMoment {
   key: string; // becomes the share token "seed-<key>", so it is created once
   customer: string; // email
   plateNumber: string;
   service: ServiceCode;
-  provider: string; // email
-  status: RequestStatus.COMPLETED | RequestStatus.CANCELLED;
+  provider?: string; // email; missing = nobody has accepted the job
+  status: RequestStatus;
   cancelledAfter?: RequestStatus; // CANCELLED: the last status before it
   cancellationReason?: string;
-  daysAgo: number;
-  time: string; // "14:20", Pakistan time
   address: string;
   lat: number;
   lng: number;
@@ -182,10 +208,30 @@ interface ServiceRequestRow {
   arrivalMinutes?: number; // how long the trip really took (default: the ETA)
   payments?: { fuel?: PaymentMethod; service: PaymentMethod };
   review?: { rating: number; comment: string };
+  // Day 14 (showcase only):
+  // providers who were offered a job that NOBODY accepted (status SEARCHING)
+  offers?: {
+    provider: string; // email
+    status: OfferStatus.EXPIRED | OfferStatus.REJECTED;
+    distanceKm: number;
+    etaMinutes: number;
+    rejectReason?: string;
+  }[];
+  // ON_THE_WAY: where the provider is right now (shown on the live map)
+  providerAt?: { lat: number; lng: number; heading: number };
+  // COMPLETED fuel job: what OCR "read" on the pump receipt. The seed runs
+  // the real compareReceipt() on it, so MATCH / MISMATCH / UNREADABLE and
+  // the notes come from the same rule as a real upload.
+  receipt?: {
+    litresRead: number | null;
+    amountRead: number | null;
+    ocrConfidence: number;
+    ocrText: string;
+  };
 }
 
 // One line of the "demo logins" table printed at the end
-interface LoginRow {
+export interface LoginRow {
   role: string;
   name: string;
   email: string;
@@ -195,7 +241,7 @@ interface LoginRow {
 // ---------- Helpers ----------
 
 // Read and parse one JSON file from backend/data using Node's fs module
-function readJson<T>(fileName: string): T {
+export function readJson<T>(fileName: string): T {
   const filePath = path.join(DATA_DIR, fileName);
   if (!fs.existsSync(filePath)) {
     throw new Error(`Seed file not found: ${filePath}`);
@@ -205,7 +251,7 @@ function readJson<T>(fileName: string): T {
 
 // How many rows were created vs. already there (printed at the end).
 // "repaired" is only used for demo accounts whose login was fixed.
-const summary: Record<
+export const summary: Record<
   string,
   { created: number; existing: number; repaired: number }
 > = {};
@@ -213,7 +259,7 @@ const summary: Record<
 // Return the row matching "where"; create it only if it does not exist.
 // This is what makes the seed safe to run more than once.
 // (NoInfer: TypeScript takes T from the entity class, not from the JSON data.)
-async function findOrCreate<T extends ObjectLiteral>(
+export async function findOrCreate<T extends ObjectLiteral>(
   manager: EntityManager,
   entity: EntityTarget<T>,
   label: string,
@@ -240,7 +286,7 @@ async function findOrCreate<T extends ObjectLiteral>(
 // - re-activated if an admin deactivated it
 // - "0300-1234567" phones from Day 1 lose the dash (new 03XXXXXXXXX format)
 // Other fields you edited (name, city...) are left alone.
-async function findOrCreateUser(
+export async function findOrCreateUser(
   manager: EntityManager,
   row: UserRow,
   passwordHash: string,
@@ -399,21 +445,44 @@ async function seedDemoUsers(
   specs: Map<string, VehicleSpec>,
   logins: LoginRow[],
 ): Promise<User> {
-  let admin: User | undefined;
-  for (const { vehicle, emergencyContacts, ...userRow } of readJson<
-    DemoUserRow[]
-  >('demo-users.json')) {
+  const users = await seedUserRows(
+    manager,
+    readJson<DemoUserRow[]>('demo-users.json'),
+    'demo-users.json',
+    { passwordHash, specs, logins },
+  );
+  const admin = users.find((user) => user.role === Role.ADMIN);
+  if (!admin) {
+    throw new Error('demo-users.json must contain an ADMIN account');
+  }
+  return admin;
+}
+
+// Day 14: the loop of seedDemoUsers on its own, so the showcase customers
+// (data/showcase.json) are created by the same code: account, vehicle and
+// emergency contacts, each found first and only created when missing.
+export async function seedUserRows(
+  manager: EntityManager,
+  rows: DemoUserRow[],
+  fileName: string,
+  options: {
+    passwordHash: string;
+    specs: Map<string, VehicleSpec>;
+    logins: LoginRow[];
+  },
+): Promise<User[]> {
+  const { passwordHash, specs, logins } = options;
+  const users: User[] = [];
+  for (const { vehicle, emergencyContacts, ...userRow } of rows) {
     const user = await findOrCreateUser(manager, userRow, passwordHash);
-    if (userRow.role === Role.ADMIN) {
-      admin = user;
-    }
+    users.push(user);
     let details = userRow.role === Role.ADMIN ? 'Full access' : userRow.city;
 
     if (vehicle) {
       const spec = specs.get(`${vehicle.make} ${vehicle.model}`);
       if (!spec) {
         throw new Error(
-          `demo-users.json: "${vehicle.make} ${vehicle.model}" is not in vehicle-catalogue.json`,
+          `${fileName}: "${vehicle.make} ${vehicle.model}" is not in vehicle-catalogue.json`,
         );
       }
       await findOrCreate(
@@ -444,11 +513,7 @@ async function seedDemoUsers(
       details,
     });
   }
-
-  if (!admin) {
-    throw new Error('demo-users.json must contain an ADMIN account');
-  }
-  return admin;
+  return users;
 }
 
 // Petrol pumps and workshops, each with its own PARTNER owner account.
@@ -587,29 +652,26 @@ async function seedProviders(
   }
 }
 
-// Day 4: "3 days ago at 14:20" in Pakistan time (UTC+5)
-function pakistanDateTime(daysAgo: number, time: string): Date {
-  const day = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
-  const pktDate = new Date(day.getTime() + 5 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10); // "2026-12-12"
-  return new Date(`${pktDate}T${time}:00+05:00`);
-}
-
 // Day 4: finished requests with their accepted offer and full timeline.
 // Found by their share token "seed-<key>", so each is created only once.
 // The timestamps are set by hand (createdAt can be given on insert), so
 // the history looks like a real job: accepted after 1 minute, and so on.
-async function seedServiceRequests(
+// Day 14: rows and token prefix are parameters ("demo-<key>" for the
+// showcase), and a job may still be running: SEARCHING (nobody accepted,
+// with the offers that expired), ACCEPTED, ON_THE_WAY (with the rider's
+// position for the live map), ARRIVED or IN_PROGRESS.
+export async function seedServiceRequests(
   manager: EntityManager,
   pricing: PricingStrategy,
   cancellationFee: number,
+  rows: ServiceRequestRow[],
+  tokenPrefix: string,
 ) {
   const label = 'Service requests';
   summary[label] ??= { created: 0, existing: 0, repaired: 0 };
 
-  for (const row of readJson<ServiceRequestRow[]>('service-requests.json')) {
-    const shareToken = `seed-${row.key}`;
+  for (const row of rows) {
+    const shareToken = `${tokenPrefix}-${row.key}`;
     if (await manager.existsBy(ServiceRequest, { shareToken })) {
       summary[label].existing++;
       continue;
@@ -623,65 +685,96 @@ async function seedServiceRequests(
     const serviceType = await manager.findOneBy(ServiceType, {
       code: row.service,
     });
-    const provider = await manager.findOne(ProviderProfile, {
-      where: { user: { email: row.provider } },
-      relations: { user: true, partner: true },
-    });
-    if (!customer || !vehicle || !serviceType || !provider) {
-      throw new Error(
-        `service-requests.json: "${row.key}" refers to missing demo data`,
-      );
+    const provider = row.provider
+      ? await manager.findOne(ProviderProfile, {
+          where: { user: { email: row.provider } },
+          relations: { user: true, partner: true },
+        })
+      : null;
+    if (!customer || !vehicle || !serviceType || (row.provider && !provider)) {
+      throw new Error(`"${row.key}" refers to missing demo data`);
+    }
+    // Only a job that nobody has accepted yet can be without a provider
+    const waiting =
+      row.status === RequestStatus.SEARCHING ||
+      (row.status === RequestStatus.CANCELLED &&
+        row.cancelledAfter === RequestStatus.SEARCHING);
+    if (!provider && !waiting) {
+      throw new Error(`"${row.key}": a ${row.status} job needs a provider`);
+    }
+    if (row.offers && provider) {
+      throw new Error(`"${row.key}": "offers" is only for a job nobody took`);
     }
 
     // Priced exactly like a real booking, at the time it was booked
-    const bookedAt = pakistanDateTime(row.daysAgo, row.time);
+    const bookedAt = momentToDate(row);
     const at = (minutes: number) =>
       new Date(bookedAt.getTime() + minutes * 60_000);
     const quote = await pricing.calculate(
       buildPriceInput(serviceType, row.details, row.distanceKm, bookedAt),
     );
     const completed = row.status === RequestStatus.COMPLETED;
+    const cancelled = row.status === RequestStatus.CANCELLED;
     const final =
       row.litresDelivered !== undefined
         ? pricing.withDeliveredLitres(quote, row.litresDelivered)
         : quote;
     const fee =
-      !completed &&
+      cancelled &&
       row.cancelledAfter &&
       cancellationFeeApplies(row.cancelledAfter)
         ? cancellationFee
         : 0;
 
-    // The timeline: [status, minutes after booking, done by, note]
+    // The full happy path: status, minutes after booking, done by, note.
+    // stepsUpTo() then keeps the part this job has really done.
     const eta = row.etaMinutes;
     // Day 5: the real trip time (the leaderboard compares it with the ETA)
     const trip = row.arrivalMinutes ?? eta;
     const byCustomer = customer;
-    const byProvider = provider.user;
-    const steps: [RequestStatus, number, User | null, string | null][] = [
-      [RequestStatus.REQUESTED, 0, byCustomer, `${serviceType.name} requested`],
-      [
+    const byProvider = provider?.user ?? null;
+    const providerName = byProvider?.name ?? '';
+    type Step = {
+      status: RequestStatus;
+      minute: number;
+      by: User | null;
+      note: string | null;
+    };
+    const step = (
+      status: RequestStatus,
+      minute: number,
+      by: User | null,
+      note: string | null = null,
+    ): Step => ({ status, minute, by, note });
+    const steps: Step[] = [
+      step(
+        RequestStatus.REQUESTED,
+        0,
+        byCustomer,
+        `${serviceType.name} requested`,
+      ),
+      step(
         RequestStatus.SEARCHING,
         0,
         null,
         'Looking for the best provider nearby',
-      ],
-      [
+      ),
+      step(
         RequestStatus.ACCEPTED,
         1,
         byProvider,
-        `Accepted by ${byProvider.name} (ETA ${eta} min)`,
-      ],
-      [RequestStatus.ON_THE_WAY, 2, byProvider, null],
-      [RequestStatus.ARRIVED, 2 + trip, byProvider, null],
-      [
+        `Accepted by ${providerName} (ETA ${eta} min)`,
+      ),
+      step(RequestStatus.ON_THE_WAY, 2, byProvider),
+      step(RequestStatus.ARRIVED, 2 + trip, byProvider),
+      step(
         RequestStatus.ARRIVED,
         3 + trip,
         byProvider,
         'OTP verified: the customer confirmed the provider',
-      ],
-      [RequestStatus.IN_PROGRESS, 4 + trip, byProvider, null],
-      [
+      ),
+      step(RequestStatus.IN_PROGRESS, 4 + trip, byProvider),
+      step(
         RequestStatus.COMPLETED,
         16 + trip,
         byProvider,
@@ -689,40 +782,60 @@ async function seedServiceRequests(
           (row.litresDelivered !== undefined
             ? ` (${row.litresDelivered} L delivered)`
             : ''),
-      ],
+      ),
     ];
-    let timeline = steps;
-    if (!completed) {
-      // Keep the steps up to the status it was cancelled in, then CANCELLED
-      const lastIndex = steps.findIndex(
-        ([status]) => status === row.cancelledAfter,
-      );
-      const lastMinute = steps[lastIndex][1];
-      timeline = [
-        ...steps.slice(0, lastIndex + 1),
-        [
+    const timeline = stepsUpTo(steps, row.status, row.cancelledAfter);
+    if (cancelled) {
+      timeline.push(
+        step(
           RequestStatus.CANCELLED,
-          lastMinute + 4,
+          timeline[timeline.length - 1].minute + 4,
           byCustomer,
           fee > 0
             ? `${row.cancellationReason} (cancellation fee PKR ${fee})`
             : (row.cancellationReason ?? null),
-        ],
-      ];
+        ),
+      );
     }
-    const endedAt = at(timeline[timeline.length - 1][1]);
+    // Day 14: offers that nobody took (45 s each), then "no provider"
+    const offerAt = (index: number) => 0.25 + index * 0.8;
+    const noProviderMinute =
+      row.status === RequestStatus.SEARCHING && !provider
+        ? offerAt(row.offers?.length ?? 0) + 0.1
+        : null;
+    const endedAt = at(
+      noProviderMinute ?? timeline[timeline.length - 1].minute,
+    );
+    if (endedAt.getTime() > Date.now()) {
+      throw new Error(
+        `"${row.key}": its timeline ends in the future; book it earlier (a bigger "minutesAgo")`,
+      );
+    }
 
+    // Where the provider is now (the live map): on the road for ON_THE_WAY,
+    // at the customer once arrived. Finished jobs keep no position.
+    const atCustomer =
+      row.status === RequestStatus.ARRIVED ||
+      row.status === RequestStatus.IN_PROGRESS;
+    const position =
+      row.status === RequestStatus.ON_THE_WAY && row.providerAt
+        ? row.providerAt
+        : atCustomer
+          ? { lat: row.lat, lng: row.lng, heading: null }
+          : null;
+
+    const details =
+      row.litresDelivered !== undefined
+        ? { ...row.details, litresDelivered: row.litresDelivered }
+        : row.details;
     const request = await manager.save(
       manager.create(ServiceRequest, {
         customerId: customer.id,
         vehicle,
         serviceType,
-        providerId: provider.id,
-        partnerId: provider.partner?.id ?? null,
-        details:
-          row.litresDelivered !== undefined
-            ? { ...row.details, litresDelivered: row.litresDelivered }
-            : row.details,
+        providerId: provider?.id ?? null,
+        partnerId: provider?.partner?.id ?? null,
+        details,
         lat: row.lat,
         lng: row.lng,
         address: row.address,
@@ -733,45 +846,131 @@ async function seedServiceRequests(
         finalPrice: completed ? final.total : null,
         distanceKm: row.distanceKm,
         etaMinutes: eta,
+        providerLat: position?.lat ?? null,
+        providerLng: position?.lng ?? null,
+        providerHeading: position?.heading ?? null,
+        providerLocationAt: position ? new Date() : null,
         otpCode: generateOtp(),
-        otpVerifiedAt: completed ? at(3 + trip) : null,
+        otpVerifiedAt: otpCheckedAt(row.status) ? at(3 + trip) : null,
         shareToken,
-        cancellationReason: completed ? null : (row.cancellationReason ?? null),
-        cancellationFee: completed ? null : fee,
-        cancelledAt: completed ? null : endedAt,
+        noProviderAvailable: noProviderMinute !== null,
+        cancellationReason: cancelled ? (row.cancellationReason ?? null) : null,
+        cancellationFee: cancelled ? fee : null,
+        cancelledAt: cancelled ? endedAt : null,
         completedAt: completed ? endedAt : null,
+        receiptCheck:
+          completed && row.receipt
+            ? demoReceiptCheck(row, details, final.breakdown, at(21 + trip))
+            : null,
         createdAt: bookedAt,
         updatedAt: endedAt,
       }),
     );
 
-    await manager.save(
-      manager.create(RequestOffer, {
-        requestId: request.id,
-        providerId: provider.id,
-        status: OfferStatus.ACCEPTED,
-        round: 1,
-        distanceKm: row.distanceKm,
-        etaMinutes: eta,
-        createdAt: at(0.25),
-        expiresAt: at(1),
-        respondedAt: at(1),
-      }),
-    );
+    if (provider) {
+      await manager.save(
+        manager.create(RequestOffer, {
+          requestId: request.id,
+          providerId: provider.id,
+          status: OfferStatus.ACCEPTED,
+          round: 1,
+          distanceKm: row.distanceKm,
+          etaMinutes: eta,
+          createdAt: at(0.25),
+          expiresAt: at(1),
+          respondedAt: at(1),
+        }),
+      );
+    }
+    for (const [index, offer] of (row.offers ?? []).entries()) {
+      const asked = await manager.findOne(ProviderProfile, {
+        where: { user: { email: offer.provider } },
+      });
+      if (!asked) {
+        throw new Error(`"${row.key}": unknown provider ${offer.provider}`);
+      }
+      const sentAt = at(offerAt(index));
+      await manager.save(
+        manager.create(RequestOffer, {
+          requestId: request.id,
+          providerId: asked.id,
+          status: offer.status,
+          round: 1,
+          distanceKm: offer.distanceKm,
+          etaMinutes: offer.etaMinutes,
+          rejectReason: offer.rejectReason ?? null,
+          createdAt: sentAt,
+          expiresAt: new Date(sentAt.getTime() + 45_000),
+          // a NO is an answer; an expired offer was never answered
+          respondedAt:
+            offer.status === OfferStatus.REJECTED
+              ? new Date(sentAt.getTime() + 20_000)
+              : null,
+        }),
+      );
+    }
 
-    for (const [status, minutes, changedBy, note] of timeline) {
+    for (const { status, minute, by, note } of timeline) {
       await manager.save(
         manager.create(RequestStatusHistory, {
           request,
           status,
-          changedBy,
+          changedBy: by,
           note,
-          createdAt: at(minutes),
+          createdAt: at(minute),
+        }),
+      );
+    }
+    if (noProviderMinute !== null) {
+      // The same note DispatchService.markNoProvider() writes
+      await manager.save(
+        manager.create(RequestStatusHistory, {
+          request,
+          status: RequestStatus.SEARCHING,
+          changedBy: null,
+          note:
+            `No ${row.offers?.length ? 'other ' : ''}provider is available nearby right now. ` +
+            `Search again (POST /api/requests/${request.id}/retry) or cancel.`,
+          createdAt: endedAt,
         }),
       );
     }
     summary[label].created++;
   }
+}
+
+// Day 14: the fuel receipt of a COMPLETED showcase job. The photo is a
+// copy of the sample receipt (Node fs), and the result comes from the real
+// compareReceipt(): the same 5% rule as POST /requests/:id/fuel-receipt.
+function demoReceiptCheck(
+  row: ServiceRequestRow,
+  details: RequestDetails,
+  breakdown: ServiceRequest['priceBreakdown'],
+  checkedAt: Date,
+): ReceiptCheck {
+  const read = row.receipt!;
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  const fileName = `receipt-demo-${row.key}.png`;
+  fs.copyFileSync(SAMPLE_RECEIPT, path.join(UPLOADS_DIR, fileName));
+
+  const expected = expectedFromRequest(details, breakdown);
+  const { status, notes } = compareReceipt(
+    { litres: read.litresRead, amount: read.amountRead },
+    expected,
+  );
+  return {
+    status,
+    litresRead: read.litresRead,
+    amountRead: read.amountRead,
+    expectedLitres: expected.litres,
+    expectedAmount: expected.amount,
+    tolerancePercent: RECEIPT_TOLERANCE_PERCENT,
+    notes,
+    imageUrl: `${UPLOADS_URL_PREFIX}${fileName}`,
+    ocrConfidence: read.ocrConfidence,
+    ocrText: read.ocrText,
+    checkedAt: checkedAt.toISOString(),
+  };
 }
 
 // ---------- Day 5: payments, wallet, earnings and reviews ----------
@@ -800,10 +999,15 @@ function referenceFor(method: PaymentMethod, paymentId: string) {
 //    method the API uses) in TIME ORDER, so every balanceAfter is right
 // 3. the earning + commission (EarningsService, the same code as the API)
 // 4. the review, which updates the provider's rating like the API does
-async function seedPaymentsAndReviews(
+// Day 14: rows, token prefix and the opening top-ups are parameters (the
+// showcase customers pay by card, mobile wallet or cash, so they need none).
+export async function seedPaymentsAndReviews(
   manager: EntityManager,
   wallet: WalletService,
   earnings: EarningsService,
+  rows: ServiceRequestRow[],
+  tokenPrefix: string,
+  topUps: { email: string; amount: number }[],
 ) {
   for (const label of ['Payments', 'Wallet entries', 'Earnings', 'Reviews']) {
     summary[label] ??= { created: 0, existing: 0, repaired: 0 };
@@ -811,16 +1015,14 @@ async function seedPaymentsAndReviews(
   const walletEntries: (WalletEntry & { at: Date })[] = [];
   const paidRequests: { id: string; at: Date }[] = [];
 
-  for (const row of readJson<ServiceRequestRow[]>('service-requests.json')) {
+  for (const row of rows) {
     if (row.status !== RequestStatus.COMPLETED || !row.payments) continue;
     const request = await manager.findOne(ServiceRequest, {
-      where: { shareToken: `seed-${row.key}` },
+      where: { shareToken: `${tokenPrefix}-${row.key}` },
       relations: { serviceType: true, provider: { user: true } },
     });
     if (!request?.completedAt || !request.provider || !request.finalPrice) {
-      throw new Error(
-        `service-requests.json: "${row.key}" is not a completed demo request`,
-      );
+      throw new Error(`"${row.key}" is not a completed demo request`);
     }
     const completedAt = request.completedAt;
     const minutesAfter = (date: Date, minutes: number) =>
@@ -846,7 +1048,7 @@ async function seedPaymentsAndReviews(
           row.litresDelivered < (row.details.litres ?? 0)
         ) {
           throw new Error(
-            `service-requests.json: "${row.key}" delivered fewer litres; use CASH for its fuel`,
+            `"${row.key}" delivered fewer litres; use CASH for its fuel`,
           );
         }
         planned.push({
@@ -939,7 +1141,7 @@ async function seedPaymentsAndReviews(
 
   // ----- 2. Wallet: opening top-ups first, then everything in time order -----
   const firstDay = new Date(Date.now() - 12 * 24 * 60 * 60 * 1000);
-  for (const topUp of SEED_TOP_UPS) {
+  for (const topUp of topUps) {
     const user = await manager.findOneByOrFail(User, { email: topUp.email });
     const alreadyTopped = await manager.existsBy(WalletTransaction, {
       userId: user.id,
@@ -1013,7 +1215,13 @@ export async function seedDemoData(app: INestApplicationContext) {
     .get(SettingsService)
     .getNumber(SettingKey.CANCELLATION_FEE);
   await dataSource.transaction((manager) =>
-    seedServiceRequests(manager, pricing, cancellationFee),
+    seedServiceRequests(
+      manager,
+      pricing,
+      cancellationFee,
+      readJson<ServiceRequestRow[]>('service-requests.json'),
+      'seed',
+    ),
   );
 
   // Day 5: a THIRD transaction, for the same reason: EarningsService reads
@@ -1023,6 +1231,9 @@ export async function seedDemoData(app: INestApplicationContext) {
       manager,
       app.get(WalletService),
       app.get(EarningsService),
+      readJson<ServiceRequestRow[]>('service-requests.json'),
+      'seed',
+      SEED_TOP_UPS,
     ),
   );
   return { summary, logins };

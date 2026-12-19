@@ -1,0 +1,129 @@
+# Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+# Day 14: Continuous Integration (GitHub Actions).
+# On every push and pull request to main, GitHub starts 3 fresh Linux
+# machines at the same time, one per part of the project. A red cross on the
+# commit means "something is broken", before anyone runs it by hand.
+#   backend     npm ci, lint, unit tests, e2e tests on a real PostgreSQL
+#   frontend    npm ci, lint, Vitest tests, production build
+#   ml-service  Python 3.12, pip install, pytest
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# A newer push to the same branch cancels the older, still-running check
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# The jobs only read the code: least privilege for the GitHub token
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (NestJS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+
+    # A throw-away PostgreSQL next to the job (a "service container"). The
+    # e2e tests create and fill their own hamraah_test database in it.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hamraah_db
+        ports:
+          - 5432:5432
+        # Wait until PostgreSQL accepts connections before the steps start
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # What backend/.env holds on a laptop. There is no .env in git, and these
+    # values only open the throw-away database above: they are not secrets.
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: hamraah_db
+      DB_NAME_TEST: hamraah_test
+      JWT_ACCESS_SECRET: ci-only-access-secret-not-used-anywhere-else
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere-else
+      CORS_ORIGINS: http://localhost:5173
+      # Offline and predictable: straight-line distances, rules instead of
+      # Gemini, and the e2e test starts its own fake ML service
+      ROUTING_PROVIDER: haversine
+      GEMINI_API_KEY: ''
+      ML_SERVICE_URL: ''
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm # reuses ~/.npm between runs (key = the lock file)
+          cache-dependency-path: backend/package-lock.json
+      - name: Install (exact versions from package-lock.json)
+        run: npm ci
+      - name: Lint (oxlint)
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Unit tests (Jest)
+        run: npm test
+      - name: End-to-end tests (supertest + PostgreSQL)
+        run: npm run test:e2e
+
+  frontend:
+    name: Frontend (React)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint (oxlint)
+        run: npm run lint
+      - name: Tests (Vitest + React Testing Library)
+        run: npm test
+      - name: Production build (with the PWA service worker)
+        run: npm run build
+
+  ml-service:
+    name: ML service (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ml-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip # reuses pip's download cache (key = the requirements files)
+          cache-dependency-path: ml-service/requirements*.txt
+      - name: Install
+        run: pip install -r requirements-dev.txt
+      - name: Tests (pytest, no model or internet needed)
+        run: pytest -q

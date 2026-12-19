@@ -1475,4 +1475,106 @@ describe('Hamraah API (e2e)', () => {
       expect(JSON.stringify(res.body)).not.toMatch(/\.ts:\d+|node_modules/);
     });
   });
+
+  // Day 14: `npm run seed:demo` adds the showcase on top of the normal demo
+  // data. It runs LAST here, because it adds running jobs and new customers
+  // that the earlier steps do not expect.
+  describe('14. Demo data for the viva (Day 14)', () => {
+    const tables = [
+      'users',
+      'service_requests',
+      'request_offers',
+      'request_status_history',
+      'payments',
+      'earnings',
+      'reviews',
+      'sos_alerts',
+      'warning_scans',
+      'notifications',
+    ];
+    const countRows = async () => {
+      const dataSource = app.get(DataSource);
+      const counts: Record<string, number> = {};
+      for (const table of tables) {
+        const [row] = await dataSource.query<{ n: number }[]>(
+          `SELECT COUNT(*)::int AS n FROM "${table}"`,
+        );
+        counts[table] = row.n;
+      }
+      return counts;
+    };
+
+    it('seed:demo adds a job in every status, and running it again adds nothing', async () => {
+      const { seedShowcase } = jest.requireActual<
+        typeof import('../src/database/seed-showcase')
+      >('../src/database/seed-showcase');
+      const before = await countRows();
+      await seedShowcase(app);
+      const once = await countRows();
+      await seedShowcase(app); // idempotent: found by share token / demoId
+      expect(await countRows()).toEqual(once);
+
+      expect(once.users - before.users).toBe(5);
+      expect(once.service_requests - before.service_requests).toBe(10);
+      expect(once.sos_alerts - before.sos_alerts).toBe(3);
+      expect(once.warning_scans - before.warning_scans).toBe(3);
+
+      const statuses = await app
+        .get(DataSource)
+        .query<{ status: string }[]>(
+          `SELECT DISTINCT status FROM service_requests WHERE "shareToken" LIKE 'demo-%'`,
+        );
+      expect(statuses.map((row) => row.status).sort()).toEqual(
+        [
+          'ACCEPTED',
+          'ARRIVED',
+          'CANCELLED',
+          'COMPLETED',
+          'IN_PROGRESS',
+          'ON_THE_WAY',
+          'SEARCHING',
+        ].sort(),
+      );
+    });
+
+    it('the showcase is real data for the API: SOS, receipts, live trip, scans', async () => {
+      const admin = await tokenFor('admin@hamraah.pk');
+      const sos = await api()
+        .get('/api/admin/sos?status=OPEN')
+        .set(bearer(admin))
+        .expect(200);
+      expect(
+        sos.body.data.map((alert: { message: string }) => alert.message),
+      ).toContain(
+        'Steam is coming from the engine and I am alone on IJP Road. Please hurry.',
+      );
+
+      for (const receipt of ['MATCH', 'MISMATCH', 'UNREADABLE']) {
+        const list = await api()
+          .get(`/api/admin/requests?receipt=${receipt}`)
+          .set(bearer(admin))
+          .expect(200);
+        expect(list.body.meta.total).toBeGreaterThanOrEqual(1);
+      }
+
+      // The public share page of the job that is ON_THE_WAY has the rider
+      const trip = await api()
+        .get('/api/track/demo-zainab-mechanic-on-the-way')
+        .expect(200);
+      expect(trip.body.provider.location).toMatchObject({
+        lat: 33.6717,
+        lng: 73.0721,
+      });
+
+      // Ayesha's scan history: the recorded model answers, matched to lights
+      const scans = await api()
+        .get('/api/warning-lights/scans')
+        .set(bearer(await tokenFor('ayesha@hamraah.pk')))
+        .expect(200);
+      const suggested = scans.body.data.map(
+        (scan: { suggestedService: string | null }) => scan.suggestedService,
+      );
+      expect(suggested).toEqual(expect.arrayContaining(['BATTERY', 'TYRE']));
+    });
+  });
 });

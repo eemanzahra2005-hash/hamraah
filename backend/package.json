@@ -15,6 +15,7 @@
     "start:prod": "node dist/main",
     "db:create": "nest build && node dist/database/create-database.js",
     "seed": "nest build && node dist/database/seed.js",
+    "seed:demo": "nest build && node dist/database/seed-demo.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",

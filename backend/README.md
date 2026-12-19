@@ -1,3 +1,5 @@
+<!-- Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C -->
+
 # Hamraah – Backend API
 
 **Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C**
@@ -59,6 +61,7 @@ npm run db:create
 
 # 3. Create the tables and the demo data (safe to run again)
 npm run seed
+#    or (Day 14) the full "busy day" for the viva: npm run seed:demo  (clean start: npm run seed:demo -- --reset)
 
 # 4. Start the API in watch mode
 npm run start:dev
@@ -1077,14 +1080,15 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `npm run start:dev` | Start the API with auto-reload |
 | `npm run db:create` | Create `hamraah_db` if it does not exist |
 | `npm run seed` | Build, then seed demo data (idempotent) |
+| `npm run seed:demo` | Day 14: `npm run seed` plus the viva data in `data/showcase.json` (idempotent). `-- --reset` empties the database first (refused when `NODE_ENV=production`); stop the API before using it |
 | `npm run build` | Compile to `dist/` |
-| `npm test` | 482 unit tests (no database, no internet) |
-| `npm run test:e2e` | Day 6: 67 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11, 5 from Day 12, 1 from Day 12B, 5 from Day 13) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL). Day 12: a small fake ML service is started inside the test, so Python is not needed |
+| `npm test` | 494 unit tests (no database, no internet) |
+| `npm run test:e2e` | Day 6: 69 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11, 5 from Day 12, 1 from Day 12B, 5 from Day 13, 2 from Day 14) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL). Day 12: a small fake ML service is started inside the test, so Python is not needed |
 | `npm run lint` / `npm run format` | oxlint / Prettier |
 
 ## Tests
 
-`npm test` runs **482** unit tests in 48 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12, 15 from Day 12B, 18 from Day 13). No database and no internet are needed. `npm run test:e2e` runs 67 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
+`npm test` runs **494** unit tests in 49 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12, 15 from Day 12B, 18 from Day 13, 12 from Day 14). No database and no internet are needed. `npm run test:e2e` runs 69 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -1143,6 +1147,7 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `src/ai/warning-explanation.spec.ts` | Day 12 explanation: the rules' text for one, several and no lights; Gemini's text is cleaned of markdown, cut at a full sentence, and **refused** when a STOP_NOW light was found but it does not say to stop; Gemini gets only the light facts; any Gemini failure falls back to the rules |
 | `src/config/env.validation.spec.ts` | Day 13 **startup check of `.env`**: a valid `.env` passes unchanged; every missing required setting is listed in one error; ports must be whole numbers from 1 to 65535; `NODE_ENV`, `ROUTING_PROVIDER` and `DEMO_MODE` must be one of their choices; `ML_SERVICE_URL` is empty or an http(s) URL; a CORS entry with a path is refused; the two JWT secrets must differ; `production` refuses short or `change_me` secrets; an empty `DB_PASSWORD=` is allowed, a missing one is not |
 | `src/config/cors-origins.spec.ts` | Day 13: `CORS_ORIGINS` split on commas, spaces and trailing slashes removed, duplicates dropped, the default when empty; `isValidOrigin()` refuses paths, other protocols and text that is not a URL |
+| `src/database/seed-rules.spec.ts` | Day 14 **demo seed rules**: `stepsUpTo()` cuts the status steps after the wanted status (and after the step a cancel happened in), refuses an unknown status or a cancel without `cancelledAfter`; the OTP counts as checked only from IN_PROGRESS; `demoId()` gives the same UUID for the same name (so a second run adds nothing) and different ones for different names; `momentToDate()` turns "3 days ago at 14:30" (Pakistan time) or "25 minutes ago" into a date |
 | `src/common/filters/all-exceptions.filter.spec.ts` | Day 13 **error answers**: an unexpected error is a 500 with a generic message and **no stack**; a 4xx keeps its message; our own 500 shows its message in development but not in `production`; a 503 (detector offline) keeps its friendly text |
 
 ### End-to-end tests (Day 6)
@@ -1171,9 +1176,31 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | 10. Provider portal (Day 10) | `GET /providers/me/jobs` (+ `?status=COMPLETED` and `?search=`), **403** for a PENDING provider on jobs and stats; `GET /providers/me/stats` (today, acceptance rate, no active job); earnings `daily` bars add up to the totals; typed documents: **400** for an unknown `type`, **400** for a PDF photo, 201 for `CNIC_FRONT`; `PATCH /providers/me` cleans the plate |
 | 11. Partner and admin portals (Day 11) | Job filters for provider and partner (`?service=fuel`, dates; **400** when `from` is after `to`); the partner downloads its rider's invoice (PDF), another partner gets **403**; partner `daily` earnings add up; a PENDING partner reads and edits its business (**400** for a pump without FUEL) but gets **403** on its providers; settings: 9 keys, **400** for 5 PKR, **403** for a customer, 300 PKR/litre shows in the next quote (3 L = 900), then put back; service prices (**400** for `PIZZA`); the dashboard; admin cancel of an accepted request (live list without phones, **403** for the customer, fee 0, **409** the second time); admin reviews |
 | 12. Warning-light detector (Day 12) | A fake ML service (`node:http`, a random free port) stands in for Python, so the real `HttpMlService` is used. Status MODEL_NOT_TRAINED, **403** for a provider; the guide has 14 lights; `ParseFilePipe`: **400** for no photo, for a text file named `.png` and for a photo over 5 MB, **403** for a provider (the fake service never receives these); not trained → **503** and nothing saved; trained → **201** with COOLANT_TEMPERATURE (STOP_NOW) first, LOW_FUEL second, the fake digit box "7" dropped (Day 12B), MECHANIC / OVERHEATING suggested, the rules' explanation; the customer's history has the scan, another customer's is empty |
+| 14. Demo data (Day 14) | `seedShowcase()` runs twice on top of the e2e data: the row counts of 10 tables do not change the second time (idempotent); it adds 5 customers, 10 requests in 7 statuses, 3 SOS alerts and 3 scans. Through the API: the admin sees Zainab's OPEN SOS and receipts that are MATCH, MISMATCH and UNREADABLE; the public tracking link `demo-zainab-mechanic-on-the-way` shows the provider's position; Ayesha's scans include a battery and a tyre light |
 | 13. Hardening (Day 13) | helmet headers on `/api/health` (CSP, `X-Frame-Options`, `nosniff`, no `X-Powered-By`); a real PDF in `/uploads` may be shown in the frontend's `<iframe>` (`Cross-Origin-Resource-Policy: cross-origin`, CSP `frame-ancestors` with the `CORS_ORIGINS`); CORS answers the allowed origin and not an unknown one, and a preflight gets **204**; **400** "property role should not exist" when a customer tries to make themselves ADMIN; an error body has exactly `statusCode`, `message`, `path`, `timestamp` |
 
-All 67 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
+All 69 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
+
+## Demo data for the viva (Day 14)
+
+`npm run seed:demo` (`src/database/seed-demo.ts`) runs the normal seed and then `seedShowcase()`
+(`src/database/seed-showcase.ts`), which reads `data/showcase.json` with Node `fs`. Everything in it is made up.
+
+| What | In the demo data |
+|---|---|
+| Customers | 5 more customers, each with a vehicle: `hina@`, `omer@`, `zainab@`, `fahad@`, `mariam@` (`@hamraah.pk`, password `Demo@123`) |
+| Live requests | One in each live status: SEARCHING (Hina's mechanic; two offers already EXPIRED / REJECTED), ACCEPTED (Omer's battery), ON_THE_WAY (Zainab's mechanic, with the provider's position), ARRIVED (Fahad's tyre), IN_PROGRESS (Mariam's tow). Their providers are set online and busy |
+| Finished requests | A CANCELLED fuel order (cancelled while searching) and 4 COMPLETED jobs with payments (card, JazzCash, EasyPaisa, cash), earnings and 3 reviews; their PDF invoices are made when someone downloads them |
+| Fuel receipts | Three receipt checks. The photo is a copy of `postman/sample-fuel-receipt.png`, the OCR reading is recorded in `showcase.json`, and the **real** `compareReceipt()` (the 5% rule) decides: MATCH (3 L ordered), MISMATCH (4 L ordered, 3 L on the receipt) and UNREADABLE (nothing could be read) |
+| SOS alerts | Zainab's OPEN alert (for the admin's SOS centre) and 2 RESOLVED ones with notes |
+| Warning-light scans | 3 scans made by the **real** `WarningLightsService` with predictions recorded from the trained model (a battery light, tyre pressure + ABS, and a photo with only a speedometer digit, which is hidden) |
+| Notifications | The messages the real services send for these events (status changes, receipt problems, SOS) |
+| Leaderboard | The finished jobs and reviews from `npm run seed` plus the new ones |
+
+How the seed stays **idempotent**: every demo row gets a fixed id from `demoId(name)` (a UUID v5 made from its
+name), and every request a share token `demo-<key>`. A second run finds them and adds nothing. The status history
+is cut from the real list of steps with `stepsUpTo()`, so a demo request can never have a timeline the real API
+would refuse. `--reset` drops every table first (only when `NODE_ENV` is not `production`).
 
 ## Postman
 
@@ -1215,12 +1242,12 @@ npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postma
 
 ```
 backend/
-├── data/                     # Seed data (JSON), read with Node fs; (Day 12) warning-lights.json, the 14 lights (+ ignored digit classes, Day 12B)
+├── data/                     # Seed data (JSON), read with Node fs; (Day 12) warning-lights.json, the 14 lights (+ ignored digit classes, Day 12B); (Day 14) showcase.json, the viva data
 ├── logs/app.log              # Request log written by LoggerMiddleware (git-ignored)
 ├── uploads/                  # Day 3: uploaded documents and (Day 5) receipt photos (git-ignored), served at /uploads
 ├── invoices/                 # Day 5: a copy of every PDF invoice (git-ignored)
 ├── postman/                  # Hamraah.postman_collection.json, (Day 5) sample-fuel-receipt.png, (Day 6) Hamraah.postman_environment.json, (Day 12) sample-dashboard.jpg
-├── test/                     # Day 6: app.e2e-spec.ts (supertest, 67 tests by Day 13) and jest-e2e.json
+├── test/                     # Day 6: app.e2e-spec.ts (supertest, 69 tests by Day 14) and jest-e2e.json
 └── src/
     ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (25 tags), port
     ├── app.setup.ts          # Day 6: the /api prefix and the global ValidationPipe, shared by main.ts and the e2e test
@@ -1241,7 +1268,7 @@ backend/
     │   └── dto/              # RegisterDto, LoginDto, RefreshTokenDto, RegisterPartnerDto, RegisterProviderDto
     ├── users/                # User, profile routes, ADMIN user management
     ├── emergency-contacts/   # EmergencyContact, /users/me/emergency-contacts
-    ├── database/             # create-database.ts (db:create), seed.ts (seed), (Day 6) database-name.ts: DB_NAME or DB_NAME_TEST
+    ├── database/             # create-database.ts (db:create), seed.ts (seed), (Day 6) database-name.ts: DB_NAME or DB_NAME_TEST, (Day 14) seed-demo.ts (seed:demo), seed-showcase.ts, seed-rules.ts
     ├── vehicles/             # VehicleSpec (catalogue), Vehicle, /vehicle-specs and /vehicles
     ├── partners/             # Partner (petrol pump / workshop), public map, /partners/me
     ├── service-types/        # ServiceType, GET /api/service-types
@@ -1543,6 +1570,16 @@ Day 13 hardened the API. No route or table changed, so the frontend needed nothi
 | Testing | 18 new unit tests (env validation, CORS parsing, the filter), 5 new e2e tests (headers, uploads, CORS, extra field, error shape), Postman folder **Security** (4); full run 274 requests, 421 assertions, 0 failures |
 | Clean code | Prettier and oxlint on the whole backend; no `console.log` left in `src/` |
 
+## Course outline coverage (Day 14)
+
+| Course topic | Where it is used |
+|---|---|
+| Node.js `fs` and CLI scripts | `seed-demo.ts` reads `data/showcase.json`, copies the sample receipt into `uploads/`, and reads `--reset` from `process.argv` |
+| TypeORM | `manager.transaction()` per part of the seed, `findOne` before insert (idempotent), `dropDatabase()` + `synchronize()` for `--reset` |
+| Dependency injection | the real `WarningLightsService` is built with a recorded stand-in for the `ML_SERVICE` token, the same trick the unit tests use |
+| Testing | 12 unit tests for the seed rules and 2 e2e tests (a second run changes nothing; the API shows the demo data) |
+| Continuous integration | GitHub Actions: `npm ci`, lint, build, unit tests and e2e tests on a PostgreSQL service container, with the npm cache |
+
 ## Course outline coverage (full backend)
 
 The whole backend in one table: each course topic, where to find it, and the day it was added.
@@ -1573,8 +1610,9 @@ The whole backend in one table: each course topic, where to find it, and the day
 | Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`, `ML_SERVICE_URL`); (Day 13) the whole `.env` validated at startup, `CORS_ORIGINS`, `NODE_ENV` | 1-6, 12-13 |
 | Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated; (Day 13) helmet, CORS from `.env`, settings checked at startup, no 500 details in production | 2-6, 13 |
 | API documentation | Swagger UI at `/api/docs`: 25 tags with descriptions (Day 9: Live tracking, Day 12: Warning lights), bearer login, examples and response schemas | 1-6, 9, 12 |
-| Unit testing | Jest: 482 tests in 48 files (Day 13), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6 |
-| End-to-end testing | supertest: 67 tests on the real app and a separate database (Day 12: with a fake ML server; Day 13: headers and CORS) | 6, 8-13 |
+| Unit testing | Jest: 494 tests in 49 files (Day 14), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6, 14 |
+| End-to-end testing | supertest: 69 tests on the real app and a separate database (Day 12: with a fake ML server; Day 13: headers and CORS; Day 14: the demo seed) | 6, 8-14 |
+| Continuous integration | GitHub Actions (`../.github/workflows/ci.yml`): lint, build, unit tests and the e2e tests on a PostgreSQL 17 **service container**, on every push and pull request to `main` | 14 |
 | API testing | Postman: 274 requests in 22 folders, an environment file, 421 assertions (Day 13), runnable with the Collection Runner or Newman | 2-6, 8 |
 
 ## Notes

@@ -24,6 +24,10 @@ The project has three parts, each in its own folder with its own README:
 | [`frontend/`](frontend) | React 19 single-page app (and installable PWA) for all four portals | [frontend/README.md](frontend/README.md) |
 | [`ml-service/`](ml-service) | Python FastAPI service that runs the trained YOLOv8n warning-light model | [ml-service/README.md](ml-service/README.md) |
 
+Project documents (Day 14-15): [docs/AGILE.md](docs/AGILE.md) (backlog, user stories, sprints),
+[docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) (10-minute viva demo) and [docs/VIVA_NOTES.md](docs/VIVA_NOTES.md)
+(short notes for the viva).
+
 ## Architecture
 
 ```mermaid
@@ -93,7 +97,7 @@ cd backend
 npm install
 cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env, then set DB_PASSWORD and the JWT secrets
 npm run db:create           # creates hamraah_db if it does not exist
-npm run seed                # tables + demo data (safe to run again)
+npm run seed:demo           # tables + the full demo data for the viva (safe to run again)
 npm run start:dev
 
 # Terminal 2 – warning-light detector (http://localhost:8000/docs)
@@ -111,7 +115,16 @@ npm run dev
 ```
 
 Terminal 2 is optional: without it every page still works and the warning-light page says the detector is
-offline. The backend finds it through `ML_SERVICE_URL=http://localhost:8000` in `backend/.env`.
+offline. The backend finds it through `ML_SERVICE_URL=http://localhost:8000` in `backend/.env`. If port 8000 is
+already used by another program, start the detector on another port (`--port 8100`) and change
+`ML_SERVICE_URL` to match.
+
+**Demo data.** `npm run seed` creates the base data (prices, services, 35 demo accounts, finished jobs for the
+leaderboard). `npm run seed:demo` does the same and adds the "busy day" for the viva: requests in every status,
+receipts with OCR results, SOS alerts, notifications and warning-light scans. Both are safe to run again (nothing
+is added twice). For a clean start before the viva, stop the API and run `npm run seed:demo -- --reset` (it
+empties the database first and refuses to run when `NODE_ENV=production`). Set `DEMO_MODE=true` in `backend/.env`
+so the customer can start the tracking simulation.
 
 To try the **PWA** (install button, offline page, update toast) use the production build:
 `cd frontend && npm run build && npm run preview` (http://localhost:4173; add that address to `CORS_ORIGINS`).
@@ -153,32 +166,40 @@ Every folder has a `.env.example`. Copy it to `.env`; the real `.env` files are 
 
 ## Demo accounts
 
-`npm run seed` (in `backend/`) creates them. **The password of every demo account is `Demo@123`.** In
+`npm run seed:demo` (in `backend/`) creates them. **The password of every demo account is `Demo@123`.** In
 development the login page has buttons that fill these in.
+
+One login per role for the viva:
 
 | Role | Email | What to show |
 |---|---|---|
-| Admin | `admin@hamraah.pk` | Dashboard, approvals, prices, SOS, receipts |
-| Customer | `ayesha@hamraah.pk` | Booking, live tracking, wallet, invoices, warning-light scanner |
-| Customer | `ali@hamraah.pk` | A second customer (bike) |
-| Provider | `usman@hamraah.pk` | Approved fuel rider: offers, active job, earnings |
-| Partner | `tariq@hamraah.pk` | Approved petrol pump with its riders |
-| Pending applications | `asad@hamraah.pk` (partner), `danish@hamraah.pk`, `owais@hamraah.pk` (providers) | For the admin's approval demo |
+| Admin | `admin@hamraah.pk` | Dashboard, approvals, prices, open SOS, receipt mismatches, live map, reviews |
+| Customer | `ayesha@hamraah.pk` | Book fuel, live tracking, pay, invoice, rating, warning-light scan, wallet |
+| Provider | `usman@hamraah.pk` | Approved fuel rider of PSO Blue Area: online switch, 45-second offer, OTP, complete, earnings |
+| Partner | `tariq@hamraah.pk` | Approved petrol pump (PSO Blue Area) with its riders, jobs and a receipt mismatch |
+| Pending applications | `asad@hamraah.pk` (petrol pump), `danish@hamraah.pk`, `owais@hamraah.pk` (providers) | For the admin's approval demo |
+
+The demo seed also adds five customers with live requests (all `Demo@123`): `hina@` (searching for a mechanic),
+`omer@` (battery accepted), `zainab@` (mechanic on the way, open SOS), `fahad@` (tyre fix, provider arrived) and
+`mariam@` (tow in progress), all `@hamraah.pk`. The approved workshops are owned by `raheel@hamraah.pk`
+and `zeeshan@hamraah.pk`; `npm run seed` prints every other demo account.
 
 All demo people, businesses, phone numbers and plates are made up.
 
 ## Tests and checks
 
-| Part | Command | Result (Day 13) |
+| Part | Command | Result (Day 15) |
 |---|---|---|
-| Backend unit tests | `cd backend && npm test` | 482 tests in 48 files |
-| Backend end-to-end tests | `cd backend && npm run test:e2e` | 67 tests on the real app and the `hamraah_test` database |
+| Continuous integration | GitHub Actions, [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | backend, frontend and ml-service jobs on every push and pull request to `main` |
+| Backend unit tests | `cd backend && npm test` | 494 tests in 49 files |
+| Backend end-to-end tests | `cd backend && npm run test:e2e` | 69 tests on the real app and the `hamraah_test` database |
 | Backend API tests | Postman / Newman, `backend/postman/` | 274 requests, 421 assertions |
 | Frontend tests | `cd frontend && npm test` | 36 tests (Vitest + React Testing Library) |
 | ML service tests | `cd ml-service && pytest` | 27 tests |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 warnings |
 | Accessibility | axe-core on 39 pages, light and dark, at 360 / 768 / 1280 px | 0 violations, no sideways scroll |
 | Lighthouse (landing page) | production build, median of 3 runs | mobile 96 / 100 / 100 / 100, desktop 100 / 100 / 100 / 100 (performance / accessibility / best practices / SEO) |
+| Full flow in a real browser (Day 15) | all 3 services together | book fuel → accept → prepay → demo drive → OTP → complete with receipt (OCR: MATCH) → pay → PDF invoice → 5-star review; scan of a dataset photo (tyre pressure + ABS); admin approval, price change, SOS resolved |
 
 ## Course outline coverage (whole project)
 
@@ -217,9 +238,11 @@ day with the exact files.
 | PWA | `frontend/vite.config.js` (vite-plugin-pwa), `public/offline.html`, `components/PwaPrompts`, `InstallAppButton` | 13 |
 | Performance | one lazy chunk per portal with skeletons, lazy maps, preloaded fonts, bundle check, Lighthouse | 7, 13 |
 | Accessibility | skip link, focus styles, keyboard drawer with Escape, ARIA labels, AA colour contrast (axe-core: 0 violations) | 7-13 |
-| Testing | Jest, supertest, Vitest + React Testing Library, pytest, Postman / Newman | 2-13 |
+| Testing | Jest, supertest, Vitest + React Testing Library, pytest, Postman / Newman | 2-15 |
+| Continuous integration | GitHub Actions: 3 jobs, a PostgreSQL service container for the e2e tests, npm and pip caches, README badge (`.github/workflows/ci.yml`) | 14 |
+| Agile / Scrum | user stories with acceptance criteria and story points, 3 sprints, definition of done (`docs/AGILE.md`) | 14 |
 | API documentation | Swagger UI at `/api/docs` | 1-12 |
-| Git and GitHub | one commit per day on `main` | 1-13 |
+| Git and GitHub | one commit per day on `main` | 1-15 |
 
 ## Dataset credit
 

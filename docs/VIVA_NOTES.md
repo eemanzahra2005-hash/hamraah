@@ -40,7 +40,7 @@ React 19 SPA / PWA  ──REST (axios, JWT)──▶  NestJS API  ──TypeORM�
 | Topic | Where (file paths) |
 |---|---|
 | HTML5, semantic markup | `frontend/index.html` (meta, Open Graph), landmarks in `frontend/src/layouts/`, skip link in `frontend/src/App.jsx` |
-| CSS3, Flexbox, Grid, animation | `frontend/src/styles/main.scss`, `frontend/src/styles/_motion.scss` (transitions, `@keyframes`, `conic-gradient` + `mask` + `@property` card border, reduced motion), `pages/Landing/sections/HowItWorks.module.scss` (`::before`, counters), `components/StatusTimeline/StatusTimeline.module.scss` |
+| CSS3, Flexbox, Grid, animation | `frontend/src/styles/main.scss`, `frontend/src/styles/_motion.scss` (transitions, `@keyframes`, `conic-gradient` + `mask` + `@property` card border, the SVG logo drawing itself with `stroke-dashoffset`, reduced motion), `frontend/src/components/BrandLogo/BrandLogo.module.scss` (3D hover tilt, letter stagger), `frontend/src/components/Sidebar/Sidebar.module.scss` (sliding pill, collapse with transforms), `pages/Landing/sections/HowItWorks.module.scss` (`::before`, counters), `components/StatusTimeline/StatusTimeline.module.scss` |
 | Sass, Bootstrap, CSS Modules | `frontend/src/styles/_variables.scss` (own Bootstrap colours), every `*.module.scss` |
 | Responsive design, dark mode | Bootstrap grid + media queries, phone drawer and bottom tab bar; `context/ThemeProvider.jsx` |
 | JavaScript ES6+ | modules, async/await, `AbortController`, `FormData`, Canvas (scan boxes), Geolocation, Web Speech API (`hooks/useSpeechRecognition.js`) |
@@ -115,7 +115,8 @@ Order of one request in Nest: **middleware → guards → interceptors (before) 
   (joins the socket room of a request), `useWatchPosition` and `useLocationSync` (provider GPS), `useCountdown`
   (45-second offer ring), `useDebounce`, `useSpeechRecognition`, `useInstallPrompt`, `useOnlineStatus`, and for
   the animations `useInView` (IntersectionObserver), `useCountUp` (requestAnimationFrame), `useReducedMotion`
-  (`useSyncExternalStore` over `matchMedia`) and `useSlidingIndicator` (measures in `useLayoutEffect`).
+  (`useSyncExternalStore` over `matchMedia`), `useSlidingIndicator` (measures in `useLayoutEffect`) and
+  `useSidebarCollapsed` (the collapsed sidebar, saved in `localStorage`).
 - **axios** (`frontend/src/api/axios.js`): adds the access token; on a 401 it refreshes once and replays the
   waiting requests (a queue), so many requests at the same moment cause only one refresh.
 
@@ -163,7 +164,7 @@ Order of one request in Nest: **middleware → guards → interceptors (before) 
 
 - Backend: **494 unit tests** (Jest, no database), **69 end-to-end tests** (supertest on the real app and a
   separate `hamraah_test` database that is wiped first), Postman: 274 requests, 421 assertions.
-- Frontend: **36 tests** (Vitest + React Testing Library). ML service: **27 pytest tests**.
+- Frontend: **57 tests in 10 files** (Vitest + React Testing Library). ML service: **27 pytest tests**.
 - **GitHub Actions** (`.github/workflows/ci.yml`): 3 jobs on every push and pull request to `main`. Backend:
   `npm ci`, lint, build, unit tests, e2e tests on a **PostgreSQL 17 service container**. Frontend: `npm ci`,
   lint, tests, build. ML service: Python 3.12, `pip install`, `pytest`. npm and pip downloads are cached.
@@ -286,3 +287,23 @@ repaint the page on every frame and stutter on a phone.
 `@media (prefers-reduced-motion: reduce)` turns the lift, the running border, the pings and the shine off, and
 shows every revealed element at once; `useReducedMotion()` makes the count-up show the final number and skips the
 theme cross-fade. Lighthouse mobile stayed 90+ (median 96) after two fixes found with a performance trace.
+
+**How does the logo draw itself on the loading screen?**
+The logo is an SVG. `pathLength="1"` tells the browser to treat every line as 1 long, so one rule works for all
+of them: `stroke-dasharray: 1` makes one dash as long as the line, and animating `stroke-dashoffset` from 1 to 0
+slides that dash in, which looks like a pen drawing it (frame first, then the H; the square fades in, the dot
+pops). The start-up screen is plain HTML in `index.html`, so it exists before JavaScript loads; React removes it
+after its first paint (`hideBootScreen()`). The logo waits 1 s before it appears, so a fast load shows no loader
+at all, and Lighthouse stays 90+ (an early logo paint made Lighthouse rate the main content 3.5 s late).
+
+**How does the sidebar collapse smoothly without animating its width?**
+Animating `width` makes the browser lay out the whole page on every frame. Instead the sidebar moves 184 px left
+(`translateX`) while its content moves 184 px right, so the icons stay in place and the visible edge goes from 264
+to 80 px; the labels fade. The page uses FLIP: its margin changes once (264 → 80 px), then a CSS animation starts
+it from where it was (`translateX(184px)` → 0), so it glides along. Only `transform` and `opacity` change.
+
+**How does the active pill slide, and why does the bell wiggle only for a new notification?**
+`useSlidingIndicator` measures the active link (`offsetTop`) and writes a CSS variable; the CSS moves the pill with
+the `translate` property, and a separate `scale` stretches the accent bar while it travels. The bell icon's React
+`key` is a counter that goes up when a live notification arrives: a new key makes React mount a new icon, and a
+new element plays its CSS animation again.

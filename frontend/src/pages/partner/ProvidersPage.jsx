@@ -90,8 +90,10 @@ export default function ProvidersPage() {
             className="btn btn-outline-primary btn-sm"
             onClick={() => setReload((value) => value + 1)}
             disabled={loading}
+            aria-busy={loading}
           >
-            <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" /> Refresh
+            {/* Logo + sidebar animations: the arrow turns while the list loads */}
+            <i className={`bi bi-arrow-clockwise me-1 ${loading ? 'hm-spin' : ''}`} aria-hidden="true" /> Refresh
           </button>
         }
       />

@@ -101,7 +101,10 @@
   top: calc(100% + 0.5rem);
   right: 0;
   min-width: 16rem;
-  animation: drop 0.16s ease-out;
+  // Logo + sidebar animations: scales + fades out of the corner under the
+  // avatar (shared hm-menu-in keyframes, like the notifications list)
+  transform-origin: top right;
+  animation: global(hm-menu-in) 0.22s var(--hm-ease-out);
 }
 
 .header {
@@ -128,11 +131,4 @@
 
 .badge {
   font-size: 0.6875rem;
-}
-
-@keyframes drop {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
 }

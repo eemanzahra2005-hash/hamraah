@@ -13,7 +13,21 @@ import styles from './Sidebar.module.scss'
 // UI animations: ONE highlight slides to the current page's link
 // (useSlidingIndicator measures the link marked aria-current="page" by
 // NavLink; the CSS moves .nav::before / ::after there with a transform).
-export function Sidebar({ role, open, onClose }) {
+//
+// Logo + sidebar animations (Sidebar.module.scss):
+// - computers: the sidebar slides in when the dashboard opens, then the
+//   links fade + slide in one by one (a stagger)
+// - hover: the link moves 4px right, its icon wiggles, a soft glow fades in
+//   and a light shine sweeps across
+// - collapse / expand (computers): `collapsed` and `onToggleCollapse` come
+//   from DashboardLayout. Only transforms move: the sidebar slides 184px to
+//   the left while everything INSIDE it (.inner) slides 184px to the right,
+//   so the icons stay exactly where they are and only the edge moves, like
+//   a narrowing panel. The labels fade out. A collapsed link shows its name
+//   as a tooltip (title) and keeps it for screen readers.
+// - the workspace badge shimmers; the help card's shield pulses and its
+//   border glows
+export function Sidebar({ role, open, onClose, collapsed = false, onToggleCollapse }) {
   // Day 10: `hidden` links are reached from buttons, not from the sidebar
   const items = (NAVIGATION[role] ?? []).filter((item) => !item.hidden)
   const { pathname } = useLocation()
@@ -51,61 +65,80 @@ export function Sidebar({ role, open, onClose }) {
 
       <aside
         id="dashboard-sidebar"
-        className={`${styles.sidebar} ${open ? styles.open : ''}`}
+        className={`${styles.sidebar} ${open ? styles.open : ''} ${collapsed ? styles.collapsed : ''}`}
         aria-label="Dashboard navigation"
       >
-        <div className={styles.brandRow}>
-          <BrandLogo tone="light" to={ROLE_INFO[role]?.home ?? '/'} />
-          <button type="button" ref={closeButton} className={styles.close} onClick={onClose} aria-label="Close menu">
-            <i className="bi bi-x-lg" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className={styles.roleChip}>
-          <i className={`bi ${ROLE_INFO[role]?.icon}`} aria-hidden="true" />
-          {ROLE_INFO[role]?.label} workspace
-        </div>
-
-        <nav className={styles.nav} ref={navRef}>
-          <ul>
-            {items.map((item) =>
-              item.soon ? (
-                <li key={item.label}>
-                  <span
-                    className={`${styles.link} ${styles.disabled}`}
-                    aria-disabled="true"
-                    title="Coming in the next build"
-                  >
-                    <i className={`bi ${item.icon}`} aria-hidden="true" />
-                    <span className={styles.label}>{item.label}</span>
-                    <span className={styles.soon}>Soon</span>
-                  </span>
-                </li>
-              ) : (
-                <li key={item.label}>
-                  {/* NavLink adds the "active" state when the URL matches */}
-                  <NavLink
-                    to={item.to}
-                    end={item.end}
-                    onClick={onClose}
-                    className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
-                  >
-                    <i className={`bi ${item.icon}`} aria-hidden="true" />
-                    <span className={styles.label}>{item.label}</span>
-                  </NavLink>
-                </li>
-              ),
-            )}
-          </ul>
-        </nav>
-
-        <div className={styles.help}>
-          <div className={styles.helpIcon}>
-            <i className="bi bi-shield-check" aria-hidden="true" />
+        <div className={styles.inner}>
+          <div className={styles.brandRow}>
+            <BrandLogo tone="light" to={ROLE_INFO[role]?.home ?? '/'} />
+            <button type="button" ref={closeButton} className={styles.close} onClick={onClose} aria-label="Close menu">
+              <i className="bi bi-x-lg" aria-hidden="true" />
+            </button>
           </div>
-          <p>
-            Stuck in danger? Call <strong>1122</strong> or Motorway Police <strong>130</strong>.
-          </p>
+
+          <div className={styles.roleChip}>
+            <i className={`bi ${ROLE_INFO[role]?.icon}`} aria-hidden="true" />
+            <span className={styles.fade}>{ROLE_INFO[role]?.label} workspace</span>
+          </div>
+
+          <nav className={styles.nav} ref={navRef}>
+            <ul>
+              {items.map((item) =>
+                item.soon ? (
+                  <li key={item.label}>
+                    <span
+                      className={`${styles.link} ${styles.disabled}`}
+                      aria-disabled="true"
+                      title={collapsed ? `${item.label} (coming in the next build)` : 'Coming in the next build'}
+                    >
+                      <i className={`bi ${item.icon}`} aria-hidden="true" />
+                      <span className={styles.label}>{item.label}</span>
+                      <span className={styles.soon}>Soon</span>
+                    </span>
+                  </li>
+                ) : (
+                  <li key={item.label}>
+                    {/* NavLink adds the "active" state when the URL matches */}
+                    <NavLink
+                      to={item.to}
+                      end={item.end}
+                      onClick={onClose}
+                      title={collapsed ? item.label : undefined}
+                      className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
+                    >
+                      <i className={`bi ${item.icon}`} aria-hidden="true" />
+                      <span className={styles.label}>{item.label}</span>
+                    </NavLink>
+                  </li>
+                ),
+              )}
+            </ul>
+          </nav>
+
+          <div className={styles.help}>
+            <div className={styles.helpIcon}>
+              <i className="bi bi-shield-check" aria-hidden="true" />
+            </div>
+            <p className={styles.fade}>
+              Stuck in danger? Call <strong>1122</strong> or Motorway Police <strong>130</strong>.
+            </p>
+          </div>
+
+          {/* Computers only (hidden on phones, where the sidebar is a drawer) */}
+          {onToggleCollapse && (
+            <button
+              type="button"
+              className={styles.collapseButton}
+              onClick={onToggleCollapse}
+              aria-expanded={!collapsed}
+              aria-controls="dashboard-sidebar"
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={collapsed ? 'Expand sidebar' : undefined}
+            >
+              <i className="bi bi-chevron-double-left" aria-hidden="true" />
+              <span className={styles.fade}>Collapse</span>
+            </button>
+          )}
         </div>
       </aside>
     </>

@@ -97,6 +97,10 @@ $colors: map-remove($colors, 'orange');
   --hm-radius-lg: #{$border-radius-lg};
   --hm-radius-xl: #{$border-radius-xl};
   --hm-sidebar-width: 264px;
+  // Logo + sidebar animations: the collapsed sidebar shows only the icons.
+  // shift = how far it slides to collapse (264 - 80 = 184px)
+  --hm-sidebar-collapsed-width: 80px;
+  --hm-sidebar-shift: calc(var(--hm-sidebar-width) - var(--hm-sidebar-collapsed-width));
   --hm-topbar-height: 64px;
   --hm-bottom-nav-height: 64px; // Day 10: the phone tab bar (BottomNav)
 }

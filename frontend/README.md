@@ -471,7 +471,7 @@ because the browser can move those on the GPU without measuring or repainting th
   presses to `scale(0.97)`; skeletons shimmer with a blue-tinted band; toasts slide in from the right with a
   small spring; modals (`Modal`, `ConfirmModal`, the provider's job offer) scale in; the **sidebar** has one
   highlight that slides to the current page (`hooks/useSlidingIndicator.js` measures `offsetTop` and writes CSS
-  variables, the CSS moves a `::before` with `translateY`); the booking **Details** tabs and the admin tabs slide
+  variables, the CSS moves a `::before` with the `translate` property); the booking **Details** tabs and the admin tabs slide
   their pill / underline; the **active timeline step** pulses (`.hm-ping`); the provider's **map marker** sends
   out two rings; the big **SOS button** breathes and sends two ripple rings; the **dark mode** switch
   cross-fades the whole page with the View Transitions API (`document.startViewTransition` + `flushSync` in
@@ -483,6 +483,82 @@ because the browser can move those on the GPU without measuring or repainting th
   cross-fade. The global rule in `main.scss` also shortens every other animation to almost nothing.
 * **CSS Modules + shared keyframes**: CSS Modules rename keyframes too, so a module refers to the shared ones as
   `animation: global(hm-scale-in) …` (e.g. `Modal.module.scss`, `Toasts.module.scss`).
+
+### Logo + sidebar animations
+
+The second animation round, with the same rules: mostly pure CSS, only `transform` and `opacity` are animated
+(plus the separate `translate` and `scale` properties, which the GPU moves just like `transform`), and *Reduce
+motion* switches it all off.
+
+* **Logo** (`components/BrandLogo`: sidebar, landing navbar, login/register, footer, error pages):
+  * the **"H" mark** has a soft glowing ring behind it that pulses slowly (`.markWrap::before`, a blurred
+    `box-shadow`; only its opacity and scale change, `ring-pulse` 3.2 s);
+  * a **light band sweeps** across the mark every 4.5 s (`.shine` with the shared `hm-sweep` keyframe: the band
+    crosses in the first 22 % of the cycle and waits off-screen for the rest);
+  * on **hover** (or keyboard focus) the mark tilts in 3D and grows:
+    `perspective(220px) rotateX(12deg) rotateY(-18deg) scale(1.08)`;
+  * the **wordmark** is one `<span>` per letter with `--i` = its index and `animation-delay:
+    calc(0.15s + var(--i) * 45ms)`, so the letters appear one by one. The letters are `aria-hidden`; a screen
+    reader reads the link's `aria-label` "Hamraah home", not "H a m r a a h";
+  * the **blue dot** drops in after the letters, then bounces gently every 2.8 s;
+  * `<BrandLogo road />` (landing navbar, login and register): a dashed **road line** moves under the logo
+    (`.hm-road`: the dashes are a `repeating-linear-gradient` on `::before`, one dash + gap wider than the road;
+    it moves exactly one dash + gap to the left and starts again, so the loop is invisible; `mask-image` fades
+    both ends).
+* **Loading screens: the logo draws itself.** `pathLength="1"` makes every SVG line "1 long", so
+  `stroke-dasharray: 1` with `stroke-dashoffset` going 1 → 0 draws any line: first the frame, then the H; the
+  navy square fades in and the white dot pops (`.hm-logo-draw` in `_motion.scss`).
+  * **Start-up screen** (`#hm-boot` in `index.html`, outside React, so it is there before any JavaScript has
+    loaded): if loading takes more than 1 s (`--hm-boot-wait`, a slow phone network), the mark fades in, draws
+    itself and the road moves. `App.jsx` calls `hideBootScreen()` (`utils/bootScreen.js`) after React's first
+    paint: `.is-done` fades the screen out, the app is already underneath, and the element is removed after
+    600 ms. On a fast load React is ready first, so no loader flashes for a split second (see the checks for
+    why this also kept Lighthouse at 90+).
+  * `PageLoader` (lazy pages, the session check) and `DashboardSkeleton` use the same drawing as a React
+    component, `components/BrandLogo/LogoDraw.jsx` (`useId()` gives every copy its own gradient id).
+* **Sidebar** (`components/Sidebar`, all four portals):
+  * **On load** the sidebar slides in from the left (`sidebar-in`) and the menu items fade-slide in one after
+    another (a Sass `@for` loop writes the delays, 45 ms apart). A navy layer behind it (`.shell::before` in
+    `DashboardLayout.module.scss`) stops a white flash while it slides.
+  * **Active item:** a glowing blue pill and the left accent bar **slide** to the clicked item, no jump.
+    `useSlidingIndicator` measures the active link's `offsetTop` and writes `--hm-indicator-y`; the CSS moves
+    the pill with the `translate` property (0.45 s, spring curve). On every move the hook switches
+    `data-indicator-move` between `a` and `b`, which restarts the `bar-stretch` keyframes, so the bar stretches
+    while it travels (`scale: 1 1.9`). `translate` and `scale` are separate properties, so the move and the
+    stretch run together without overwriting each other's `transform`.
+  * **Hover** (only on devices that really hover): the item moves 4 px right, a glow fades in (`::before`
+    opacity), a light band sweeps across (`::after`) and the icon wiggles (`icon-wiggle`).
+  * **Collapse / expand** (the **Collapse** button at the bottom, desktop only, remembered in `localStorage`
+    by `hooks/useSidebarCollapsed.js`). Animating `width` would lay out the whole page on every frame, so the
+    sidebar moves 184 px left (`translateX`) while its content moves 184 px right: the icons stay where they
+    are and the visible edge goes 264 → 80 px. Labels, the word mark, the badge text and the help text fade
+    out; the wide pill cross-fades into an icon-sized pill (`--hm-wide` inside an opacity `calc()`). The page
+    follows with **FLIP**: its margin changes once (264 → 80 px), and a CSS animation starts it from where it
+    was (`translateX(184px)` → 0, `page-follow-left` / `page-follow-right`), so it glides along.
+    `.shell { overflow-x: clip }` hides the moving part; unlike `overflow: hidden` it does not create a scroll
+    box, so the sticky top bar keeps working. Collapsed links show a `title` tooltip; the button has
+    `aria-expanded` and `aria-controls`.
+  * **Phone:** the sidebar is a drawer that slides over the page, the backdrop is navy with
+    `backdrop-filter: blur(4px)`, and the items stagger in when it opens.
+  * The **workspace badge** ("ADMIN WORKSPACE", …) shimmers (the same `hm-sweep` band). The **"Stuck in danger?
+    Call 1122"** card: the shield pulses (`shield-beat` and an `hm-ping` ring) and the border glows
+    (`border-glow`, an opacity animation on a `::after` layer, so no `box-shadow` is repainted).
+* **Top bar:**
+  * **Notification bell:** every new live notification (Socket.IO) adds 1 to a counter that is the icon's React
+    `key`. A new key makes React mount a new `<i>`, so the `hm-wiggle` keyframe plays again. The unread badge's
+    `key` is its number, so it pops in (`hm-pop`) every time it changes.
+  * The **notifications and profile menus** scale and fade out of their top-right corner (`hm-menu-in`).
+  * **Dark-mode toggle:** the moon and the sun rotate in from opposite sides (`moon-in` / `sun-in`: from ∓200°
+    and 30 % size).
+* **Dashboard header card** ("Platform overview" on `/admin`, the greeting card on the other portals,
+  `.banner` in `Dashboard.module.scss`): a slow moving gradient (`::before`, a large layer of soft lights that
+  drifts for 18 s) with floating dots (`::after`, 7 s); the **Live** dot sends out a ring (`hm-ping`); the
+  **Refresh** icon spins while loading (`.hm-spin`; admin and partner dashboards, partner providers; the button
+  gets `aria-busy`). **Every KPI number counts up:** `StatCard` passes its value through `parseCountable()`,
+  which reads e.g. "PKR 17,507.57" as prefix "PKR ", number 17507.57, 2 decimals, with thousands commas, and
+  `<CountUp>` animates it. `useCountUp` now writes the text straight into the element through a ref
+  (`textContent`) instead of a `setState` on every frame, and after a refresh it counts from the old value to
+  the new one.
 
 ### Backend routes used on Day 7
 
@@ -791,7 +867,37 @@ lighter navy in dark mode.
 | Accessibility | reduced motion respected; the count-up's final value is what screen readers read; keyboard focus lifts cards like hover |
 | Testing | `components/Reveal/Reveal.test.jsx` (fake IntersectionObserver), `hooks/useCountUp.test.jsx` (fake timers, reduced motion), `StatusTimeline.test.jsx` (only the running step pulses) |
 
+## Course outline coverage (logo + sidebar animations)
+
+| Topic | Where to show it |
+|---|---|
+| CSS3 `@keyframes`, `animation-delay`, infinite cycles | `BrandLogo.module.scss` (`ring-pulse`, `letter-in`, `dot-bounce`), `_motion.scss` (`hm-sweep`, `hm-road`, `hm-draw`, `hm-wiggle`, `hm-pop`, `hm-menu-in`), `Sidebar.module.scss` (`sidebar-in`, `item-in`, `bar-stretch-a/b`, `shield-beat`, `border-glow`) |
+| CSS transforms: 2D, 3D and the separate `translate` / `scale` properties | the mark's hover tilt (`perspective`, `rotateX`, `rotateY`), the collapse (`translateX` on two layers), the sliding pill (`translate`) and the stretching bar (`scale`) |
+| SVG: `stroke-dasharray`, `stroke-dashoffset`, `pathLength`, `linearGradient` | `#hm-boot` in `index.html`, `components/BrandLogo/LogoDraw.jsx`, `.hm-logo-draw` in `_motion.scss` |
+| Gradients and masks | `repeating-linear-gradient` + `mask-image` (the road), radial-gradient dots (the header card) |
+| `backdrop-filter` | the phone drawer's blurred backdrop (`Sidebar.module.scss`) |
+| `overflow: clip` and `position: sticky` | `DashboardLayout.module.scss` (clip hides the sliding page without breaking the sticky top bar) |
+| CSS custom properties + `calc()` | `--i` (letter delays), `--hm-indicator-y`, `--hm-wide` (pill cross-fade), `--hm-sidebar-shift`, `--hm-boot-wait`, `--hm-draw-delay` |
+| Sass `@for`, nesting, `@media` | the sidebar stagger delays, the desktop / phone rules in `Sidebar.module.scss` |
+| CSS Modules `global()` / `:global()` | `animation: global(hm-sweep)`; `:global(.hm-logo-word)` fades the logo word when the sidebar is collapsed |
+| FLIP animation technique | `DashboardLayout.jsx` (`data-sidebar-move`) + `page-follow-left` / `page-follow-right` |
+| React `key` to replay an animation | `NotificationBell.jsx` (`key={rings}` on the bell, `key={badge}` on the badge) |
+| Custom hooks, refs, `useLayoutEffect`, `useId` | `useSidebarCollapsed`, `useCountUp` (ref + `textContent`), `useSlidingIndicator` (`data-indicator-move`), `LogoDraw` (`useId`) |
+| DOM outside React | `utils/bootScreen.js` (`classList`, `setTimeout`, `remove()`) |
+| Regular expressions | `components/CountUp/parseCountable.js` |
+| Accessibility | letters `aria-hidden` + the link's `aria-label`, `aria-expanded` / `aria-controls` on Collapse, `aria-busy` on Refresh, `role="status"` on the start-up screen, tooltips when collapsed, reduced motion |
+| Testing | `BrandLogo.test.jsx` (logo + `hideBootScreen`), `Sidebar.test.jsx`, `useCountUp.test.jsx`, `parseCountable.test.js` |
+
 ## Files to read first (viva)
+
+Logo + sidebar animations:
+
+1. `src/components/BrandLogo/BrandLogo.jsx` and `BrandLogo.module.scss` – ring, shine, 3D hover, letters, dot, road
+2. `index.html` (`#hm-boot`), `src/utils/bootScreen.js`, `src/components/BrandLogo/LogoDraw.jsx` – the logo
+   drawing itself
+3. `src/components/Sidebar/Sidebar.module.scss` – slide-in, stagger, sliding pill and bar, hover, collapse
+4. `src/layouts/DashboardLayout.jsx` and `DashboardLayout.module.scss` – the collapse state and the FLIP page slide
+5. `src/hooks/useCountUp.js` and `src/components/CountUp/parseCountable.js` – the KPI count-up
 
 UI animations:
 
@@ -1074,3 +1180,52 @@ Day 7 (setup):
   * **Blocking time 450 ms → 200-300 ms.** `useInView` stored the element with `setState` inside the ref.
     React then rendered every `<Reveal>` a second time, synchronously, during the first render of the page
     (one long task). The ref now starts the observer directly and returns the cleanup.
+
+## Logo + sidebar animations checks
+
+* `npm run lint`: 0 warnings. `npx prettier --check`: clean. `npm test`: **57 tests in 10 files** pass (new:
+  `BrandLogo.test.jsx` (logo + `hideBootScreen`), `Sidebar.test.jsx` (collapse button, tooltips),
+  `parseCountable.test.js`; `useCountUp.test.jsx` rewritten for the ref version). `npm run build`: passes. No
+  orange in the built CSS / JS.
+* **In the browser** (headless Edge, production build against the test backend on port 4100): **47 checks
+  pass**, no console errors. For example: the start-up screen's background is there at once while the logo waits;
+  after 1 s the frame and the H draw (`hm-draw`), the dot pops and the road moves; it fades out and is removed
+  after React paints; on a fast load no loader flashes, on *Slow 3G* the logo appears and draws. The logo ring
+  pulses, the shine sweeps, the letters start 0.15 / 0.195 / 0.24 … 0.42 s, the dot drops and bounces, hover
+  gives a 3D `matrix3d`, the road moves on the landing page and under the login logo. The sidebar slides in, its
+  items start 0.16 / 0.205 / 0.25 s, the pill slides 0 → 205 px with the bar stretching, a hovered link reads
+  `translateX(4px)` with glow 1, the shine swept and the icon wiggling. The KPI numbers are caught mid-count
+  (`37 | 4 | … | PKR 15,657.91`) and land on the real values (`41 | 5 | 1 | 1 | PKR 17,507.57 | PKR 1,126.95 | 3
+  | 11`). A test SOS alert makes the bell wiggle (7 → 8 unread) and the badge pop (the alert is resolved again
+  afterwards). Collapse: the edge goes 264 → 80 px with only `translateX(-184px)` / `translateX(184px)`, the
+  icons stay at x = 40, labels and word mark fade to 0, the tooltip reads "Overview", the page follows
+  (`page-follow-left`, content 264 → 80 px), no sideways scroll; the state survives a reload; expand returns to
+  264 px (`page-follow-right`). Layout shift on the admin dashboard 0.006-0.018. Phone (390 px): the drawer
+  slides over a `blur(4px)` backdrop, the items stagger, no Collapse button. Reduced motion: no endless
+  animation, the start-up screen still goes away.
+* **Lighthouse** (landing page, production build, headless Edge):
+
+  | Run | Performance | Accessibility | Best practices | SEO |
+  |---|---|---|---|---|
+  | Before this round (mobile) | 93-98 (median 96) | 100 | 100 | 100 |
+  | Start-up logo shown at once (mobile), 3 runs | 85-88 | | | |
+  | The same build without the start-up screen (mobile), 3 runs | 98 | | | |
+  | **Final (mobile)**, 3 runs, CPU slowdown calibrated (see below) | **98-99** | **100** | **100** | **100** |
+  | `/login` final (mobile, calibrated) | 93 | | | |
+  | Desktop, start-up logo shown at once (full-speed CPU) | 99 | | | |
+
+  **Largest paint 3.5 s → 1.1 s.** When the start-up logo was painted at once, the page's first paint (the logo,
+  0.17 s) came well before its largest paint (the hero text, after React). Lighthouse then simulates a slow phone
+  for everything in between, and the largest paint became 3.5 s. Now the start-up screen's background covers the
+  page from the first frame, but the logo waits 1 s before it fades in (`--hm-boot-wait`). On a fast load React is
+  ready first, first paint = largest paint = 1.1 s again, and no loader flashes; on a slow network the logo still
+  draws itself.
+
+  **Calibrated runs:** halfway through the checks the laptop ran on battery (under 25 %) and Windows slowed the
+  CPU: Lighthouse's CPU benchmark fell from 1,040-1,530 to 250-290, and Lighthouse warned that "the tested device
+  appears to have a slower CPU than Lighthouse expects". The same build that scored 98 earlier then scored 69, so
+  those runs measured the laptop, not the page. Lighthouse's default 4× CPU slowdown on a 1,000-1,500 machine
+  simulates a phone of about 260-375; the slowed laptop (≈ 270) already is that phone, so the final mobile runs use
+  `--throttling.cpuSlowdownMultiplier=1`. The desktop preset cannot be calibrated this way (it already uses 1×), so
+  the desktop number above is the last run at full CPU speed. Final mobile: first and largest paint 1.07-1.10 s,
+  blocking time 38-154 ms, layout shift 0.

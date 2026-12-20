@@ -14,8 +14,14 @@ import { useLayoutEffect, useRef } from 'react'
 // the movement itself is pure CSS.
 // useLayoutEffect (not useEffect): runs after React updates the DOM but
 // BEFORE the browser paints, so the indicator never flashes in the wrong place.
+//
+// Logo + sidebar animations: on every move (not the first placement) it also
+// sets data-indicator-move="a" / "b", taking turns. The CSS gives each value
+// its own (identical) keyframes, so the new name RESTARTS the animation: the
+// sidebar's accent bar stretches like a drop each time the pill slides.
 export function useSlidingIndicator(activeKey, selector = '[aria-current="page"]') {
   const ref = useRef(null)
+  const moves = useRef(0)
 
   useLayoutEffect(() => {
     const container = ref.current
@@ -29,6 +35,11 @@ export function useSlidingIndicator(activeKey, selector = '[aria-current="page"]
       container.style.setProperty('--hm-indicator-h', `${active.offsetHeight}px`)
     }
     place()
+
+    if (container.hasAttribute('data-indicator-ready')) {
+      moves.current += 1
+      container.setAttribute('data-indicator-move', moves.current % 2 ? 'a' : 'b')
+    }
 
     // The first placement must not slide in from the top: the transition is
     // switched on (data-indicator-ready) only after the first frame

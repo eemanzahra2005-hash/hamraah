@@ -41,7 +41,9 @@ export function AppNavbar() {
   return (
     <header className={`${styles.navbar} ${scrolled || menuOpen ? styles.scrolled : ''}`}>
       <nav className={`container ${styles.inner}`} aria-label="Main">
-        <BrandLogo tone="light" />
+        {/* Logo + sidebar animations: on the landing page a dashed road line
+            moves under the logo */}
+        <BrandLogo tone="light" road={onLanding} />
 
         <button
           type="button"

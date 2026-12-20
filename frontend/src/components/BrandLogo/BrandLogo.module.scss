@@ -1,7 +1,10 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 // CSS Module: these class names are local to BrandLogo (made unique at build)
+// Logo + sidebar animations: only transform and opacity are animated, so the
+// logo on every page costs no repainting (the GPU moves finished layers).
 
 .brand {
+  position: relative; // the road line is placed under it
   display: inline-flex; // flexbox: mark and word side by side, centred
   align-items: center;
   gap: 0.625rem;
@@ -15,9 +18,6 @@
     text-decoration: none;
     color: var(--hm-heading);
   }
-  &:hover .mark {
-    transform: rotate(-6deg) scale(1.05);
-  }
 }
 
 .light,
@@ -25,19 +25,162 @@
   color: #fff;
 }
 
-.mark {
-  width: 2.25rem;
-  height: 2.25rem;
+// ---------- The "H" mark ----------
+.markWrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
   border-radius: 0.625rem;
-  // A soft blue glow. Day 13 (performance): box-shadow instead of
-  // filter: drop-shadow. The logo is a rounded square, so a box-shadow with
-  // the same border-radius looks identical, but the browser draws it in one
-  // step instead of rendering the SVG off-screen and blurring a copy of it
-  // (the logo is on every page, so this saves paint work everywhere).
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.45);
-  transition: transform 0.25s ease;
+  transition: transform 0.35s var(--hm-ease-spring);
+
+  // The soft glowing ring behind the mark: a blue box-shadow drawn ONCE,
+  // then only its opacity and scale breathe (3.2 s, forever)
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 0.8rem;
+    box-shadow:
+      0 0 0 2px rgba(14, 165, 233, 0.35),
+      0 0 16px 2px rgba(37, 99, 235, 0.6);
+    opacity: 0.5;
+    animation: ring-pulse 3.2s var(--hm-ease-in-out) infinite;
+    pointer-events: none;
+  }
 }
 
+// Clips the shine to the rounded square (overflow: hidden + border-radius)
+.markClip {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+}
+
+.mark {
+  display: block;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+// The light shine: a white band that crosses the mark, then waits (hm-sweep
+// moves it in the first 22% of each 4.5 s cycle)
+.shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%);
+  transform: translateX(-120%) skewX(-18deg);
+  animation: global(hm-sweep) 4.5s var(--hm-ease-in-out) 1.4s infinite;
+  pointer-events: none;
+}
+
+// Hover (mouse) and keyboard focus: a slight 3D tilt + scale. perspective()
+// gives depth, so rotateX/rotateY look like the badge leans towards you.
+@media (hover: hover) and (pointer: fine) {
+  .brand:hover .markWrap {
+    transform: perspective(220px) rotateX(12deg) rotateY(-18deg) scale(1.08);
+  }
+}
+
+.brand:focus-visible .markWrap {
+  transform: perspective(220px) rotateX(12deg) rotateY(-18deg) scale(1.08);
+}
+
+// ---------- The word mark ----------
+.word {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+// Each letter is inline-block (inline elements ignore transform) and waits
+// a little longer than the one before: 45 ms x its number (--i, from React)
+.letter {
+  display: inline-block;
+  animation: letter-in 0.5s var(--hm-ease-out) backwards;
+  animation-delay: calc(0.15s + var(--i) * 45ms);
+}
+
+// The blue dot drops in after the last letter, then bounces every 2.8 s
 .dot {
+  display: inline-block;
   color: var(--hm-accent);
+  animation:
+    dot-in 0.45s var(--hm-ease-spring) 0.55s backwards,
+    dot-bounce 2.8s var(--hm-ease-in-out) 1.4s infinite;
+}
+
+// ---------- Road line (landing, login) ----------
+// .hm-road is the shared moving dashed line (_motion.scss); here it is only
+// placed under the whole logo and coloured
+.road {
+  --hm-road-color: rgba(14, 165, 233, 0.75);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.625rem;
+  width: auto;
+  height: 2px;
+}
+
+@keyframes ring-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes letter-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.45em) rotate(6deg);
+  }
+}
+
+@keyframes dot-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.7em) scale(0.4);
+  }
+}
+
+// Rests most of the time, then a small hop and a tiny second one
+@keyframes dot-bounce {
+  0%,
+  62%,
+  100% {
+    transform: translateY(0);
+  }
+  72% {
+    transform: translateY(-0.3em);
+  }
+  82% {
+    transform: translateY(0);
+  }
+  89% {
+    transform: translateY(-0.1em);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markWrap::before,
+  .shine,
+  .letter,
+  .dot {
+    animation: none;
+  }
+
+  .shine {
+    display: none;
+  }
+
+  .brand:hover .markWrap,
+  .brand:focus-visible .markWrap {
+    transform: none;
+  }
 }

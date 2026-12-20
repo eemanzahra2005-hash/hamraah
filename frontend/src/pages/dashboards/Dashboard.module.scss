@@ -8,8 +8,14 @@
 }
 
 // ---------- Welcome banner (navy, with a glass action box) ----------
+// Logo + sidebar animations: the banner of all 4 dashboards ("Platform
+// overview" on the admin one) has a slowly MOVING gradient and floating
+// dots. Both are big pseudo-element layers that only move (transform), so
+// the gradients are painted once and the GPU just slides them around.
+// isolation: isolate + z-index: -1 keep both layers behind the text.
 .banner {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
   display: flex;
   flex-wrap: wrap;
@@ -18,32 +24,43 @@
   gap: var(--hm-space-3);
   padding: var(--hm-space-4);
   border-radius: var(--hm-radius-xl);
-  background: linear-gradient(120deg, var(--hm-navy) 0%, #143a72 70%, #1d4ed8 120%);
+  // a faint dotted texture (layer 1) over the navy -> blue gradient (layer 2)
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(120deg, var(--hm-navy) 0%, #143a72 70%, #1d4ed8 120%);
   color: rgba(255, 255, 255, 0.8);
   box-shadow: var(--hm-shadow);
 
-  // Pseudo-element: a blurred sky-blue light in the corner (filter: blur)
+  // The moving gradient: two soft lights (sky and royal blue) on a layer
+  // much bigger than the banner, drifting and turning slowly (18 s, there
+  // and back)
   &::before {
     content: '';
     position: absolute;
-    right: -60px;
-    top: -60px;
-    width: 240px;
-    height: 240px;
-    border-radius: 50%;
-    background: var(--bs-info);
-    opacity: 0.35;
-    filter: blur(70px);
+    inset: -60%;
+    z-index: -1;
+    background:
+      radial-gradient(circle at 62% 38%, rgba(14, 165, 233, 0.42), transparent 22%),
+      radial-gradient(circle at 36% 64%, rgba(37, 99, 235, 0.5), transparent 26%);
+    animation: banner-drift 18s var(--hm-ease-in-out) infinite alternate;
+    pointer-events: none;
   }
 
-  // Pseudo-element: dotted texture
+  // Floating dots: six small soft dots (radial gradients) on one layer that
+  // floats up and sideways a little (7 s, there and back)
   &::after {
     content: '';
     position: absolute;
     inset: 0;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-    background-size: 18px 18px;
-    mask-image: linear-gradient(90deg, transparent 40%, #000);
+    z-index: -1;
+    background:
+      radial-gradient(circle at 9% 28%, rgba(255, 255, 255, 0.35) 0 3px, transparent 4px),
+      radial-gradient(circle at 74% 18%, rgba(125, 211, 252, 0.6) 0 2.5px, transparent 3.5px),
+      radial-gradient(circle at 63% 82%, rgba(255, 255, 255, 0.25) 0 4px, transparent 5px),
+      radial-gradient(circle at 91% 58%, rgba(125, 211, 252, 0.45) 0 3px, transparent 4px),
+      radial-gradient(circle at 42% 88%, rgba(255, 255, 255, 0.3) 0 2px, transparent 3px),
+      radial-gradient(circle at 52% 12%, rgba(255, 255, 255, 0.22) 0 3px, transparent 4px);
+    animation: banner-dots 7s var(--hm-ease-in-out) infinite alternate;
     pointer-events: none;
   }
 
@@ -402,5 +419,27 @@ a.rowTitle {
   span {
     font-size: 0.75rem;
     color: var(--hm-muted);
+  }
+}
+
+@keyframes banner-drift {
+  from {
+    transform: translate3d(-6%, 4%, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(6%, -4%, 0) rotate(12deg);
+  }
+}
+
+@keyframes banner-dots {
+  to {
+    transform: translate3d(-14px, -12px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner::before,
+  .banner::after {
+    animation: none;
   }
 }

@@ -25,6 +25,9 @@
 //   .hm-tabs        tabs with a sliding underline
 //   .hm-ping        a ring that grows and fades ("live", "now")
 //   .hm-count       count-up number that keeps its width (<CountUp>)
+//   .hm-spin        an icon that turns while something loads (Refresh)
+//   .hm-road        a dashed "road line" that moves (logo, loaders)
+//   .hm-logo-draw   the logo drawing itself (loading screens)
 // =============================================================================
 
 // ---------- 1. Motion tokens ----------
@@ -40,6 +43,7 @@
   --hm-duration-slow: 650ms; // scroll reveal, hero
   --hm-stagger-step: 70ms; // delay between two cards of a grid
   --hm-reveal-distance: 24px; // how far a card travels while fading up
+  --hm-sidebar-speed: 0.4s; // sidebar collapse / expand (and the page with it)
 
   // Card hover: the deeper shadow + soft blue glow (drawn on ::after)
   --hm-card-glow:
@@ -154,6 +158,85 @@
 @keyframes hm-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+// Dropdown menus (profile, notifications): grow out of their corner
+@keyframes hm-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.92);
+  }
+}
+
+// A small thing popping in with a little overshoot (badge, logo dot)
+@keyframes hm-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+// Bell wiggle: swings left and right, each swing smaller
+@keyframes hm-wiggle {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  15% {
+    transform: rotate(16deg);
+  }
+  30% {
+    transform: rotate(-14deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  60% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+
+// A light band that crosses ONCE at the start of each cycle, then waits
+// off-screen for the rest of it: "a shine every few seconds" with one
+// infinite animation (logo mark, the workspace badge)
+@keyframes hm-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  22%,
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+// The road line: the dashes move exactly one dash + gap to the left, then
+// the loop starts again. Because the pattern repeats, the jump back is
+// invisible: the road seems to move forever.
+@keyframes hm-road {
+  to {
+    transform: translateX(calc(-1 * var(--hm-road-period, 24px)));
+  }
+}
+
+// An SVG line drawing itself (stroke-dashoffset 1 -> 0, with pathLength="1")
+@keyframes hm-draw {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
   }
 }
 
@@ -435,7 +518,125 @@ i.hm-card-icon {
   animation-timing-function: var(--hm-ease-out);
 }
 
-// ---------- 12. Reduced motion: switch it all off ----------
+// ---------- 12. Spinning icon (Refresh while loading) ----------
+// An <i> is inline, and inline elements ignore transform: inline-block first
+.hm-spin {
+  display: inline-block;
+  animation: hm-spin 0.9s linear infinite;
+}
+
+// ---------- 13. Road line ----------
+// A short dashed line whose dashes keep moving: the "road" under the logo
+// (landing, login) and on the loading screens. The dashes are a
+// repeating-linear-gradient on ::before, which is one period wider than the
+// road and moves with transform (no repaint). mask-image fades both ends.
+.hm-road {
+  --hm-road-period: 24px; // one dash (12px) + one gap (12px)
+  position: relative;
+  display: block;
+  width: 7.5rem;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  pointer-events: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(100% + var(--hm-road-period));
+    background: repeating-linear-gradient(
+      90deg,
+      var(--hm-road-color, #{$cyan}) 0 12px,
+      transparent 12px var(--hm-road-period)
+    );
+    animation: hm-road 0.8s linear infinite;
+  }
+}
+
+// ---------- 14. The logo drawing itself (loading screens) ----------
+// <LogoDraw> and the start-up screen in index.html use these classes.
+// pathLength="1" on the SVG shapes makes every line "1 long", so one
+// dasharray/dashoffset pair works for all of them: offset 1 = nothing
+// drawn yet, offset 0 = the whole line. Order: the frame draws itself, the
+// navy square fades in, the H draws (left bar, right bar, crossbar), the
+// dot pops. Each step only animates FROM its start, so the finished logo is
+// simply the element's normal style (also for reduced motion).
+// --hm-draw-delay (default 0s) moves the whole sequence later; the start-up
+// screen uses it so the drawing starts when the logo appears.
+.hm-logo-draw {
+  display: block;
+  width: 4.5rem;
+  height: 4.5rem;
+  overflow: visible;
+
+  .hm-draw-fill {
+    animation: hm-fade-in 0.5s var(--hm-ease-out) calc(var(--hm-draw-delay, 0s) + 0.45s) backwards;
+  }
+
+  .hm-draw-frame,
+  .hm-draw-h {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+
+  .hm-draw-frame {
+    animation: hm-draw 0.8s var(--hm-ease-in-out) var(--hm-draw-delay, 0s) backwards;
+  }
+
+  .hm-draw-h {
+    animation: hm-draw 0.9s var(--hm-ease-in-out) calc(var(--hm-draw-delay, 0s) + 0.55s) backwards;
+  }
+
+  .hm-draw-dot {
+    transform-box: fill-box; // scale around the dot itself, not the SVG corner
+    transform-origin: center;
+    animation: hm-pop 0.45s var(--hm-ease-spring) calc(var(--hm-draw-delay, 0s) + 1.35s) backwards;
+  }
+}
+
+// The start-up screen (index.html, outside React's #root). It is painted
+// before any JavaScript runs; App.jsx calls hideBootScreen() after React's
+// first paint, which adds .is-done: the screen fades out and the app is
+// already underneath ("fades into the app").
+// The logo and road wait --hm-boot-wait (1 s) before they fade in. On a fast
+// load React is ready before that: the page just appears, with no loader
+// flashing for a split second (a common UX rule: show a loader only for a
+// wait the user would notice, about 1 s). On a slow phone network the logo
+// appears and draws itself. The navy/white background still covers the page
+// from the first frame, so nothing half-built shows. It also keeps
+// Lighthouse 90+: an early logo paint made Lighthouse's simulated slow phone
+// rate the page's main content (LCP) much later (85-88 instead of 98).
+#hm-boot {
+  --hm-boot-wait: 1s;
+  --hm-draw-delay: var(--hm-boot-wait);
+
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.25rem;
+  background: var(--bs-body-bg);
+  transition:
+    opacity 0.45s var(--hm-ease-out),
+    visibility 0s linear 0.45s;
+
+  > * {
+    animation: hm-fade-in 0.35s var(--hm-ease-out) var(--hm-boot-wait) backwards;
+  }
+
+  &.is-done {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+// ---------- 15. Reduced motion: switch it all off ----------
 // main.scss already shortens every animation and transition to almost 0 for
 // these users; these rules also remove the movement itself.
 @media (prefers-reduced-motion: reduce) {
@@ -465,5 +666,12 @@ i.hm-card-icon {
 
   .btn::before {
     display: none;
+  }
+
+  // the finished logo at once; a still (dashed) road
+  .hm-logo-draw *,
+  .hm-road::before,
+  .hm-spin {
+    animation: none !important;
   }
 }

@@ -23,7 +23,8 @@ export function AuthLayout({ title, subtitle, children, wide = false }) {
         <span className={styles.blobBlue} aria-hidden="true" />
         <span className={styles.blobSky} aria-hidden="true" />
         <div className={styles.panelInner}>
-          <BrandLogo tone="light" />
+          {/* Logo + sidebar animations: a dashed road line moves under the logo */}
+          <BrandLogo tone="light" road />
           <div className={styles.glass}>
             <p className={styles.tagline}>Rescue · Prevent · Protect</p>
             <h2 className={styles.panelTitle}>Your companion on every road in the twin cities.</h2>
@@ -43,7 +44,7 @@ export function AuthLayout({ title, subtitle, children, wide = false }) {
       <div className={styles.formSide}>
         <div className={styles.formTop}>
           <span className="d-lg-none">
-            <BrandLogo />
+            <BrandLogo road />
           </span>
           <Link to="/" className={styles.back}>
             <i className="bi bi-arrow-left" aria-hidden="true" /> Back to home

@@ -9,6 +9,7 @@ import { PwaPrompts } from './components/PwaPrompts/PwaPrompts'
 import { fetchMe } from './features/auth/authSlice'
 import ServerError from './pages/ServerError/ServerError'
 import { AppRoutes } from './routes/AppRoutes'
+import { hideBootScreen } from './utils/bootScreen'
 
 // Root component.
 // 1. On start-up: if tokens were saved by an earlier visit, ask the backend
@@ -18,9 +19,17 @@ import { AppRoutes } from './routes/AppRoutes'
 // 4. Day 13: an ErrorBoundary around every route (a crash shows the friendly
 //    500 page instead of a white screen; changing the URL clears it) and the
 //    PWA prompts (install, "new version available").
+// 5. Logo + sidebar animations: after the first paint, the start-up screen
+//    of index.html (the logo drawing itself) fades out into the app.
 export default function App() {
   const dispatch = useDispatch()
   const { pathname } = useLocation()
+
+  // useEffect runs after React has painted, so the app is already on screen
+  // under the start-up screen when it starts fading
+  useEffect(() => {
+    hideBootScreen()
+  }, [])
 
   useEffect(() => {
     if (tokenStorage.hasSession()) dispatch(fetchMe())

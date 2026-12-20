@@ -21,17 +21,31 @@
   }
 }
 
-.logo,
+.word,
 .link {
   display: block;
   border-radius: var(--hm-radius);
   background: rgba(255, 255, 255, 0.08);
 }
 
-.logo {
-  width: 60%;
-  height: 2rem;
-  margin-bottom: var(--hm-space-2);
+// Logo + sidebar animations: the real logo mark draws itself here (LogoDraw)
+// next to a grey block in place of the name
+.logoRow {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0 0 var(--hm-space-2) 0.5rem;
+}
+
+.logoDraw {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+}
+
+.word {
+  width: 45%;
+  height: 1.25rem;
 }
 
 .link {
@@ -43,6 +57,26 @@
 
   @media (max-width: 991.98px) {
     margin-left: 0;
+  }
+}
+
+// The user collapsed the sidebar last time: same narrow sidebar here, so the
+// page does not jump when the real dashboard arrives (computers only)
+@media (min-width: 992px) {
+  .collapsed {
+    .sidebar {
+      width: var(--hm-sidebar-collapsed-width);
+    }
+    .word,
+    .link {
+      width: 3rem;
+    }
+    .word {
+      display: none;
+    }
+    .main {
+      margin-left: var(--hm-sidebar-collapsed-width);
+    }
   }
 }
 

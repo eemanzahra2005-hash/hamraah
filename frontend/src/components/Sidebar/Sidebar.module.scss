@@ -1,17 +1,16 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// Logo + sidebar animations: every effect below moves or fades a layer
+// (transform / translate / scale / opacity). Nothing animates width, left or
+// margin, so the browser never has to lay the page out again while it moves.
 
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 1040;
   width: var(--hm-sidebar-width);
-  display: flex; // flexbox column: brand, nav (grows), help card at the bottom
-  flex-direction: column;
-  gap: var(--hm-space-2);
-  padding: var(--hm-space-2);
   background: linear-gradient(180deg, var(--hm-navy) 0%, #081830 100%);
   color: rgba(255, 255, 255, 0.75);
-  overflow-x: hidden; // the glow below must not create a sideways scrollbar
+  overflow-x: hidden; // the glow, and the inside while collapsed, must not scroll sideways
   overflow-y: auto;
 
   // Pseudo-element: a faint sky-blue glow in the top corner
@@ -28,6 +27,17 @@
     filter: blur(60px); // CSS filter: turns a circle into a soft glow
     pointer-events: none;
   }
+}
+
+// Everything inside the sidebar. A separate layer so that, when the sidebar
+// collapses, the inside can slide the other way (see "Collapse" below).
+.inner {
+  position: relative; // above the corner glow
+  display: flex; // flexbox column: brand, nav (grows), help card, collapse
+  flex-direction: column;
+  gap: var(--hm-space-2);
+  min-height: 100%;
+  padding: var(--hm-space-2);
 }
 
 .brandRow {
@@ -48,47 +58,94 @@
   color: #fff;
 }
 
+// ---------- "ADMIN WORKSPACE" badge ----------
+// Its background is a layer (::before) so it can fade away on its own when
+// the sidebar collapses; ::after is the shimmer: a light band that crosses
+// the badge every 5 s (hm-sweep), clipped by overflow: hidden.
 .roleChip {
+  position: relative;
+  isolation: isolate; // the layers with z-index -1 stay inside the badge
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   margin: 0 0.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: var(--hm-radius);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
   color: #93c5fd;
-}
 
-.nav {
-  flex: 1; // takes the free height, pushing the help card down
-  position: relative; // the links' offsetTop is measured from here
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    transition: opacity var(--hm-sidebar-speed) var(--hm-ease-out);
+  }
 
-  // UI animations: the sliding indicator. ::before = the blue highlight,
-  // ::after = the glowing bar on the left. useSlidingIndicator writes the
-  // active link's position (--hm-indicator-y) and height into custom
-  // properties; transform moves them there. Only transform and opacity
-  // change, so the slide is smooth even on a phone.
-  &::before,
   &::after {
     content: '';
     position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, transparent 20%, rgba(147, 197, 253, 0.22) 50%, transparent 80%);
+    transform: translateX(-120%) skewX(-18deg);
+    animation: global(hm-sweep) 5s var(--hm-ease-in-out) 1.2s infinite;
+    transition: opacity var(--hm-sidebar-speed) var(--hm-ease-out);
+  }
+}
+
+// ---------- Navigation + the sliding active pill ----------
+.nav {
+  --hm-wide: 1; // 1 = the wide pill shows, 0 = the small one (collapsed)
+  flex: 1; // takes the free height, pushing the help card down
+  position: relative; // the links' offsetTop is measured from here
+
+  // Three layers follow the active link. useSlidingIndicator writes its
+  // position (--hm-indicator-y) and height into custom properties; the
+  // `translate` property moves the layers there.
+  //   .nav::before    the glowing blue pill (full width)
+  //   .nav ul::before the same pill, icon-sized (collapsed sidebar)
+  //   .nav::after     the glowing accent bar on the left
+  // (`ul` is not positioned, so its ::before is placed inside .nav too.)
+  &::before,
+  &::after,
+  ul::before {
+    content: '';
+    position: absolute;
     top: 0;
-    height: var(--hm-indicator-h, 0px);
-    opacity: var(--hm-indicator-opacity, 0);
-    transform: translateY(var(--hm-indicator-y, 0px));
+    translate: 0 var(--hm-indicator-y, 0px);
     pointer-events: none;
   }
 
-  &::before {
+  &::before,
+  ul::before {
     left: 0;
-    right: 0;
+    height: var(--hm-indicator-h, 0px);
     border-radius: var(--hm-radius);
-    background: linear-gradient(90deg, rgba(37, 99, 235, 0.38), rgba(37, 99, 235, 0.08));
+    background: linear-gradient(90deg, rgba(37, 99, 235, 0.45), rgba(37, 99, 235, 0.1));
+    // the glow: a blue shadow + a thin light edge, drawn once
+    box-shadow:
+      inset 0 0 0 1px rgba(96, 165, 250, 0.25),
+      0 8px 22px -8px rgba(37, 99, 235, 0.75);
+  }
+
+  &::before {
+    right: 0;
+    opacity: calc(var(--hm-indicator-opacity, 0) * var(--hm-wide));
+  }
+
+  ul::before {
+    width: 3rem;
+    background: rgba(37, 99, 235, 0.45);
+    opacity: calc(var(--hm-indicator-opacity, 0) * (1 - var(--hm-wide)));
   }
 
   &::after {
@@ -99,15 +156,28 @@
     border-radius: 0 4px 4px 0;
     background: var(--bs-info);
     box-shadow: 0 0 12px var(--bs-info);
+    opacity: var(--hm-indicator-opacity, 0);
   }
 
-  // The transition is switched on after the first placement, so the
-  // highlight does not fly in from the top when the page loads
+  // The transition is switched on after the first placement, so the pill
+  // does not fly in from the top when the page loads. A spring curve: it
+  // overshoots the new link a tiny bit and settles = a smooth slide, no jump.
   &[data-indicator-ready]::before,
-  &[data-indicator-ready]::after {
+  &[data-indicator-ready]::after,
+  &[data-indicator-ready] ul::before {
     transition:
-      transform 0.4s var(--hm-ease-spring),
+      translate 0.45s var(--hm-ease-spring),
       opacity var(--hm-duration) ease;
+  }
+
+  // The accent bar stretches while it travels (scale, a separate property
+  // from translate, so both run together). "a" and "b" take turns
+  // (useSlidingIndicator), so every click restarts the animation.
+  &[data-indicator-move='a']::after {
+    animation: bar-stretch-a 0.5s var(--hm-ease-out);
+  }
+  &[data-indicator-move='b']::after {
+    animation: bar-stretch-b 0.5s var(--hm-ease-out);
   }
 
   ul {
@@ -120,9 +190,11 @@
   }
 }
 
+// ---------- One link ----------
 .link {
   position: relative;
-  z-index: 1; // above the sliding highlight
+  z-index: 1; // above the sliding pill (and its own layers stay inside)
+  overflow: hidden; // clips the shine
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -131,35 +203,77 @@
   color: rgba(255, 255, 255, 0.72);
   font-size: 0.9375rem;
   font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
   transition:
-    background-color 0.15s ease,
+    transform var(--hm-duration) var(--hm-ease-out),
     color 0.15s ease;
 
+  // The hover glow: a soft sky light from the left, faded in with opacity
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: radial-gradient(120% 160% at 0% 50%, rgba(14, 165, 233, 0.24), rgba(255, 255, 255, 0.05) 60%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+    opacity: 0;
+    transition: opacity var(--hm-duration) var(--hm-ease-out);
+  }
+
+  // The light shine that sweeps across on hover
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.14) 50%, transparent 70%);
+    transform: translateX(-120%);
+  }
+
   i {
+    display: inline-block; // inline elements ignore transform
     font-size: 1.0625rem;
     width: 1.25rem;
     text-align: center;
-    transition: transform var(--hm-duration) var(--hm-ease-spring);
   }
 
   &:hover {
-    background: rgba(255, 255, 255, 0.06);
     color: #fff;
     text-decoration: none;
+  }
 
-    // the icon nudges to the right: "go there"
+  &:focus-visible::before {
+    opacity: 1;
+  }
+}
+
+// Mouse only (on a phone :hover sticks after a tap)
+@media (hover: hover) and (pointer: fine) {
+  .link:not(.disabled):hover {
+    transform: translateX(4px);
+
+    &::before {
+      opacity: 1;
+    }
+
+    // only the way in is animated; leaving resets it at once
+    &::after {
+      transform: translateX(120%);
+      transition: transform 0.65s var(--hm-ease-out);
+    }
+
     i {
-      transform: translateX(3px);
+      animation: icon-wiggle 0.6s var(--hm-ease-spring);
     }
   }
 }
 
-// The current page: white text. Its highlight is the sliding .nav::before
-// (above), not a background of its own.
+// The current page: white text. Its highlight is the sliding pill above,
+// not a background of its own.
 .active,
 .active:hover {
-  background: transparent;
   color: #fff;
 }
 
@@ -171,7 +285,6 @@
 .disabled:hover {
   cursor: not-allowed;
   color: rgba(255, 255, 255, 0.4);
-  background: transparent;
 }
 
 .soon {
@@ -185,16 +298,42 @@
   color: #7dd3fc;
 }
 
+// ---------- "Stuck in danger? Call 1122" card ----------
+// ::before = the card's background and border (a layer, so it can fade when
+// the sidebar collapses); ::after = a sky-blue glowing border whose OPACITY
+// breathes (the shadow itself is drawn once).
 .help {
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: 0.75rem;
   align-items: flex-start;
-  margin: 0 0.25rem 0.25rem;
+  margin: 0 0.25rem;
   padding: var(--hm-space-2);
   border-radius: var(--hm-radius-lg);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
   font-size: 0.8125rem;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    transition: opacity var(--hm-sidebar-speed) var(--hm-ease-out);
+  }
+
+  &::before {
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  &::after {
+    box-shadow:
+      inset 0 0 0 1px rgba(14, 165, 233, 0.45),
+      0 0 18px -4px rgba(14, 165, 233, 0.55);
+    animation: border-glow 3.6s var(--hm-ease-in-out) infinite;
+  }
 
   p {
     margin: 0;
@@ -204,7 +343,10 @@
   }
 }
 
+// The shield: a green ring keeps growing out of it (hm-ping) and the icon
+// itself beats softly
 .helpIcon {
+  position: relative;
   display: grid;
   place-items: center;
   width: 2rem;
@@ -213,10 +355,135 @@
   border-radius: var(--hm-radius);
   background: rgba(22, 163, 74, 0.2);
   color: #4ade80;
+  transition: transform var(--hm-sidebar-speed) var(--hm-ease-out);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgba(74, 222, 128, 0.3);
+    --hm-ping-scale: 1.7;
+    animation: global(hm-ping) 2.6s var(--hm-ease-out) infinite;
+  }
+
+  i {
+    display: inline-block;
+    animation: shield-beat 2.6s var(--hm-ease-in-out) infinite;
+  }
+}
+
+// ---------- Collapse / expand button (computers) ----------
+.collapseButton {
+  display: none;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.5rem 0.875rem;
+  border: 0;
+  border-radius: var(--hm-radius);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+
+  i {
+    display: inline-block;
+    width: 1.25rem;
+    text-align: center;
+    transition: transform var(--hm-sidebar-speed) var(--hm-ease-out);
+  }
+
+  &:hover {
+    color: #fff;
+  }
 }
 
 .overlay {
   display: none;
+}
+
+// The labels that fade when the sidebar collapses
+.fade,
+.label,
+.soon,
+:global(.hm-logo-word) {
+  transition: opacity 0.25s var(--hm-ease-out);
+}
+
+// ---------- Computers: slide in, stagger, collapse ----------
+@media (min-width: 992px) {
+  // The sidebar slides in from the left when the dashboard opens (the
+  // implicit "to" keyframe is its normal place, collapsed or not)
+  .sidebar {
+    animation: sidebar-in 0.55s var(--hm-ease-out) backwards;
+    transition: transform var(--hm-sidebar-speed) var(--hm-ease-out);
+  }
+
+  .inner {
+    transition: transform var(--hm-sidebar-speed) var(--hm-ease-out);
+  }
+
+  .nav li {
+    animation: item-in 0.45s var(--hm-ease-out) backwards;
+  }
+
+  .help {
+    animation: global(hm-fade-up) 0.6s var(--hm-ease-out) 0.55s backwards;
+  }
+
+  .collapseButton {
+    display: flex;
+  }
+
+  // Collapse: the sidebar goes 184px to the left, its inside 184px to the
+  // right. The two moves cancel out for the content (icons stay put), but
+  // the sidebar's right edge moves from 264px to 80px. overflow hidden cuts
+  // off whatever is beyond the edge.
+  .collapsed {
+    transform: translateX(calc(-1 * var(--hm-sidebar-shift)));
+
+    .inner {
+      transform: translateX(var(--hm-sidebar-shift));
+    }
+
+    .fade,
+    .label,
+    .soon,
+    :global(.hm-logo-word),
+    .roleChip::before,
+    .roleChip::after,
+    .help::before,
+    .help::after {
+      opacity: 0;
+    }
+
+    // the glow's own opacity animation would win over opacity: 0
+    .help::after {
+      animation: none;
+    }
+
+    .nav {
+      --hm-wide: 0; // swap the wide pill for the icon-sized one
+    }
+
+    // hover glow and keyboard focus only around the icon
+    .link::before {
+      right: auto;
+      width: 3rem;
+    }
+
+    // the shield moves to the middle of the 80px strip
+    .helpIcon {
+      transform: translateX(-0.75rem);
+    }
+
+    .collapseButton i {
+      transform: rotate(180deg);
+    }
+  }
 }
 
 // ---------- Phones and tablets: drawer ----------
@@ -226,19 +493,25 @@
     // Day 13 (keyboard + screen readers): a CLOSED drawer is also hidden
     // with visibility, which takes its links out of the Tab order (before,
     // Tab walked through invisible links) and stops its shadow from showing
-    // at the left edge of the screen. visibility switches AFTER the 0.25 s
+    // at the left edge of the screen. visibility switches AFTER the
     // slide-out, so the closing animation is still seen.
     visibility: hidden;
     transition:
-      transform 0.25s ease,
-      visibility 0s linear 0.25s;
+      transform 0.3s var(--hm-ease-out),
+      visibility 0s linear 0.3s;
   }
 
   .open {
     transform: none;
     visibility: visible;
     box-shadow: 0 0 40px rgba(2, 6, 23, 0.5);
-    transition: transform 0.25s ease;
+    transition: transform 0.35s var(--hm-ease-out);
+
+    // the links fade + slide in one by one each time the drawer opens
+    // (the rule only matches while .open is there, so it replays)
+    .nav li {
+      animation: item-in 0.4s var(--hm-ease-out) backwards;
+    }
   }
 
   .close {
@@ -246,20 +519,114 @@
     place-items: center;
   }
 
+  // The page behind the open drawer: dimmed and BLURRED (backdrop-filter
+  // blurs whatever is behind this layer). Only its opacity animates.
   .overlay {
     display: block;
     position: fixed;
     inset: 0;
     z-index: 1035;
-    background: rgba(11, 31, 58, 0.55);
-    backdrop-filter: blur(2px);
+    background: rgba(11, 31, 58, 0.45);
+    backdrop-filter: blur(4px);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.3s var(--hm-ease-out);
   }
 
   .overlayShow {
     opacity: 1;
     pointer-events: auto;
+  }
+}
+
+// Link 1 waits 0.16 s, link 2 0.205 s, ... (Sass @for writes the 12 rules)
+@for $i from 1 through 12 {
+  .nav li:nth-child(#{$i}) {
+    animation-delay: #{0.115 + $i * 0.045}s;
+  }
+}
+
+@keyframes sidebar-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+// Two identical keyframes with different names (see data-indicator-move)
+@keyframes bar-stretch-a {
+  35% {
+    scale: 1 1.9;
+  }
+}
+@keyframes bar-stretch-b {
+  35% {
+    scale: 1 1.9;
+  }
+}
+
+@keyframes icon-wiggle {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: rotate(-14deg) scale(1.15);
+  }
+  60% {
+    transform: rotate(8deg);
+  }
+  80% {
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes shield-beat {
+  0%,
+  60%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.14);
+  }
+  30% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes border-glow {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .nav li,
+  .help,
+  .roleChip::after,
+  .help::after,
+  .helpIcon::after,
+  .helpIcon i {
+    animation: none !important;
+  }
+
+  .roleChip::after,
+  .helpIcon::after {
+    display: none;
   }
 }

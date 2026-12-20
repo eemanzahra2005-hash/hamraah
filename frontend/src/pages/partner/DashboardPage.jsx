@@ -122,12 +122,10 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className={dashboard.bannerActions}>
-          <button type="button" className="btn btn-glass" onClick={retry} disabled={refreshing}>
-            {refreshing ? (
-              <span className="spinner-border spinner-border-sm me-1" aria-hidden="true" />
-            ) : (
-              <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" />
-            )}
+          {/* Logo + sidebar animations: the arrow itself turns while loading
+              (.hm-spin), instead of being swapped for a spinner */}
+          <button type="button" className="btn btn-glass" onClick={retry} disabled={refreshing} aria-busy={refreshing}>
+            <i className={`bi bi-arrow-clockwise me-1 ${refreshing ? 'hm-spin' : ''}`} aria-hidden="true" />
             Refresh
           </button>
           <Link to="/partner/jobs" className="btn btn-glass">

@@ -77,6 +77,12 @@
   flex-direction: column;
   justify-content: space-between;
   padding: var(--hm-space-5);
+
+  // Logo + sidebar animations: the logo keeps its own width (a flex column
+  // would stretch it), so the road line under it is as long as the logo
+  > a:first-child {
+    align-self: flex-start;
+  }
 }
 
 // Glass card: translucent white + backdrop-filter blur of what is behind

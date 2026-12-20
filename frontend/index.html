@@ -58,6 +58,52 @@
     </script>
   </head>
   <body>
+    <!--
+      Start-up screen (logo + sidebar animations): plain HTML, there before any
+      JavaScript has loaded. If loading takes longer than 1 s (slow phone
+      network), the Hamraah mark fades in and draws itself (SVG stroke
+      animation, .hm-logo-draw and #hm-boot in src/styles/_motion.scss; the
+      same SVG as src/components/BrandLogo/LogoDraw.jsx) and a dashed road
+      line moves. On a fast load the app is ready first and no loader flashes.
+      App.jsx calls hideBootScreen() after React's first paint: the screen
+      fades out and the app is already underneath. width/height keep the logo
+      small even before the stylesheet arrives (dev server).
+    -->
+    <div id="hm-boot" role="status">
+      <svg class="hm-logo-draw" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true">
+        <defs>
+          <linearGradient id="hm-boot-gradient" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#2563EB" />
+            <stop offset="1" stop-color="#0EA5E9" />
+          </linearGradient>
+        </defs>
+        <rect class="hm-draw-fill" x="2" y="2" width="60" height="60" rx="15" fill="#0B1F3A" />
+        <rect
+          class="hm-draw-frame"
+          x="2"
+          y="2"
+          width="60"
+          height="60"
+          rx="15"
+          pathLength="1"
+          fill="none"
+          stroke="url(#hm-boot-gradient)"
+          stroke-width="2.5"
+        />
+        <path
+          class="hm-draw-h"
+          d="M20 16v32M44 16v32M20 32h24"
+          pathLength="1"
+          fill="none"
+          stroke="url(#hm-boot-gradient)"
+          stroke-width="7"
+          stroke-linecap="round"
+        />
+        <circle class="hm-draw-dot" cx="32" cy="32" r="3.5" fill="#fff" />
+      </svg>
+      <span class="hm-road" aria-hidden="true"></span>
+      <span class="visually-hidden">Loading Hamraah…</span>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

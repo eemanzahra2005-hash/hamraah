@@ -36,17 +36,43 @@
 }
 
 .icon {
+  display: inline-block; // an <i> is inline, and inline elements ignore transform
   font-size: 1rem;
-  animation: spin-in 0.35s ease;
+  transition: transform var(--hm-duration) var(--hm-ease-spring);
 }
 
-@keyframes spin-in {
+// Logo + sidebar animations: moon <-> sun. The new icon spins in from half a
+// turn away while it grows and fades in (spring curve: a small overshoot).
+// The moon turns in clockwise, the sun anti-clockwise, so switching back
+// and forth looks like one dial turning.
+.moon {
+  animation: moon-in 0.55s var(--hm-ease-spring);
+}
+
+.sun {
+  animation: sun-in 0.55s var(--hm-ease-spring);
+}
+
+// Hover: the sun turns a little, the moon tilts
+@media (hover: hover) and (pointer: fine) {
+  .toggle:hover .sun {
+    transform: rotate(45deg);
+  }
+  .toggle:hover .moon {
+    transform: rotate(-20deg);
+  }
+}
+
+@keyframes moon-in {
   from {
-    transform: rotate(-90deg) scale(0.6);
+    transform: rotate(-200deg) scale(0.3);
     opacity: 0;
   }
-  to {
-    transform: rotate(0) scale(1);
-    opacity: 1;
+}
+
+@keyframes sun-in {
+  from {
+    transform: rotate(200deg) scale(0.3);
+    opacity: 0;
   }
 }

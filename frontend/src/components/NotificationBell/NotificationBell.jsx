@@ -37,6 +37,10 @@ const POLL_MS = 30_000
 // Live: the "notification:new" socket event adds the row and shows a toast.
 // Fallback: while the socket is NOT connected, the list is polled every 30 s
 // (the backend saves every notification, so nothing is lost either way).
+// Logo + sidebar animations: the bell WIGGLES when a new notification
+// arrives live, the unread badge POPS in (again when the number changes),
+// and the list scales + fades in. A new `key` makes React create a fresh
+// element, and a fresh element plays its CSS animation from the start.
 export function NotificationBell() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
@@ -46,6 +50,8 @@ export function NotificationBell() {
   const { items, unreadCount, status } = useSelector(selectNotifications)
   const { connected } = useSocket()
   const [open, setOpen] = useState(false)
+  // How many notifications arrived live: the bell icon's key (0 = no wiggle yet)
+  const [rings, setRings] = useState(0)
   const wrapperRef = useRef(null)
 
   // First load, and again each time the socket (re)connects, to catch up on
@@ -62,6 +68,7 @@ export function NotificationBell() {
 
   useSocketEvent(SOCKET_EVENTS.NOTIFICATION_NEW, (notification) => {
     dispatch(notificationReceived(notification))
+    setRings((count) => count + 1) // the bell wiggles
     // No toast when the page on screen already shows it (the open request,
     // or a wallet change on the wallet page): no double pop-ups. It still
     // goes in the bell's list.
@@ -112,9 +119,13 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-label={`Notifications, ${unreadCount} unread`}
       >
-        <i className={`bi ${unreadCount ? 'bi-bell-fill' : 'bi-bell'}`} aria-hidden="true" />
+        <i
+          key={rings}
+          className={`bi ${unreadCount ? 'bi-bell-fill' : 'bi-bell'} ${styles.bellIcon} ${rings ? styles.wiggle : ''}`}
+          aria-hidden="true"
+        />
         {unreadCount > 0 && (
-          <span className={styles.badge} aria-hidden="true">
+          <span key={badge} className={styles.badge} aria-hidden="true">
             {badge}
           </span>
         )}

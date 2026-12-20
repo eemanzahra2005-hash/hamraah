@@ -189,16 +189,22 @@ export default function DashboardPage() {
           <p>Live requests, approvals, money and SOS alerts of Hamraah in one place.</p>
         </div>
         <div className={dash.bannerActions}>
+          {/* Logo + sidebar animations: while connected, a green ring keeps
+              growing out of the dot (.liveDotOn::after, hm-ping) */}
           <span className="small d-inline-flex align-items-center gap-2 me-2" aria-live="polite">
             <span className={`${styles.liveDot} ${connected ? styles.liveDotOn : ''}`} aria-hidden="true" />
             {connected ? 'Live' : 'Reconnecting…'}
           </span>
-          <button type="button" className="btn btn-glass" onClick={reloadAll} disabled={refreshing}>
-            {refreshing ? (
-              <span className="spinner-border spinner-border-sm me-1" aria-hidden="true" />
-            ) : (
-              <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" />
-            )}
+          {/* Logo + sidebar animations: the arrow itself turns while loading
+              (.hm-spin), instead of being swapped for a spinner */}
+          <button
+            type="button"
+            className="btn btn-glass"
+            onClick={reloadAll}
+            disabled={refreshing}
+            aria-busy={refreshing}
+          >
+            <i className={`bi bi-arrow-clockwise me-1 ${refreshing ? 'hm-spin' : ''}`} aria-hidden="true" />
             Refresh
           </button>
         </div>

@@ -1,4 +1,6 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { useSidebarCollapsed } from '../../hooks/useSidebarCollapsed'
+import { LogoDraw } from '../BrandLogo/LogoDraw'
 import { Skeleton } from '../Skeleton/Skeleton'
 import styles from './DashboardSkeleton.module.scss'
 
@@ -44,12 +46,20 @@ export function PageSkeleton({ label = 'Loading this page…' }) {
 }
 
 // The whole dashboard frame: shown while a portal chunk (customer, provider,
-// partner or admin) downloads, and while the saved login is being checked
+// partner or admin) downloads, and while the saved login is being checked.
+// Logo + sidebar animations: the logo in the skeleton sidebar draws itself
+// (LogoDraw), and the skeleton uses the saved collapsed / expanded sidebar
+// width, so the real dashboard replaces it without a jump.
 export function DashboardSkeleton({ label = 'Loading your dashboard…' }) {
+  const [collapsed] = useSidebarCollapsed()
+
   return (
-    <div className={styles.shell}>
+    <div className={`${styles.shell} ${collapsed ? styles.collapsed : ''}`}>
       <div className={styles.sidebar} aria-hidden="true">
-        <span className={styles.logo} />
+        <span className={styles.logoRow}>
+          <LogoDraw className={styles.logoDraw} />
+          <span className={styles.word} />
+        </span>
         {[1, 2, 3, 4, 5, 6].map((n) => (
           <span key={n} className={styles.link} />
         ))}

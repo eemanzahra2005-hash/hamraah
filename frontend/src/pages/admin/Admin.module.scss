@@ -204,6 +204,7 @@
 
 // ---------- Live dot (socket connected / online) ----------
 .liveDot {
+  position: relative; // the pulse ring is placed on the dot
   display: inline-block;
   width: 0.5rem;
   height: 0.5rem;
@@ -211,9 +212,21 @@
   background: var(--bs-secondary);
 }
 
+// Logo + sidebar animations: "Live" = a green ring grows out of the dot and
+// fades, again and again (shared hm-ping keyframes: transform + opacity)
 .liveDotOn {
   background: var(--bs-success);
   box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: rgba(74, 222, 128, 0.6);
+    --hm-ping-scale: 3;
+    animation: global(hm-ping) 1.8s var(--hm-ease-out) infinite;
+  }
 }
 
 // ---------- SOS ----------

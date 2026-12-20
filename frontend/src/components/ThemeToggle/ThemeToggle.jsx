@@ -16,10 +16,11 @@ export function ThemeToggle({ tone = 'auto' }) {
       aria-label={label}
       title={label}
     >
-      {/* key: React re-creates the icon on change, so the spin animation replays */}
+      {/* key: React re-creates the icon on change, so the spin animation replays.
+          Logo + sidebar animations: the moon turns in one way, the sun the other */}
       <i
         key={isDark ? 'moon' : 'sun'}
-        className={`bi ${isDark ? 'bi-moon-stars-fill' : 'bi-sun-fill'} ${styles.icon}`}
+        className={`bi ${isDark ? 'bi-moon-stars-fill' : 'bi-sun-fill'} ${styles.icon} ${isDark ? styles.moon : styles.sun}`}
         aria-hidden="true"
       />
     </button>

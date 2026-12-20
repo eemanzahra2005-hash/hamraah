@@ -126,7 +126,7 @@
   }
 }
 
-// ---------- Recenter button (shown once the user moved the map) ----------
+// ---------- Recenter button (always shown since "Fix: maps") ----------
 .recenter {
   position: absolute;
   right: 0.75rem;
@@ -134,28 +134,5 @@
   z-index: 1000; // above Leaflet's panes, inside the map box
 }
 
-// ---------- Dark theme ----------
-// Dark tiles with CSS FILTERS: invert the colours, turn the hue back so
-// water and parks keep their colour family, then soften. Only the TILE
-// pane is filtered; the markers and the route are in other panes.
-[data-bs-theme='dark'] .map :global(.leaflet-tile-pane) {
-  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
-}
-
-// Leaflet's own controls in the dark theme
-[data-bs-theme='dark'] .map {
-  :global(.leaflet-bar a) {
-    background: var(--hm-surface);
-    color: var(--hm-heading);
-    border-color: var(--hm-border);
-  }
-
-  :global(.leaflet-control-attribution) {
-    background: rgba(7, 20, 42, 0.75);
-    color: var(--hm-muted);
-
-    a {
-      color: #93c5fd;
-    }
-  }
-}
+// Dark theme: the tile filter and Leaflet's controls are shared by every
+// map since "Fix: maps" (components/maps/maps.scss)

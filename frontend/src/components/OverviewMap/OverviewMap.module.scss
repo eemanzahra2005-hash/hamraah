@@ -84,15 +84,13 @@
   }
 }
 
-// ---------- Dark theme: the same tile filter as TrackingMap (Day 9) ----------
-[data-bs-theme='dark'] .map :global(.leaflet-tile-pane) {
-  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
-}
+// Dark theme: the tile filter and Leaflet's controls are shared by every
+// map since "Fix: maps" (components/maps/maps.scss)
 
-[data-bs-theme='dark'] .map {
-  :global(.leaflet-control-zoom a),
-  :global(.leaflet-control-attribution) {
-    background: var(--bs-body-bg);
-    color: var(--bs-body-color);
-  }
+// Fix: maps. "Fit all" button on the map
+.fitAll {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 1000;
 }

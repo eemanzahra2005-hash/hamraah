@@ -1,20 +1,16 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import 'leaflet/dist/leaflet.css'
-import L from 'leaflet'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Circle, MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
+import { Circle, MapContainer, Marker, Polyline, useMap } from 'react-leaflet'
 import { useTheme } from '../../hooks/useTheme'
+import { glideMarker } from '../maps/glide'
+import { MapAutoResize, MapTiles } from '../maps/MapParts'
+import { BRAND, F7_MARKAZ, L } from '../maps/mapSetup'
 import styles from './TrackingMap.module.scss'
 
-// Day 9: OpenStreetMap tiles, free and without an API key (CARTO's dark
-// basemap was tried first, but it now needs a key). The map follows the
-// app's theme: in dark mode TrackingMap.module.scss turns the SAME tiles
-// dark with CSS filters (invert + hue-rotate), only on the tile layer, so
-// the brand-coloured markers and route keep their real colours.
-const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+// Day 9: OpenStreetMap tiles, free and without an API key. Fix: maps: the
+// tiles, Leaflet's CSS, the dark-mode filter and the "no grey tiles"
+// resizing are shared by every map (components/maps/).
 
-const BRAND = { navy: '#0B1F3A', blue: '#2563EB', sky: '#0EA5E9', slate: '#94A3B8' }
 const GLIDE_MS = 1800 // the demo sends a point every 2 s: glide in 1.8 s
 const FIT_OPTIONS = { padding: [56, 56], maxZoom: 17 }
 
@@ -45,8 +41,6 @@ const providerIconFor = (vehicleType) =>
     iconSize: [48, 48],
     iconAnchor: [24, 24], // the centre of the disc sits on the point
   })
-
-const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // Turns the arrow of the provider marker (or hides it: no heading known)
 function paintHeading(marker, rotation) {
@@ -91,33 +85,16 @@ function ProviderMarker({ position, heading, vehicleType, label }) {
     element.setAttribute('aria-label', label)
   }, [label, icon])
 
-  // 3. Glide to the new position
+  // 3. Glide to the new position (components/maps/glide.js). A newer
+  // point (or leaving the page) stops this glide where it is; the next one
+  // starts from there, so the marker never jumps back.
   useEffect(() => {
     const marker = markerRef.current
     if (!marker) return undefined
     const from = shown.current ?? { lat, lng }
-    const to = { lat, lng }
-    // A big jump (> ~5 km, e.g. the first real GPS fix) or "reduce motion"
-    // in the OS settings: no slide, just move it
-    const far = Math.abs(to.lat - from.lat) + Math.abs(to.lng - from.lng) > 0.05
-    if (far || prefersReducedMotion()) {
-      marker.setLatLng([to.lat, to.lng])
-      shown.current = to
-      return undefined
-    }
-    const started = performance.now()
-    let frame = 0
-    const step = (now) => {
-      const t = Math.min(1, (now - started) / GLIDE_MS)
-      const point = { lat: from.lat + (to.lat - from.lat) * t, lng: from.lng + (to.lng - from.lng) * t }
-      marker.setLatLng([point.lat, point.lng])
+    return glideMarker(marker, from, { lat, lng }, GLIDE_MS, (point) => {
       shown.current = point
-      if (t < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    // A newer point (or leaving the page) stops this glide where it is; the
-    // next glide starts from there, so the marker never jumps back
-    return () => cancelAnimationFrame(frame)
+    })
   }, [lat, lng])
 
   // 4. Turn the arrow THE SHORT WAY: 350° -> 10° is +20°, not -340°
@@ -196,28 +173,27 @@ function Camera({ points, fitKey }) {
     if (!box.current) return
     L.DomEvent.disableClickPropagation(box.current)
     L.DomEvent.disableScrollPropagation(box.current)
-  }, [follow])
+  }, [])
 
-  if (follow) return null
+  // Fix: maps. The button is always there: while the camera follows it is
+  // quiet (outline), after the user moved the map it is solid blue.
+  // Clicking it fits everything in again and turns following back on.
   return (
     <div ref={box} className={styles.recenter}>
-      <button type="button" className="btn btn-sm btn-primary shadow" onClick={() => setFollow(true)}>
+      <button
+        type="button"
+        className={`btn btn-sm shadow ${follow ? 'btn-light' : 'btn-primary'}`}
+        onClick={() => {
+          setFollow(true)
+          fit()
+        }}
+        aria-pressed={follow}
+        title={follow ? 'Following the trip' : 'Show the whole trip again'}
+      >
         <i className="bi bi-crosshair me-1" aria-hidden="true" /> Recenter
       </button>
     </div>
   )
-}
-
-// Leaflet measures its box only once: when the box changes size (mobile
-// rotate, the side panel wraps below), tell it to measure again
-function AutoResize() {
-  const map = useMap()
-  useEffect(() => {
-    const observer = new ResizeObserver(() => map.invalidateSize())
-    observer.observe(map.getContainer())
-    return () => observer.disconnect()
-  }, [map])
-  return null
 }
 
 // Day 9: the live tracking map.
@@ -266,14 +242,18 @@ export default function TrackingMap({
   }, [customer, providerLat, providerLng, ahead])
 
   // Where the map opens (the camera then fits it around everything)
-  const center = customer ? [customer.lat, customer.lng] : provider ? [provider.lat, provider.lng] : [33.6938, 73.0652]
+  const center = customer
+    ? [customer.lat, customer.lng]
+    : provider
+      ? [provider.lat, provider.lng]
+      : [F7_MARKAZ.lat, F7_MARKAZ.lng]
   // Re-fit when a NEW route arrives (its first and last point)
   const fitKey = `${path.length}:${path[0] ?? ''}:${path.at(-1) ?? ''}:${provider ? 1 : 0}`
 
   return (
     <div className={styles.map} role="region" aria-label={label}>
       <MapContainer center={center} zoom={15} minZoom={10} className={styles.container}>
-        <TileLayer url={TILES} attribution={ATTRIBUTION} />
+        <MapTiles />
 
         {done.length > 1 && (
           <Polyline positions={done} pathOptions={{ color: BRAND.slate, weight: 4, opacity: 0.8, dashArray: '2 8' }} />
@@ -318,7 +298,7 @@ export default function TrackingMap({
         )}
 
         <Camera points={points} fitKey={fitKey} />
-        <AutoResize />
+        <MapAutoResize />
       </MapContainer>
     </div>
   )

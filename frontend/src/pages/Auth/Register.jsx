@@ -10,13 +10,11 @@ import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { Icon3D } from '../../components/Icon3D/Icon3D'
 import { serviceStyle } from '../../config/services'
 import { clearAuthError, register, selectAuth } from '../../features/auth/authSlice'
-import { useGeolocation } from '../../hooks/useGeolocation'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { useToast } from '../../hooks/useToast'
 import { AuthLayout } from '../../layouts/AuthLayout'
 import {
   formatCnic,
-  isInServiceArea,
   normalisePhone,
   PARTNER_TYPES,
   passwordChecks,
@@ -112,7 +110,6 @@ export default function Register() {
   const [partners, setPartners] = useState(null)
   const [listsError, setListsError] = useState('')
 
-  const geo = useGeolocation()
   const loading = status === 'loading'
   const errors = validateRegister(form, role)
 
@@ -165,18 +162,6 @@ export default function Register() {
     setForm((current) => ({ ...current, lat, lng }))
     setTouched((current) => ({ ...current, location: true }))
     if (serverErrors.lat || serverErrors.lng) setServerErrors(({ lat: _a, lng: _b, ...rest }) => rest)
-  }
-
-  // "Use my location": ask the browser, then put the point on the map if it
-  // is inside the service area
-  const locateBusiness = async () => {
-    const point = await geo.locate()
-    if (!point) return // geo.error explains why
-    if (isInServiceArea(point.lat, point.lng)) {
-      pickLocation(point)
-    } else {
-      toast.warning('You seem to be outside Islamabad/Rawalpindi. Please pick the location on the map.')
-    }
   }
 
   const changeRole = (value) => {
@@ -525,39 +510,17 @@ export default function Register() {
             {textField('address', 'Full address', { placeholder: 'I-10 Markaz, Islamabad', maxLength: 255 })}
 
             <div>
-              <div className={styles.mapTools}>
-                <span className="form-label mb-0">Location on the map</span>
-                <button
-                  type="button"
-                  className="btn btn-outline-primary btn-sm"
-                  onClick={locateBusiness}
-                  disabled={geo.loading || loading}
-                >
-                  {geo.loading ? (
-                    <span className="spinner-border spinner-border-sm me-1" aria-hidden="true" />
-                  ) : (
-                    <i className="bi bi-crosshair me-1" aria-hidden="true" />
-                  )}
-                  Use my location
-                </button>
-              </div>
+              {/* Fix: maps. Search, "Use my location" (F-7 Markaz when it
+                  fails), the address and the coordinates are all inside
+                  LocationPicker now */}
+              <span className="form-label d-block">Location on the map</span>
               <Suspense fallback={<Skeleton className={styles.mapPlaceholder} />}>
                 <LocationPicker
                   value={form.lat !== null ? { lat: form.lat, lng: form.lng } : null}
                   onChange={pickLocation}
+                  label="Business location"
                 />
               </Suspense>
-              <div className={`mt-2 ${styles.coords}`}>
-                {form.lat !== null ? (
-                  <>
-                    <i className="bi bi-geo-alt-fill text-primary me-1" aria-hidden="true" />
-                    {form.lat.toFixed(5)}, {form.lng.toFixed(5)}
-                  </>
-                ) : (
-                  'Click the map where your pump or workshop is.'
-                )}
-              </div>
-              {geo.error && <div className="form-text text-danger">{geo.error}</div>}
               {(((submitted || touched.location) && errors.location) || serverErrors.lat || serverErrors.lng) && (
                 <div className="invalid-feedback d-block">
                   {errors.location || serverErrors.lat || serverErrors.lng}

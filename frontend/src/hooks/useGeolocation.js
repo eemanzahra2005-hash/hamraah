@@ -2,10 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 // Friendly text for the browser's geolocation error codes
-const GEO_ERRORS = {
-  1: 'Location permission was denied. Allow it in the browser, or pick the point on the map.',
-  2: 'Your location is not available right now. Pick the point on the map instead.',
-  3: 'Finding your location took too long. Please try again.',
+// Fix: maps. Each message says what to do next (allow it, or use the map).
+export const GEO_ERRORS = {
+  1: 'Location is blocked for this site. To allow it in Chrome, click the icon at the left of the address bar, set Location to “Allow” and press “Use my location” again.',
+  2: 'Your location is not available right now (no GPS or Wi-Fi position).',
+  3: 'Finding your location took too long.',
+  insecure: 'The browser only shares your location on a secure page (https:// or http://localhost).',
+  unsupported: 'This browser cannot share its location.',
 }
 
 // Custom hook around navigator.geolocation (the browser's GPS / Wi-Fi location).
@@ -35,7 +38,12 @@ export function useGeolocation(options) {
     () =>
       new Promise((resolve) => {
         if (!('geolocation' in navigator)) {
-          setError('This browser cannot share its location.')
+          setError(GEO_ERRORS.unsupported)
+          resolve(null)
+          return
+        }
+        if (window.isSecureContext === false) {
+          setError(GEO_ERRORS.insecure)
           resolve(null)
           return
         }

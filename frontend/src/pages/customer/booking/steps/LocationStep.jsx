@@ -1,67 +1,60 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { lazy, Suspense } from 'react'
-import { LoadingButton } from '../../../../components/LoadingButton/LoadingButton'
+import { lazy, Suspense, useState } from 'react'
 import { Skeleton } from '../../../../components/Skeleton/Skeleton'
 import { WeatherAlerts } from '../../../../components/WeatherAlerts/WeatherAlerts'
 import { ADDRESS_LENGTH } from '../../../../config/booking'
-import { useGeolocation } from '../../../../hooks/useGeolocation'
 import { isInServiceArea } from '../../../../utils/validators'
 
 // React.lazy: Leaflet is only downloaded when this step is opened
 const LocationPicker = lazy(() => import('../../../../components/LocationPicker/LocationPicker'))
 
-// Step 4: where the customer is. "Use my location" (GPS through the
-// useGeolocation hook), or tap the map, then drag the pin to adjust.
+// The picker's own height plus its search row and address line: the
+// placeholder has the same size, so nothing jumps when the map arrives
+const PICKER_HEIGHT = 320
+
+// Step 4: where the customer is. "Use my location", search a place, or tap
+// the map, then drag the pin to adjust (all inside LocationPicker).
 // The address box adds a landmark, because a GPS point alone is hard to
-// find at night on a busy road.
+// find at night on a busy road. Fix: maps: the address of the pin can be
+// copied into it with one click, and a place heard by voice booking is
+// put into the search box.
 export function LocationStep({ state, dispatch }) {
-  const { locate, loading, error: geoError } = useGeolocation()
-
-  const useMyLocation = async () => {
-    const point = await locate()
-    if (point) dispatch({ type: 'SET_LOCATION', location: { lat: point.lat, lng: point.lng } })
-  }
-
+  const [pinAddress, setPinAddress] = useState(null)
   const outside = state.location && !isInServiceArea(state.location.lat, state.location.lng)
+  const canUseAddress = pinAddress && state.address.trim() !== pinAddress
 
   return (
     <div className="d-flex flex-column gap-3">
-      <div className="d-flex flex-wrap align-items-center gap-2">
-        <LoadingButton variant="outline-primary" onClick={useMyLocation} loading={loading} loadingText="Finding you…">
-          <i className="bi bi-crosshair" aria-hidden="true" /> Use my location
-        </LoadingButton>
-        <span className="small text-muted-hm">or tap the map, then drag the pin to the exact spot.</span>
-      </div>
-      {geoError && (
-        <div className="alert alert-warning small mb-0" role="alert">
-          <i className="bi bi-geo-alt me-1" aria-hidden="true" />
-          {geoError}
-        </div>
-      )}
-
-      <Suspense fallback={<Skeleton height={320} radius={16} />}>
+      <Suspense fallback={<Skeleton height={PICKER_HEIGHT + 72} radius={16} />}>
         <LocationPicker
           value={state.location}
           onChange={(location) => dispatch({ type: 'SET_LOCATION', location })}
-          height={320}
+          onAddress={setPinAddress}
+          searchHint={state.voice?.intent?.placeText ?? ''}
+          height={PICKER_HEIGHT}
           label="Your location"
         />
       </Suspense>
-      {state.location && (
-        <div className="small text-muted-hm">
-          <i className="bi bi-pin-map me-1" aria-hidden="true" />
-          {state.location.lat.toFixed(5)}, {state.location.lng.toFixed(5)}
-        </div>
-      )}
       {state.errors.location && <div className="text-danger small">{state.errors.location}</div>}
 
       {/* Day 6 weather alerts for the chosen point: fog, smog, rain, wind */}
       {state.location && !outside && <WeatherAlerts point={state.location} placeLabel="this spot" compact />}
 
       <div>
-        <label htmlFor="b-address" className="form-label">
-          Address or landmark
-        </label>
+        <div className="d-flex flex-wrap align-items-baseline justify-content-between gap-2">
+          <label htmlFor="b-address" className="form-label">
+            Address or landmark
+          </label>
+          {canUseAddress && (
+            <button
+              type="button"
+              className="btn btn-link btn-sm p-0 mb-2 text-start"
+              onClick={() => dispatch({ type: 'SET_ADDRESS', address: pinAddress.slice(0, ADDRESS_LENGTH.max) })}
+            >
+              <i className="bi bi-arrow-down-short" aria-hidden="true" /> Use the pin&rsquo;s address
+            </button>
+          )}
+        </div>
         <textarea
           id="b-address"
           className={`form-control ${state.errors.address ? 'is-invalid' : ''}`}

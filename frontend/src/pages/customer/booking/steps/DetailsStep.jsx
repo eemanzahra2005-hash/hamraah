@@ -343,11 +343,17 @@ function TowingFields({ details, errors, dispatch }) {
         {errors.dropOffAddress && <div className="invalid-feedback">{errors.dropOffAddress}</div>}
       </div>
       <div>
-        <span className="form-label d-block">Drop-off point (tap or drag the navy pin)</span>
-        <Suspense fallback={<Skeleton height={240} radius={16} />}>
+        <span className="form-label d-block">Drop-off point (search, tap or drag the navy pin)</span>
+        <Suspense fallback={<Skeleton height={312} radius={16} />}>
           <LocationPicker
             value={details.dropOff}
             onChange={(value) => dispatch({ type: 'SET_DETAIL', field: 'dropOff', value })}
+            // Fix: maps. An empty drop-off address gets the pin's address
+            onAddress={(label) => {
+              if (!details.dropOffAddress.trim()) {
+                dispatch({ type: 'SET_DETAIL', field: 'dropOffAddress', value: label.slice(0, 255) })
+              }
+            }}
             height={240}
             tone="drop"
             label="Drop-off map"

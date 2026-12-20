@@ -1027,6 +1027,19 @@ lighter navy in dark mode.
 | Regular expressions, Unicode (`\p{L}`), RTL text (`dir="auto"`) | `normalise()`, `LITRE_RE`, Urdu script and Urdu digits |
 | Testing: unit tests with a fake browser API, mocked API module | `hooks/useSpeechRecognition.test.jsx` (fake recogniser), `utils/voiceIntent.test.js`, `booking/VoicePanel.test.jsx` (`vi.mock`) |
 
+## Course outline coverage (maps fix)
+
+| Topic | Where to show it |
+|---|---|
+| One shared module instead of three copies (DRY) | `components/maps/` (`mapSetup.js` = the only `leaflet.css` import, tiles, F-7 Markaz, default pin; `MapParts.jsx`; `glide.js`; `maps.scss`) |
+| Third-party API with a usage policy: throttling queue, cache, `AbortController` | `api/nominatim.js` (≤ 1 request/s, 100-entry cache, Pakistan-only search, no search-as-you-type) |
+| Custom hooks, debouncing, derived state instead of setState in an effect | `hooks/useReverseGeocode.js`, `hooks/useGeolocation.js` (`GEO_ERRORS`) |
+| Browser APIs: `ResizeObserver`, `IntersectionObserver`, `transitionend` / `animationend`, custom events | `MapAutoResize` (`map.invalidateSize()`; `hm:layout` from `DashboardLayout`) |
+| `requestAnimationFrame` animation | `glideMarker()` (tracking map and admin live map) |
+| Forms: a search box inside another form (`role="search"` div, Enter handled), adjusting state during render | `components/maps/PlaceSearch.jsx` |
+| CSS: global vs module classes, custom properties, `filter` for dark tiles | `maps.scss` (`.hm-map-tiles`, `--hm-pin`), `LocationPicker.module.scss` |
+| Testing: fake `fetch` + fake timers, mocked module | `api/nominatim.test.js`, `components/maps/PlaceSearch.test.jsx` |
+
 ## Files to read first (viva)
 
 3D charts:
@@ -1494,10 +1507,32 @@ Day 7 (setup):
   Engine won't start; the voice-intent request blocked → filled by the offline rules; a scripted recogniser shows
   the live words and the not-allowed help.
 
+## Maps fix checks
+
+* **What changed:** one `components/maps/` module (Leaflet CSS imported once, OSM tiles from
+  `tile.openstreetmap.org` with attribution, dark tiles by a filter on the tile layer only, a divIcon default pin so
+  Vite never shows a broken marker image, `MapAutoResize`). The location picker (booking, tow drop-off, partner
+  registration and business profile) has a Pakistan-only place search, "Use my location" with a clear message and
+  a fallback pin at F-7 Markaz, click or drag to set the point, and the Nominatim address + coordinates under the
+  map ("Use the pin's address" fills the booking address). Tracking maps: the Recenter button is always shown;
+  the admin live map got gliding markers and "Fit all".
+* `npm run lint`: 0 warnings. `npm test`: **127 tests in 18 files** (new: 6 Nominatim client, 6 search/hook).
+* **In the browser** (headless Chrome, production build against the test API on port 4100, real OSM tiles and
+  Nominatim): **72 checks** pass. For every map (booking picker, request tracking, provider active job,
+  share-trip page, admin live map, partner picker): real height, attribution, `leaflet.css` loaded once, no
+  broken marker images, tiles cover ≥ 95 % of the box. Plus: GPS allowed → pin + "±25 m" + address
+  (*Srinagar Highway, G-9/4, Islamabad*); GPS blocked → the how-to-allow message and the pin at F-7 Markaz; click
+  and drag move the pin; search *Faisal Mosque* → pin at 33.730, 73.037; wizard step back/forward, sidebar
+  collapse/expand and 360 px all without grey tiles; dark tiles only in dark mode; tracking: blue route line,
+  every marker in view, drag away → Recenter brings the trip back, the demo drive glides the provider marker
+  (20 positions in 4 s); Enter in the partner search does not submit the registration form.
+
 ## Credits
 
 * **3D icons:** [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji), Copyright (c) Microsoft
   Corporation, **MIT licence**. 51 icons, converted to 128 px WebP. The full licence text and the list of icons
   are in `src/assets/icons3d/README.md`.
 * **Small UI icons:** [Bootstrap Icons](https://icons.getbootstrap.com/) (MIT).
-* **Map tiles:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+* **Map tiles and addresses:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (tiles
+  from the OSM tile server, addresses from [Nominatim](https://nominatim.org/), both used within their usage
+  policies).

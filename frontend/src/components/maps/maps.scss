@@ -1,0 +1,103 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// Fix: maps. Global map styles, loaded once with mapSetup.js (only on pages
+// that show a map). Plain class names (not a CSS Module) because Leaflet
+// creates these elements itself, outside React.
+
+// While tiles load, the empty map is the app's muted surface, not Leaflet's
+// light grey (that grey box is what "grey tiles" look like)
+.leaflet-container {
+  background: var(--hm-surface-muted, #eef2f7);
+  font-family: inherit;
+}
+
+// ---------- Dark mode ----------
+// OpenStreetMap has no free dark tile style, so dark mode turns the SAME
+// tiles dark with CSS filters: invert the colours, rotate the hue back so
+// water stays blue and parks stay green, then soften. Only the tile layer
+// (.hm-map-tiles) is filtered, so our markers and route lines keep their
+// real brand colours.
+[data-bs-theme='dark'] .hm-map-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92) saturate(0.75);
+}
+
+[data-bs-theme='dark'] .leaflet-container {
+  background: #0d1b2e;
+
+  .leaflet-bar a {
+    background: var(--hm-surface);
+    border-color: var(--hm-border);
+    color: var(--hm-heading);
+  }
+
+  .leaflet-control-attribution {
+    background: rgba(11, 31, 58, 0.75);
+    color: #cbd5e1;
+
+    a {
+      color: #7dd3fc;
+    }
+  }
+}
+
+.leaflet-control-attribution {
+  font-size: 0.6875rem;
+}
+
+// ---------- The default pin (DEFAULT_PIN in mapSetup.js) ----------
+// A rotated rounded square makes the teardrop; the white dot is ::after.
+.hm-map-pin {
+  background: none;
+  border: 0;
+
+  span {
+    position: absolute;
+    left: 3px;
+    top: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50% 50% 50% 0;
+    background: var(--hm-pin, #2563eb);
+    border: 3px solid #fff;
+    box-shadow: 0 4px 10px rgba(11, 31, 58, 0.35);
+    transform: rotate(-45deg);
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      background: #fff;
+    }
+  }
+}
+
+// ---------- A button that sits ON the map (Recenter, Fit all) ----------
+.hm-map-control {
+  position: absolute;
+  z-index: 800; // above the tiles and markers (400-700), below Leaflet's own controls (1000)
+  pointer-events: auto;
+}
+
+.hm-map-control--top-right {
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+.hm-map-control--bottom-right {
+  right: 0.75rem;
+  bottom: 1.75rem; // above the attribution line
+}
+
+// A pin that can be dragged shows a grab hand
+.hm-map-pin--drag span {
+  cursor: grab;
+}
+
+// The tow drop-off pin: navy (sky in dark mode, where navy would vanish)
+.hm-map-pin--drop {
+  --hm-pin: #0b1f3a;
+}
+
+[data-bs-theme='dark'] .hm-map-pin--drop {
+  --hm-pin: #0ea5e9;
+}

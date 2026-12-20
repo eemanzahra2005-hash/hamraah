@@ -1,5 +1,5 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Outlet, useLocation } from 'react-router-dom'
 import { BottomNav } from '../components/BottomNav/BottomNav'
@@ -44,6 +44,13 @@ export function DashboardLayout() {
     setSidebarMove(collapsed ? 'expand' : 'collapse')
     setCollapsed(!collapsed)
   }
+
+  // Fix: maps. Tell every map that the page width changed (MapAutoResize
+  // re-measures, so no grey tiles appear in the freed space). Its
+  // animationend listener catches the end of the slide as well.
+  useEffect(() => {
+    window.dispatchEvent(new Event('hm:layout'))
+  }, [collapsed])
 
   const { pathname } = useLocation()
 

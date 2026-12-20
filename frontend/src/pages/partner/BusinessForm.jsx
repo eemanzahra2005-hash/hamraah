@@ -4,10 +4,7 @@ import { serviceTypesApi } from '../../api/serviceTypesApi'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { Icon3D } from '../../components/Icon3D/Icon3D'
 import { serviceStyle } from '../../config/services'
-import { useGeolocation } from '../../hooks/useGeolocation'
-import { useToast } from '../../hooks/useToast'
 import { humanize } from '../../utils/format'
-import { isInServiceArea } from '../../utils/validators'
 import shared from '../customer/Customer.module.scss'
 import styles from './Partner.module.scss'
 import { REQUIRED_SERVICE, SERVICES_BY_TYPE, typeInfo } from './partnerConfig'
@@ -109,46 +106,16 @@ export function DetailsFields({ form, errors, onField, type }) {
 }
 
 // ---------- 2. Location on the map ----------
+// Fix: maps. Search, "Use my location" (F-7 Markaz when it fails or is
+// outside the service area), click/drag, the address and the coordinates
+// are all inside LocationPicker.
 export function LocationField({ value, onChange, error }) {
-  const toast = useToast()
-  const geo = useGeolocation()
-
-  // "Use my location": ask the browser (after a click, as browsers want),
-  // then keep the point only if it is inside the service area
-  const locate = async () => {
-    const point = await geo.locate()
-    if (!point) return // geo.error explains why
-    if (isInServiceArea(point.lat, point.lng)) onChange({ lat: point.lat, lng: point.lng })
-    else toast.warning('You seem to be outside Islamabad/Rawalpindi. Please pick the point on the map.')
-  }
-
   return (
     <div>
-      <div className={styles.mapTools}>
-        <span className="form-label mb-0">Where customers and riders find you</span>
-        <button type="button" className="btn btn-outline-primary btn-sm" onClick={locate} disabled={geo.loading}>
-          {geo.loading ? (
-            <span className="spinner-border spinner-border-sm me-1" aria-hidden="true" />
-          ) : (
-            <i className="bi bi-crosshair me-1" aria-hidden="true" />
-          )}
-          Use my location
-        </button>
-      </div>
+      <span className="form-label d-block">Where customers and riders find you</span>
       <Suspense fallback={<Skeleton className={styles.mapPlaceholder} />}>
         <LocationPicker value={value} onChange={onChange} label="Business location" />
       </Suspense>
-      <div className={`mt-2 ${styles.coords}`}>
-        {value ? (
-          <>
-            <i className="bi bi-geo-alt-fill text-primary me-1" aria-hidden="true" />
-            {value.lat.toFixed(5)}, {value.lng.toFixed(5)}
-          </>
-        ) : (
-          'Click the map where your pump or workshop is, or drag the pin.'
-        )}
-      </div>
-      {geo.error && <div className="form-text text-danger">{geo.error}</div>}
       {error && <div className="invalid-feedback d-block">{error}</div>}
     </div>
   )

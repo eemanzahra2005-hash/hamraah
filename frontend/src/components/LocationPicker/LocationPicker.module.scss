@@ -1,56 +1,75 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// The location picker (Day 8; rebuilt in "Fix: maps"). The pin itself and
+// the dark-mode tiles are global (components/maps/maps.scss).
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
 
 .map {
   position: relative;
   overflow: hidden;
   border-radius: var(--hm-radius-lg);
   border: 1px solid var(--hm-input-border);
+  isolation: isolate; // Leaflet's z-indexes stay inside the map box
 }
 
 .container {
-  height: 260px; // the height prop overrides this
+  height: 300px; // the height prop overrides this; a fixed height = no layout shift
   width: 100%;
   cursor: crosshair;
-  z-index: 0; // keep Leaflet's panes below the navbar and modals
+  z-index: 0;
 }
 
-// The pin (L.divIcon): a rotated rounded square makes the teardrop shape,
-// and the white dot in the middle is the inner <span>.
-.pin {
-  background: none;
-  border: 0;
-
-  span {
-    position: absolute;
-    left: 3px;
-    top: 0;
-    width: 24px;
-    height: 24px;
-    border-radius: 50% 50% 50% 0;
-    background: var(--bs-primary);
-    border: 3px solid #fff;
-    box-shadow: 0 4px 10px rgba(11, 31, 58, 0.35);
-    transform: rotate(-45deg);
-    cursor: grab;
-
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 6px;
-      border-radius: 50%;
-      background: #fff;
-    }
-  }
+// "Tap the map to drop the pin" pill (before there is a pin)
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: 1.75rem;
+  z-index: 800;
+  transform: translateX(-50%);
+  padding: 0.375rem 0.75rem;
+  border-radius: 999px;
+  background: rgba(11, 31, 58, 0.85);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none; // the click goes to the map below
 }
 
-// The tow drop-off pin is navy, so the two pins can be told apart
-.pinDrop span {
-  background: var(--hm-navy);
+// Address + coordinates under the map. min-height: the line does not
+// jump when the address arrives.
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  min-height: 1.5rem;
+  font-size: 0.8125rem;
 }
 
-// Dark mode for map tiles with CSS FILTERS only: invert the colours,
-// rotate the hue back so water stays blue, then soften brightness/contrast.
-// (No second, dark tile server is needed.)
-[data-bs-theme='dark'] .map :global(.leaflet-tile-pane) {
-  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.8);
+.readoutIcon {
+  color: var(--bs-primary);
+}
+
+.address {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--hm-heading);
+}
+
+.coords {
+  color: var(--hm-muted);
+  font-variant-numeric: tabular-nums;
 }

@@ -305,22 +305,9 @@
   outline-offset: 2px;
 }
 
-.mapTools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.coords {
-  font-size: 0.8125rem;
-  color: var(--hm-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .mapPlaceholder {
-  height: 260px;
+  // Fix: maps. The same height as the picker (search row + 300 px map +
+  // address line), so nothing below jumps when the map arrives
+  height: 372px;
   border-radius: var(--hm-radius-lg);
 }

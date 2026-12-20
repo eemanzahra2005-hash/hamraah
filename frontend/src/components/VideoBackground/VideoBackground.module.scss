@@ -1,0 +1,92 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// Video backgrounds: poster + video + colour overlay, stacked in one box that
+// fills the nearest positioned parent.
+
+.root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none; // decoration: clicks go to the content on top
+  user-select: none;
+}
+
+// The poster and the video cover the box like background-size: cover
+// (object-fit), cropped around --hm-video-position (centre by default)
+.poster,
+.video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--hm-video-position, center);
+}
+
+// The poster is NOT faded in: it is the Largest Contentful Paint of the
+// landing page, and the browser does not count an element as painted while
+// its opacity is 0 (same lesson as the hero headline, Day 13).
+//
+// LCP: the video is 1 px smaller than the poster on every side. Chrome
+// rounds an image's area to whole pixels but measures a video with its
+// fractions, so a video of EXACTLY the poster's size came out a few px²
+// bigger and counted as a new, later "largest paint" (admin dashboard on a
+// phone: LCP 0.9 s -> 1.9 s, measured with Lighthouse and a
+// PerformanceObserver). The picture was already complete when the poster
+// painted; 1 px of the identical first frame under the overlay is invisible.
+.video {
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  opacity: 0;
+  transition: opacity 0.9s var(--hm-ease-out, ease-out);
+}
+
+// The first 'playing' event: the video fades in over the identical poster
+.videoOn {
+  opacity: 1;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+}
+
+// Landing hero: dark navy, darkest on the LEFT where the headline is, lighter
+// on the right so the light trails still show behind the glass card; a soft
+// vignette darkens the corners (layers are listed top first)
+.toneHero {
+  background:
+    radial-gradient(ellipse 120% 95% at 62% 42%, transparent 38%, rgba(3, 10, 24, 0.7) 100%),
+    linear-gradient(
+      90deg,
+      rgba(5, 15, 32, 0.95) 0%,
+      rgba(11, 31, 58, 0.86) 34%,
+      rgba(11, 31, 58, 0.55) 64%,
+      rgba(11, 31, 58, 0.38) 100%
+    ),
+    linear-gradient(180deg, rgba(37, 99, 235, 0.12) 0%, rgba(5, 15, 32, 0.55) 100%);
+
+  // Below the lg breakpoint the text sits on top of the full width, so the
+  // overlay is even from left to right and darker overall
+  @media (max-width: 991.98px) {
+    background:
+      radial-gradient(ellipse 130% 90% at 50% 40%, transparent 40%, rgba(3, 10, 24, 0.7) 100%),
+      linear-gradient(180deg, rgba(5, 15, 32, 0.9) 0%, rgba(11, 31, 58, 0.82) 55%, rgba(5, 15, 32, 0.94) 100%);
+  }
+}
+
+// Dashboard banners: navy on the text side -> royal blue (#2563EB) on the
+// buttons side. A page can change it with --hm-video-tint (the provider's
+// "online" banner turns blue-green).
+.toneBanner {
+  background: var(
+    --hm-video-tint,
+    linear-gradient(110deg, rgba(11, 31, 58, 0.94) 0%, rgba(11, 31, 58, 0.82) 42%, rgba(37, 99, 235, 0.6) 110%)
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video {
+    transition: none;
+  }
+}

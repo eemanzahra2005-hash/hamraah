@@ -56,6 +56,30 @@
         /* private mode or invalid JSON: keep the light theme */
       }
     </script>
+    <!--
+      Video backgrounds: on the landing page only, start downloading the hero
+      poster (the page's Largest Contentful Paint) together with the
+      JavaScript, instead of after React has rendered the hero. media= is the
+      same breakpoint as the <picture> in VideoBackground.jsx, so the browser
+      fetches exactly one poster: 720p on phones, 1080p on bigger screens.
+    -->
+    <script>
+      if (location.pathname === '/') {
+        ;[
+          ['/videos/hero-720-poster.webp', '(max-width: 767.98px)'],
+          ['/videos/hero-1080-poster.webp', '(min-width: 768px)'],
+        ].forEach(function (poster) {
+          var link = document.createElement('link')
+          link.rel = 'preload'
+          link.as = 'image'
+          link.type = 'image/webp'
+          link.href = poster[0]
+          link.media = poster[1]
+          link.setAttribute('fetchpriority', 'high')
+          document.head.appendChild(link)
+        })
+      }
+    </script>
   </head>
   <body>
     <!--

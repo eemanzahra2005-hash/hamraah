@@ -8,9 +8,11 @@ import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
+import { VideoBackground } from '../../components/VideoBackground/VideoBackground'
 import { WeatherAlerts } from '../../components/WeatherAlerts/WeatherAlerts'
 import { isActiveStatus } from '../../config/requestStatus'
 import { serviceStyle } from '../../config/services'
+import { VIDEOS } from '../../config/videos'
 import { usePartner } from '../../hooks/usePartner'
 import { formatPKR, greeting, pktToday, shortId, timeAgo } from '../../utils/format'
 import dashboard from '../dashboards/Dashboard.module.scss'
@@ -108,6 +110,8 @@ export default function DashboardPage() {
   return (
     <div className={dashboard.page}>
       <section className={dashboard.banner} aria-label="Business">
+        {/* Video backgrounds: a fuel station at night */}
+        <VideoBackground video={VIDEOS.partner} className={dashboard.bannerVideo} />
         <div className={dashboard.bannerText}>
           <h2>
             {greeting()}, {business.businessName}

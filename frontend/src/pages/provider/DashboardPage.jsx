@@ -9,9 +9,11 @@ import { Reveal } from '../../components/Reveal/Reveal'
 import { SkeletonText } from '../../components/Skeleton/Skeleton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
+import { VideoBackground } from '../../components/VideoBackground/VideoBackground'
 import { WeatherAlerts } from '../../components/WeatherAlerts/WeatherAlerts'
 import { STATUS_INFO } from '../../config/requestStatus'
 import { serviceStyle } from '../../config/services'
+import { VIDEOS } from '../../config/videos'
 import { useProvider } from '../../hooks/useProvider'
 import { useSocketEvent } from '../../hooks/useSocket'
 import { askNotificationPermission, notificationPermission } from '../../utils/browserNotify'
@@ -88,6 +90,9 @@ export default function DashboardPage() {
   return (
     <div className={dashboard.page}>
       <section className={`${dashboard.banner} ${isOnline ? styles.bannerOnline : ''}`} aria-label="Availability">
+        {/* Video backgrounds: a mechanic at work (roadside help); the overlay
+            turns blue-green while online (.bannerOnline sets --hm-video-tint) */}
+        <VideoBackground video={VIDEOS.provider} className={dashboard.bannerVideo} />
         <div className={dashboard.bannerText}>
           <h2>{isOnline ? 'You are online' : 'You are offline'}</h2>
           <p>

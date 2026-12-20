@@ -11,8 +11,10 @@ import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { SosButton } from '../../components/SosButton/SosButton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
+import { VideoBackground } from '../../components/VideoBackground/VideoBackground'
 import { WeatherAlerts } from '../../components/WeatherAlerts/WeatherAlerts'
 import { STATUS_INFO } from '../../config/requestStatus'
+import { VIDEOS } from '../../config/videos'
 import { Icon3D } from '../../components/Icon3D/Icon3D'
 import { SERVICE_STYLE, serviceStyle } from '../../config/services'
 import { selectCurrentUser } from '../../features/auth/authSlice'
@@ -102,6 +104,8 @@ export default function CustomerDashboard() {
   return (
     <div className={styles.page}>
       <section className={styles.banner} aria-label="Book a service">
+        {/* Video backgrounds: a car driving down a curving road */}
+        <VideoBackground video={VIDEOS.customer} className={styles.bannerVideo} />
         <div className={styles.bannerText}>
           <h2>Need help on the road?</h2>
           <p>Pick a service, say it in Urdu or English, or scan a warning light. In danger? Press SOS.</p>

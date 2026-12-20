@@ -88,8 +88,11 @@ const pwa = VitePWA({
     // webp = the 3D icons (src/assets/icons3d, ~3 KB each), so they show offline too
     globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'],
     // index.html is handled by the network-first rule below (never a stale
-    // app after a deploy); og-image.png is only for link previews
-    globIgnores: ['index.html', 'og-image.png'],
+    // app after a deploy); og-image.png is only for link previews.
+    // Video backgrounds: public/videos/ (clips + posters, ~22 MB) is never
+    // precached: installing the app must not download megabytes of
+    // decoration. Offline, the banners simply keep their CSS gradient.
+    globIgnores: ['index.html', 'og-image.png', 'videos/**'],
     navigateFallback: null,
     cleanupOutdatedCaches: true,
     runtimeCaching: [

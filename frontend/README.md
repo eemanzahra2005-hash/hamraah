@@ -1040,7 +1040,29 @@ lighter navy in dark mode.
 | CSS: global vs module classes, custom properties, `filter` for dark tiles | `maps.scss` (`.hm-map-tiles`, `--hm-pin`), `LocationPicker.module.scss` |
 | Testing: fake `fetch` + fake timers, mocked module | `api/nominatim.test.js`, `components/maps/PlaceSearch.test.jsx` |
 
+## Course outline coverage (video backgrounds)
+
+| Topic | Where to show it |
+|---|---|
+| A reusable component with props (one component, five places) | `components/VideoBackground/VideoBackground.jsx` (`video`, `tone`, `priority`, `className`), used by the landing hero and the four dashboard banners |
+| `useEffect` cleanup, refs, callback refs, derived state | the idle start (`afterFirstPaint` returns a cancel function), `attachVideo` (sets the `muted` attribute for Safari), `showVideo` derived from state + `useReducedMotion` |
+| Browser APIs: `IntersectionObserver`, `visibilitychange`, `requestIdleCallback`, `matchMedia`, Network Information | play only on screen and in a visible tab; start after load + idle; poster only for reduced motion, data saver, 3G or slower, cellular (`videoPolicy.js`) |
+| HTML media: `<video autoplay muted loop playsinline>`, `<source>` order, `<picture>` + `media` | WebM first, MP4 fallback; phones get the 720p clip and poster |
+| Performance: LCP, CLS, preload, `fetchpriority`, PWA precache | poster = LCP (preloaded from `index.html` only on `/`), absolute layers (no layout shift), video 1 px inset (see the checks), `videos/**` not precached (`vite.config.js`) |
+| CSS: stacking contexts (`isolation`, `z-index`), gradients, `object-fit`, custom properties, 3D transforms, scroll-driven animations | `VideoBackground.module.scss` (overlays), `Hero.module.scss` (grid above the video, `--tilt-x/y` tilt + glare, `translate` parallax with `animation-timeline: scroll()`), `Dashboard.module.scss` (`.bannerVideo` z-index -2) |
+| Custom hook without re-renders (CSS variables + `requestAnimationFrame`) | `hooks/useTilt.js` |
+| Accessible dialog with media | `pages/Landing/sections/DemoVideoModal.jsx` (controls, no autoplay with reduced motion, Escape closes) |
+| Testing: fake `IntersectionObserver`, `matchMedia`, `navigator.connection`, media methods | `VideoBackground.test.jsx` (11), `useTilt.test.jsx` (2) |
+
 ## Files to read first (viva)
+
+Video backgrounds:
+
+1. `src/components/VideoBackground/VideoBackground.jsx` – poster first, the video after load + idle, fade-in, play/pause on screen and tab
+2. `src/components/VideoBackground/videoPolicy.js` – when the poster stays alone (reduced motion, data saver, slow or cellular network)
+3. `src/config/videos.js` and `public/videos/README.md` – the clips, their sources and licences
+4. `src/pages/Landing/sections/Hero.jsx` + `Hero.module.scss` – overlay, grid, tilt (`src/hooks/useTilt.js`), parallax, "How it works" dialog (`DemoVideoModal.jsx`)
+5. `src/pages/dashboards/Dashboard.module.scss` (`.bannerVideo`) and the four dashboard pages
 
 3D charts:
 
@@ -1527,12 +1549,53 @@ Day 7 (setup):
   every marker in view, drag away → Recenter brings the trip back, the demo drive glides the provider marker
   (20 positions in 4 s); Enter in the partner search does not submit the registration form.
 
+## Video backgrounds checks
+
+* **What changed:** one `VideoBackground` component plays a muted, looping, graded clip behind the landing hero and
+  the banners of the admin ("Platform overview"), customer, provider and partner dashboards. The poster (the loop's
+  first frame) shows at once, the video is only created after the page has loaded and the browser is idle, fades
+  in when it really plays, and pauses when scrolled away or when the tab is hidden. Reduced motion, data saver,
+  3G-or-slower and cellular connections keep the poster only. Hero: navy overlay darkest behind the text, a
+  vignette, the faint grid kept above the video, a frosted glass card that tilts in 3D with the mouse (with a glare),
+  chips that float and shift with the tilt, light scroll parallax, a blue-grey fog icon (was yellow), and
+  "How it works" opens a dialog with a placeholder demo video. Banners: navy -> royal blue overlay (blue-green
+  for an online provider); text, Live dot and buttons stay on top.
+* **The clips** (`public/videos/`, sources and licences in `public/videos/README.md`): free Mixkit / Pexels footage,
+  cut to seamless loops (last second cross-fades into the first), graded cool navy/blue (no orange), no audio,
+  WebM + MP4 + WebP poster. Hero 11.5 s: 1080p 2.1 MB WebM / 2.4 MB MP4, 720p 1.3 / 1.4 MB. Banners 8-11 s, 720p,
+  0.6-2.7 MB each. The partner clip's fuel-brand signs were removed (moving `delogo` boxes).
+* `npm run lint`: 0 warnings. `npm test`: **140 tests in 20 files** (new: 11 video background, 2 tilt).
+  `npm run build` passes; the service worker precaches none of the videos.
+* **In the browser** (headless Chrome, production build against the test API on port 4100): **79 checks** pass.
+  Landing: the poster is preloaded (one file: 1080p on desktop, 720p at 360 px), the video plays and fades in fully,
+  muted + loop, CLS 0.0000 through poster -> video, the grid is above the video, headline and buttons on top, the
+  card tilts with the mouse and goes flat when it leaves, scroll parallax moves video and card, paused off-screen
+  and in a hidden tab (and plays again), the demo dialog plays its video and Escape closes it, no console errors;
+  360 px: 720p clip, no sideways scroll, no tilt on touch; reduced motion / Slow 3G / data saver: poster only and no
+  video file downloaded. Each dashboard (admin, customer, provider, partner): the right clip plays, title + Live
+  dot + buttons stay on top and clickable, video under the banner lights, paused when scrolled away, 360 px plays
+  with no sideways scroll, no console errors.
+* **Lighthouse** (Lighthouse 13, production build, headless Chrome): landing **mobile 99** (LCP 1.1 s, TBT 70 ms, CLS 0),
+  **desktop 95** (LCP 0.4 s = the hero poster, CLS 0.002); accessibility, best practices and SEO 100. Dashboards
+  (logged in): customer and admin **desktop 100** (LCP 0.4 s); **mobile 82-84** with LCP 0.9 s. The mobile score is
+  held back by Total Blocking Time (670-740 ms): the dashboards' own first render, measured the same with the
+  video switched off (81-90), not by the video.
+* **Bug found and fixed:** on a phone the banner `<video>` became the Largest Contentful Paint (0.9 s -> 1.9 s on
+  the admin dashboard) although it shows the same picture as the poster: Chrome rounds an image's area to whole
+  pixels but not a video's, so the video was a few px² "larger". The video is now inset by 1 px; the
+  PerformanceObserver then reports only the poster.
+
 ## Credits
 
 * **3D icons:** [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji), Copyright (c) Microsoft
   Corporation, **MIT licence**. 51 icons, converted to 128 px WebP. The full licence text and the list of icons
   are in `src/assets/icons3d/README.md`.
 * **Small UI icons:** [Bootstrap Icons](https://icons.getbootstrap.com/) (MIT).
+* **Background videos:** [Mixkit](https://mixkit.co/) clips #11, #34559, #7920, #13270 and #36173
+  ([Mixkit Free License](https://mixkit.co/license/#videoFree)) and "Bustling Nighttime Gas Station Scene" by
+  David Pickup on [Pexels](https://www.pexels.com/video/bustling-nighttime-gas-station-scene-29340027/)
+  ([Pexels License](https://www.pexels.com/license/)). No attribution is required by either licence; links to each
+  clip are in `public/videos/README.md`.
 * **Map tiles and addresses:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (tiles
   from the OSM tile server, addresses from [Nominatim](https://nominatim.org/), both used within their usage
   policies).

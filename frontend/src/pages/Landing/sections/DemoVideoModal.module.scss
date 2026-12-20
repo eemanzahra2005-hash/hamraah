@@ -1,0 +1,71 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// "How it works" dialog: a 16:9 player, a small badge and the four steps
+
+.player {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--hm-radius-lg);
+  background: var(--hm-navy);
+  // aspect-ratio reserves the 16:9 box before the video's metadata arrives,
+  // so the dialog does not jump when the first frame appears (no layout shift)
+  aspect-ratio: 16 / 9;
+  box-shadow: var(--hm-shadow);
+}
+
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.badge {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background: rgba(11, 31, 58, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+// Numbered steps in a row (wrap on phones); the numbers are CSS counters
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+  margin: var(--hm-space-3) 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    counter-increment: step;
+
+    &::before {
+      content: counter(step);
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 1.75rem;
+      height: 1.75rem;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--bs-primary), var(--bs-info));
+      color: #fff;
+      font-size: 0.8125rem;
+    }
+  }
+
+  @media (max-width: 767.98px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

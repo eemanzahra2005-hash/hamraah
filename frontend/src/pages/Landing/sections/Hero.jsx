@@ -1,9 +1,14 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
 import { CountUp } from '../../../components/CountUp/CountUp'
+import { VideoBackground } from '../../../components/VideoBackground/VideoBackground'
 import { homeForRole } from '../../../config/roles'
+import { VIDEOS } from '../../../config/videos'
 import { selectAuth } from '../../../features/auth/authSlice'
+import { useTilt } from '../../../hooks/useTilt'
+import { DemoVideoModal } from './DemoVideoModal'
 import styles from './Hero.module.scss'
 
 // Facts that come from the backend's real rules (dispatch and quote services).
@@ -29,11 +34,31 @@ const STEPS = [
 // - soft shapes float up and down
 // - the text fades up line by line when the page opens
 // - the three numbers count up (<CountUp>)
+// Video backgrounds:
+// - behind everything a night drone shot of city roads with light trails
+//   (<VideoBackground>: poster first, the video fades in after the page has
+//   loaded) under a navy overlay that is darkest behind the text
+// - the faint grid stays on top of the video (::before, z-index 1)
+// - the glass card tilts in 3D with the mouse (useTilt), the two chips float
+//   and shift a little with it, and on scroll the video and the card move
+//   at different speeds (parallax, pure CSS scroll-driven animation)
+// - "How it works" opens a dialog with a demo video (<DemoVideoModal>)
 export function Hero() {
   const { user, role } = useSelector(selectAuth)
+  const tiltRef = useTilt()
+  const [demoOpen, setDemoOpen] = useState(false)
+
+  // The same button for guests and signed-in users
+  const demoButton = (
+    <button type="button" className="btn btn-glass btn-lg" onClick={() => setDemoOpen(true)}>
+      <i className="bi bi-play-circle me-1" aria-hidden="true" /> How it works
+    </button>
+  )
 
   return (
     <section className={styles.hero} aria-labelledby="hero-title">
+      {/* priority: the poster is this page's Largest Contentful Paint */}
+      <VideoBackground video={VIDEOS.hero} tone="hero" priority className={styles.video} />
       <span className={`${styles.light} ${styles.lightBlue}`} aria-hidden="true" />
       <span className={`${styles.light} ${styles.lightSky}`} aria-hidden="true" />
       <span className={`${styles.light} ${styles.lightRoyal}`} aria-hidden="true" />
@@ -74,15 +99,11 @@ export function Hero() {
                   Open my dashboard <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
                 </Link>
               ) : (
-                <>
-                  <Link to="/register" className="btn btn-primary btn-lg">
-                    Get help now <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
-                  </Link>
-                  <a href="#how-it-works" className="btn btn-glass btn-lg">
-                    <i className="bi bi-play-circle me-1" aria-hidden="true" /> How it works
-                  </a>
-                </>
+                <Link to="/register" className="btn btn-primary btn-lg">
+                  Get help now <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
+                </Link>
               )}
+              {demoButton}
             </div>
 
             <dl className={styles.facts}>
@@ -99,7 +120,9 @@ export function Hero() {
 
           {/* ---------- Glass card (illustration of a live request) ---------- */}
           <div className="col-lg-6">
-            <div className={styles.visual} aria-hidden="true">
+            {/* ref: useTilt listens on the whole visual (a bigger target than
+                the card) and writes --tilt-x / --tilt-y for the CSS */}
+            <div ref={tiltRef} className={styles.visual} aria-hidden="true">
               <div className={styles.glassCard}>
                 <div className={styles.cardHead}>
                   <span className={styles.serviceIcon}>
@@ -150,7 +173,7 @@ export function Hero() {
               </div>
 
               <div className={`${styles.floating} ${styles.weather}`}>
-                <i className="bi bi-cloud-fog2-fill" aria-hidden="true" />
+                <i className={`bi bi-cloud-fog2-fill ${styles.fogIcon}`} aria-hidden="true" />
                 <div>
                   <strong>Fog on M-2</strong>
                   <span>Visibility 200 m · drive slow</span>
@@ -165,6 +188,8 @@ export function Hero() {
           </div>
         </div>
       </div>
+
+      <DemoVideoModal show={demoOpen} onClose={() => setDemoOpen(false)} />
     </section>
   )
 }

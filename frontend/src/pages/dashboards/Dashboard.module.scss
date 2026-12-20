@@ -69,6 +69,18 @@
   }
 }
 
+// Video backgrounds: <VideoBackground className={styles.bannerVideo}> is the
+// banner's first child. The banner is `isolation: isolate`, so z-index -2
+// puts the video ABOVE the banner's own gradient (still seen before the
+// poster loads, and offline) and BELOW the drifting lights and dots
+// (::before / ::after, z-index -1). Text, Live dot and buttons are z-index 1.
+// The video's overlay is navy on the text side -> royal blue on the buttons
+// side (VideoBackground.module.scss, .toneBanner).
+.bannerVideo {
+  z-index: -2;
+  border-radius: inherit;
+}
+
 .bannerText {
   position: relative;
   z-index: 1;

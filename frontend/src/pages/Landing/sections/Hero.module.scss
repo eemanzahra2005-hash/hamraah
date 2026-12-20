@@ -2,15 +2,24 @@
 
 .hero {
   position: relative;
+  // Video backgrounds: its own stacking context, so the z-indexes below
+  // (video, grid, content) can never mix with the fixed navbar's
+  isolation: isolate;
   overflow: hidden;
   padding: calc(72px + var(--hm-space-6)) 0 var(--hm-space-7);
+  // Still the background until the poster has loaded (and for the overlay
+  // edges): the hero never flashes white
   background: radial-gradient(120% 90% at 10% 0%, #17345c 0%, var(--hm-navy) 50%, #050f20 100%);
   color: rgba(255, 255, 255, 0.82);
 
-  // Pseudo-element 1: a faint grid ("map") pattern, fading out at the bottom
+  // Pseudo-element 1: a faint grid ("map") pattern, fading out at the bottom.
+  // Video backgrounds: z-index 1 keeps the grid ABOVE the video and its
+  // overlay (the content, .inner, is also z-index 1 and comes later, so it
+  // stays on top of the grid)
   &::before {
     content: '';
     position: absolute;
+    z-index: 1;
     inset: 0;
     background-image:
       linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
@@ -168,6 +177,45 @@
   z-index: 1;
 }
 
+// ---------- Video backgrounds: light scroll parallax ----------
+// While the page scrolls down the first screen, the video moves down a little
+// (so it seems further away, slower than the page) and the card column moves
+// up a little (closer, faster). Pure CSS scroll-driven animation: the
+// browser's compositor runs it, no scroll listener in JavaScript. Browsers
+// without animation-timeline (Safari, Firefox today) simply skip it.
+// The video only moves DOWN and by less than the scroll distance, so its top
+// edge never comes into view (no gap above it).
+// The video box is the <VideoBackground> root (className={styles.video})
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .video {
+      animation: parallax-far linear both;
+      // after the shorthand: `animation` resets animation-timeline to auto
+      animation-timeline: scroll(root block);
+      animation-range: 0 100vh;
+    }
+    .visual {
+      animation: parallax-near linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 100vh;
+    }
+  }
+}
+
+@keyframes parallax-far {
+  to {
+    transform: translate3d(0, 22%, 0);
+  }
+}
+
+// `translate` (not transform): the card inside keeps its own transform for
+// the tilt, the chips keep theirs for the float; the three add up
+@keyframes parallax-near {
+  to {
+    translate: 0 -48px;
+  }
+}
+
 // ---------- Text column ----------
 // UI animations: the headline and the lines under it fade up one after the
 // other when the page opens (delays 0-0.4 s).
@@ -322,20 +370,56 @@
 }
 
 // Glassmorphism: translucent background + backdrop-filter blur + thin light border.
-// Day 13 (performance): the glass card itself stays still. Moving an element
+// Day 13 (performance): the glass card does not float. Moving an element
 // with backdrop-filter forces the browser to re-blur what is behind it on
 // every animation frame; the two small chips below (no blur) still float.
+// Video backgrounds: frosted glass over the moving video (a little more
+// white, so the busy light trails behind it read as soft colour, not detail)
+// and a 3D tilt that follows the mouse. useTilt (hooks/useTilt.js) sets
+// --tilt-x / --tilt-y from -1 to 1 on .visual; here they become at most 8
+// degrees of rotation. It only moves while the mouse moves over it.
 .glassCard {
   position: relative;
   padding: var(--hm-space-3);
   border-radius: var(--hm-radius-xl);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(18px) saturate(150%);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(16px) saturate(140%);
   box-shadow:
-    0 40px 80px -30px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    0 40px 80px -30px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
   color: #fff;
+  // perspective() inside transform: each card has its own vanishing point.
+  // Pointer to the right -> the right edge turns away (rotateY), pointer
+  // at the top -> the top edge turns away (rotateX).
+  transform: perspective(1000px) rotateX(calc(var(--tilt-y, 0) * 8deg)) rotateY(calc(var(--tilt-x, 0) * -8deg));
+  // slow return to flat when the pointer leaves ...
+  transition: transform 0.6s var(--hm-ease-out);
+
+  // Glare: a soft light spot that follows the pointer across the glass
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(
+      circle at calc(50% + var(--tilt-x, 0) * 50%) calc(50% + var(--tilt-y, 0) * 50%),
+      rgba(255, 255, 255, 0.16),
+      transparent 55%
+    );
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+  }
+}
+
+// ... and a quick follow while it moves
+.visual[data-tilting] .glassCard {
+  transition-duration: 0.15s;
+
+  &::after {
+    opacity: 1;
+  }
 }
 
 .cardHead,
@@ -505,8 +589,13 @@
   }
 }
 
-// Small glass chips around the card
+// Small glass chips around the card.
+// Video backgrounds: they float gently (transform, keyframes below) and shift
+// up to 10 px with the tilt (translate, a separate property that adds to the
+// transform), opposite to the card, so they seem to hover in front of it.
 .floating {
+  translate: calc(var(--tilt-x, 0) * -10px) calc(var(--tilt-y, 0) * -10px);
+  transition: translate 0.6s var(--hm-ease-out);
   position: absolute;
   display: flex;
   align-items: center;
@@ -531,18 +620,26 @@
 .weather {
   top: 0;
   right: -24px;
-  animation: float 7s ease-in-out infinite reverse;
+  animation: float 9s ease-in-out infinite reverse;
+}
 
-  i {
-    font-size: 1.375rem;
-    color: #ca8a04; // warning yellow
-  }
+// Video backgrounds: the fog icon is blue-grey on a pale blue disc (it was
+// yellow): fog is grey weather, and the palette stays navy/blue/sky only
+.fogIcon {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e0f2fe, #cbd5e1);
+  color: #475569;
+  font-size: 1rem;
 }
 
 .voice {
   bottom: 0;
   left: -24px;
-  animation: float 8s ease-in-out infinite;
+  animation: float 10s ease-in-out infinite;
 
   i {
     display: grid;
@@ -564,13 +661,27 @@
   }
 }
 
+// Video backgrounds: a slower, gentler float (was 8 px)
 @keyframes float {
   0%,
   100% {
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-8px);
+    transform: translateY(-6px);
+  }
+}
+
+// Reduce motion: no tilt, no glare, no chip shift (useTilt does not even
+// listen then; this also covers a setting changed while the page is open)
+@media (prefers-reduced-motion: reduce) {
+  .glassCard,
+  .floating {
+    transform: none;
+    translate: none;
+  }
+  .glassCard::after {
+    display: none;
   }
 }
 

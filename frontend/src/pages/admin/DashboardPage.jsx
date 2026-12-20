@@ -9,7 +9,9 @@ import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
+import { VideoBackground } from '../../components/VideoBackground/VideoBackground'
 import { serviceStyle } from '../../config/services'
+import { VIDEOS } from '../../config/videos'
 import { useSocket, useSocketEvent } from '../../hooks/useSocket'
 import { useToast } from '../../hooks/useToast'
 import { formatNumber, formatPKR, pktDayLabel, plural, shortId } from '../../utils/format'
@@ -184,6 +186,8 @@ export default function DashboardPage() {
   return (
     <div className={dash.page}>
       <section className={dash.banner} aria-label="Platform status">
+        {/* Video backgrounds: night highway light trails behind the banner */}
+        <VideoBackground video={VIDEOS.admin} className={dash.bannerVideo} />
         <div className={dash.bannerText}>
           <h2>Platform overview</h2>
           <p>Live requests, approvals, money and SOS alerts of Hamraah in one place.</p>

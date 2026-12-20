@@ -7,8 +7,17 @@
 // Dashboard: online switch, GPS line, waiting radar, current job
 // ======================================================================
 
-// Online: the banner turns from navy to a calm blue-green "on duty" colour
+// Online: the banner turns from navy to a calm blue-green "on duty" colour.
+// Video backgrounds: the same colours as the tint over the mechanic video
+// (--hm-video-tint is read by VideoBackground's banner overlay), slightly
+// see-through so the video still shows.
 .bannerOnline {
+  --hm-video-tint: linear-gradient(
+    120deg,
+    rgba(11, 58, 94, 0.94) 0%,
+    rgba(14, 116, 144, 0.8) 60%,
+    rgba(14, 165, 233, 0.6) 120%
+  );
   background: linear-gradient(120deg, #0b3a5e 0%, #0e7490 70%, #0ea5e9 130%);
 }
 

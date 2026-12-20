@@ -29,6 +29,13 @@ const APPLIED_LABEL = {
   place: 'place',
 }
 
+// Who read the sentence (Fix: voice booking adds the offline fallback)
+const PROVIDER_LABEL = {
+  gemini: 'Gemini AI',
+  rules: 'keyword rules',
+  offline: 'keyword rules on this device (offline)',
+}
+
 // Step 3: the details of the chosen service, typed in OR spoken.
 // Each service has different fields (the backend has one DTO per service).
 export function DetailsStep({ state, dispatch, vehicle, services, onVoice }) {
@@ -83,7 +90,7 @@ export function DetailsStep({ state, dispatch, vehicle, services, onVoice }) {
               . Please check everything before you continue.
               <span className="d-block text-muted-hm mt-1" dir="auto">
                 &ldquo;{state.voice.transcript}&rdquo; · understood by{' '}
-                {state.voice.intent.provider === 'gemini' ? 'Gemini AI' : 'keyword rules'} (
+                {PROVIDER_LABEL[state.voice.intent.provider] ?? 'keyword rules'} (
                 {Math.round(state.voice.intent.confidence * 100)}% sure)
               </span>
             </div>

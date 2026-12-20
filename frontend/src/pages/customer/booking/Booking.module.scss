@@ -270,6 +270,43 @@
   }
 }
 
+// Fix: voice booking. A clear "Listening…" state: a red recording dot
+// before the label, and the box gets a royal-blue glow while the live words
+// are being written into it.
+.liveLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  color: var(--hm-primary);
+}
+
+.liveDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--bs-danger);
+  animation: live-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes live-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.liveText {
+  border-color: var(--bs-primary);
+  box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.18);
+  background: color-mix(in srgb, var(--bs-primary) 3%, var(--hm-surface));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liveDot {
+    animation: none;
+  }
+}
+
 .live {
   min-height: 1.25rem;
   margin-top: 0.25rem;

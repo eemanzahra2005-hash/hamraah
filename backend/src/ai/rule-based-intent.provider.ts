@@ -32,7 +32,7 @@ const KEYWORDS: Record<ServiceCode, { strong: string[]; weak: string[] }> = {
   },
   [ServiceCode.BATTERY]: {
     strong: ['battery', 'batery', 'bettery', 'betri', 'jump start', 'jumpstart'],
-    weak: ['self nahi', 'cell'],
+    weak: ['self nahi', 'cell', 'dead', 'jump'],
   },
   [ServiceCode.MECHANIC]: {
     strong: ['mechanic', 'mekanic', 'mistri', 'engine', 'injan', 'overheat'],
@@ -115,7 +115,18 @@ const NOT_PLACE = new Set([
   'main', 'mein', 'mai', 'hum', 'meri', 'mera', 'abhi', 'yahan', 'hai', 'hain', 'hoon', 'hun', 'ho',
   'gaya', 'gayi', 'gai', 'ki', 'ka', 'ke', 'se', 'aur', 'my', 'i', 'am', 'is', 'the',
   'میں', 'میری', 'میرا', 'ہم', 'ابھی', 'یہاں', 'ہے', 'ہوں', 'گیا', 'گئی', 'اور',
+  // Fix: voice booking. Words that describe the PROBLEM, so a place name
+  // can never contain them ("Battery dead hai G-9 mein" -> "G-9")
+  'dead', 'down', 'khatam', 'kharab', 'band', 'flat', 'chahiye', 'hogaya', 'hogayi',
+  'hua', 'hui', 'raha', 'rahi', 'nahi', 'please', 'hy', 'he',
+  'ختم', 'خراب', 'بند', 'ہو', 'چاہیے', 'نہیں',
 ]);
+// Every one-word service keyword: never part of a place name
+const SERVICE_WORDS = new Set(
+  [...Object.values(KEYWORDS), ...Object.values(URDU)]
+    .flatMap(({ strong, weak }) => [...strong, ...weak])
+    .filter((word) => !word.includes(' ')),
+);
 const VEHICLE_PART =
   /\b(tyre|tire|wheel|engine|car|bike|gaari|gari)\b|ٹائر|گاڑی/i;
 
@@ -315,17 +326,28 @@ export class RuleBasedIntentProvider implements AiProvider {
             .join(' ')
             .toLowerCase();
           if (here !== marker) continue;
-          // up to 3 words before the marker, without "main", "meri"...
-          const before = words.slice(Math.max(0, i - 3), i);
-          while (before.length && NOT_PLACE.has(before[0].toLowerCase())) {
-            before.shift();
-          }
-          const place = before.join(' ');
+          // Fix: voice booking. Walk BACKWARDS from the marker and keep at
+          // most 3 words, stopping at the first word that cannot be part of
+          // a place ("hai", "dead", "meri", a service or vehicle word...).
+          // "Battery dead hai G-9 mein" -> G-9, then "hai" stops the walk.
+          const place = this.wordsBefore(words, i).join(' ');
           if (this.isPlace(place)) return place;
         }
       }
     }
     return undefined;
+  }
+
+  // The place words right before position i (newest first, then reversed)
+  private wordsBefore(words: string[], i: number): string[] {
+    const place: string[] = [];
+    for (let k = i - 1; k >= 0 && place.length < 3; k--) {
+      const word = words[k].toLowerCase();
+      if (NOT_PLACE.has(word) || SERVICE_WORDS.has(normalise(word))) break;
+      if (VEHICLE_PART.test(word)) break;
+      place.unshift(words[k]);
+    }
+    return place;
   }
 
   private isPlace(place: string): boolean {

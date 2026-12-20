@@ -167,7 +167,9 @@ form shows its map.
   (`ur-PK` or `en-US`) writes a live transcript into an editable box. "Fill the form" sends the text to
   `POST /ai/voice-intent` (Gemini, or keyword rules), and `APPLY_VOICE` fills service, litres, tyre problem and
   place. The user checks it before continuing. No Web Speech API (Firefox) or microphone blocked: a friendly
-  message, and typing in the same box still works.
+  message, and typing in the same box still works. *Fix round:* a clear Starting / Listening / Hearing state, the
+  live words in the box, a message for every error code, and `utils/voiceIntent.js` (the backend's keyword rules,
+  offline) answers when the server cannot be reached.
 * **Live updates** (`context/SocketProvider.jsx`): one Socket.io connection for the whole dashboard. Its `auth`
   is a function, so every reconnect sends the newest access token; a refused handshake makes one API call (the
   axios interceptor refreshes the token) and reconnects. `useSocketEvent()` subscribes a page to one event and
@@ -1014,6 +1016,17 @@ lighter navy in dark mode.
 | Performance | the badge placeholders on the leaderboard (layout shift 0.66 → 0.01), animations only once on screen |
 | Testing | `components/BarChart/BarChart.test.jsx` (7 tests) |
 
+## Course outline coverage (voice booking fix)
+
+| Topic | Where to show it |
+|---|---|
+| Custom hook around a browser API, `useCallback` / `useRef` / cleanup on unmount | `hooks/useSpeechRecognition.js` (`window.SpeechRecognition \|\| window.webkitSpeechRecognition`, mic off on unmount) |
+| Controlled form with derived state | `booking/VoicePanel.jsx` (typed + final + live words in one textarea, button enabled by `text.trim()`) |
+| Error handling with friendly messages | `SPEECH_ERRORS` (not-allowed with the steps to allow the mic, no-speech, audio-capture, network, unsupported, insecure page) |
+| Graceful degradation / offline-first | `utils/voiceIntent.js`: the same keyword rules as `backend/src/ai/rule-based-intent.provider.ts`, used when `POST /ai/voice-intent` cannot be reached (no response, 5xx, 429) |
+| Regular expressions, Unicode (`\p{L}`), RTL text (`dir="auto"`) | `normalise()`, `LITRE_RE`, Urdu script and Urdu digits |
+| Testing: unit tests with a fake browser API, mocked API module | `hooks/useSpeechRecognition.test.jsx` (fake recogniser), `utils/voiceIntent.test.js`, `booking/VoicePanel.test.jsx` (`vi.mock`) |
+
 ## Files to read first (viva)
 
 3D charts:
@@ -1464,6 +1477,22 @@ Day 7 (setup):
 
   The earnings pages keep the small layout shift they already had (0.11-0.16: the footer and the KPI row move
   when the data arrives; the same in the older build).
+
+## Voice booking fix checks
+
+* **Bugs found:** the place was read wrongly for Roman Urdu sentences with the place before *mein* / *ke paas*
+  (`"Battery dead hai G-9 mein"` gave `"dead hai G-9"`): both rule copies now walk backwards from the marker and
+  stop at the first word that cannot be part of a place. "Fill the form" ignored the live (interim) words, a mic
+  session started after typing threw the typed text away, and Chrome on Android doubled phrases (the hook added
+  `event.resultIndex` onwards; it now rebuilds the text from all results).
+* `npm run lint`: 0 warnings. `npm test`: **115 tests in 16 files** (new: 17 parser, 16 hook, 7 panel tests).
+  Backend: 510 unit tests (new: the three example sentences in both language settings, Urdu script, places).
+* **In the browser** (headless Chrome with a fake microphone, production build against the test API on port 4100
+  without a Gemini key): **20 checks** pass: the real Chrome API starts and shows *Listening… speak now*; the
+  chips fill the box; *Front left tyre is flat near Faisal Mosque* → tyre, Front left, Puncture, place; typed
+  *Petrol khatam ho gaya hai* → fuel; *Battery dead hai G-9 mein* → battery + place; Urdu script → mechanic,
+  Engine won't start; the voice-intent request blocked → filled by the offline rules; a scripted recogniser shows
+  the live words and the not-allowed help.
 
 ## Credits
 

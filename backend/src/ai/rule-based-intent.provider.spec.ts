@@ -169,6 +169,61 @@ describe('RuleBasedIntentProvider', () => {
     });
   });
 
+  // Fix: voice booking. The example sentences of the booking page, read
+  // completely (service + details + place), in both language settings.
+  describe('the voice panel examples (no Gemini key: these rules answer)', () => {
+    it.each(['en', 'ur'] as const)(
+      '"Front left tyre is flat near Faisal Mosque" (%s)',
+      (lang) => {
+        expect(
+          read('Front left tyre is flat near Faisal Mosque', lang),
+        ).toMatchObject({
+          serviceCode: ServiceCode.TYRE,
+          tyrePosition: TyrePosition.FRONT_LEFT,
+          problem: TyreProblem.PUNCTURE,
+          placeText: 'Faisal Mosque',
+          provider: 'rules',
+        });
+      },
+    );
+
+    it.each(['en', 'ur'] as const)(
+      '"Petrol khatam ho gaya hai" (%s)',
+      (lang) => {
+        const intent = read('Petrol khatam ho gaya hai', lang);
+        expect(intent.serviceCode).toBe(ServiceCode.FUEL);
+        expect(intent.confidence).toBeGreaterThanOrEqual(0.7);
+        expect(intent.placeText).toBeUndefined(); // no place was said
+        expect(intent.litres).toBeUndefined(); // no number was said
+      },
+    );
+
+    it.each(['en', 'ur'] as const)(
+      '"Battery dead hai G-9 mein" (%s)',
+      (lang) => {
+        // the place used to come out as "dead hai G-9"
+        expect(read('Battery dead hai G-9 mein', lang)).toMatchObject({
+          serviceCode: ServiceCode.BATTERY,
+          placeText: 'G-9',
+        });
+      },
+    );
+
+    it('Urdu script: "بیٹری ڈیڈ ہے، جی نائن میں ہوں"', () => {
+      expect(read('بیٹری ڈیڈ ہے، جی نائن میں ہوں').serviceCode).toBe(
+        ServiceCode.BATTERY,
+      );
+    });
+
+    it('a place never contains a problem or vehicle word', () => {
+      expect(
+        read('meri gaari Blue Area mein kharab hai, mechanic chahiye')
+          .placeText,
+      ).toBe('Blue Area');
+      expect(read('tyre mein hawa kam hai').placeText).toBeUndefined();
+    });
+  });
+
   it('normalise(): lower case, Urdu digits, Arabic yeh/kaf, punctuation', () => {
     expect(normalise('Petrol!! ۳ لیٹر، 2.5 L.')).toBe('petrol 3 لیٹر 2.5 l');
     expect(normalise('كي')).toBe('کی');

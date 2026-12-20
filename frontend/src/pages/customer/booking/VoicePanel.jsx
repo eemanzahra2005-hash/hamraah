@@ -5,6 +5,7 @@ import { aiApi } from '../../../api/safetyApi'
 import { LoadingButton } from '../../../components/LoadingButton/LoadingButton'
 import { useLocalStorage } from '../../../hooks/useLocalStorage'
 import { useSpeechRecognition } from '../../../hooks/useSpeechRecognition'
+import { parseVoiceIntent } from '../../../utils/voiceIntent'
 import styles from './Booking.module.scss'
 
 // Language toggle: the browser's recogniser needs a BCP-47 tag, the
@@ -14,56 +15,97 @@ const LANGUAGES = [
   { tag: 'en-US', api: 'en', label: 'English' },
 ]
 
-// Tap to try without a microphone (handy in the viva too)
+// "Try:" chips. A tap puts the sentence in the box (no microphone needed,
+// handy in the viva too); then press "Fill the form".
 const EXAMPLES = {
-  'ur-PK': [
-    'Mera petrol khatam ho gaya hai, 3 litre chahiye, F-7 Markaz ke paas',
-    'گاڑی بند ہو گئی، اسٹارٹ نہیں ہو رہی',
+  'ur-PK': ['Petrol khatam ho gaya hai', 'Battery dead hai G-9 mein', 'گاڑی بند ہو گئی، اسٹارٹ نہیں ہو رہی'],
+  'en-US': [
+    'Front left tyre is flat near Faisal Mosque',
+    'My battery is dead, I need a jump start in G-9',
+    'Out of petrol, need 5 litres near Centaurus Mall',
   ],
-  'en-US': ['Front left tyre is flat near Faisal Mosque', 'My battery is dead, I need a jump start in G-9'],
 }
 
 const MAX_TEXT = 500 // VoiceIntentDto: @MaxLength(500)
 
+// What the label above the box says while the microphone is on
+const STATUS_TEXT = {
+  starting: 'Starting the microphone…',
+  listening: 'Listening… speak now',
+  hearing: 'Hearing you…',
+}
+
+// When the server cannot answer at all (offline, down, 429 "too many"),
+// the sentence is read IN THE BROWSER by the same keyword rules
+const serverUnreachable = (failure) =>
+  !failure?.response || failure.response.status >= 500 || failure.response.status === 429
+
 // Voice booking (extra feature):
 // 1. the browser turns speech into text (useSpeechRecognition, Web Speech API)
-// 2. the text goes to POST /api/ai/voice-intent (Gemini, or keyword rules)
+// 2. the text goes to POST /api/ai/voice-intent (Gemini with a key; the
+//    keyword rules without one or when Gemini fails)
 // 3. onResult(intent, text) fills the wizard; the customer reviews it.
-// If the browser has no speech recognition, or the mic is blocked, the same
-// box can simply be TYPED into: step 2 and 3 still work.
+// Typing works too: no microphone, Firefox, or a blocked mic all end at step 2.
+// Fix: voice booking. If step 2 cannot reach the server, utils/voiceIntent.js
+// (the same rules, offline) answers instead, so the form still fills.
 export function VoicePanel({ onResult }) {
   const speech = useSpeechRecognition()
   const [lang, setLang] = useLocalStorage('hamraah.voiceLang', 'ur-PK')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
   const [noMatch, setNoMatch] = useState(false)
 
   const language = LANGUAGES.find((option) => option.tag === lang) ?? LANGUAGES[0]
-  const text = speech.transcript
+  // typed + spoken (+ the words still being recognised while listening)
+  const text = speech.listening ? speech.fullText : speech.transcript
+  const hasText = text.trim().length > 0
 
   const toggleMic = () => {
     setNoMatch(false)
+    setNotice(null)
     if (speech.listening) speech.stop()
     else speech.start(language.tag)
   }
 
+  const fillWith = (sentence) => {
+    speech.clearError()
+    setNoMatch(false)
+    speech.setTranscript(sentence)
+  }
+
   const understand = async () => {
-    const sentence = text.trim()
+    const sentence = text.trim().slice(0, MAX_TEXT)
     if (!sentence) return
-    if (speech.listening) speech.stop()
+    if (speech.listening) {
+      speech.stop()
+      speech.setTranscript(sentence) // keep the live words that are on screen
+    }
     setSending(true)
     setError(null)
+    setNotice(null)
     setNoMatch(false)
+    let intent
     try {
-      const intent = await aiApi.voiceIntent({ text: sentence.slice(0, MAX_TEXT), lang: language.api })
-      // confidence 0 = it could not tell which service: let the customer choose
-      if (!intent.serviceCode) setNoMatch(true)
-      onResult(intent, sentence)
+      intent = await aiApi.voiceIntent({ text: sentence, lang: language.api })
+      // Gemini could not tell the service: the rules may still know it
+      if (!intent.serviceCode) {
+        const offline = parseVoiceIntent(sentence, language.api)
+        if (offline.serviceCode) intent = offline
+      }
     } catch (failure) {
-      setError(getErrorMessage(failure))
-    } finally {
-      setSending(false)
+      if (!serverUnreachable(failure)) {
+        setError(getErrorMessage(failure))
+        setSending(false)
+        return
+      }
+      intent = parseVoiceIntent(sentence, language.api)
+      setNotice('The server could not be reached, so this device read your sentence (offline keyword rules).')
     }
+    setSending(false)
+    // confidence 0 = it could not tell which service: let the customer choose
+    if (!intent.serviceCode) setNoMatch(true)
+    onResult(intent, sentence)
   }
 
   return (
@@ -74,7 +116,7 @@ export function VoicePanel({ onResult }) {
             <i className="bi bi-mic-fill" aria-hidden="true" /> Book by voice
           </h3>
           <p className={styles.voiceHint}>
-            Say what happened in Urdu, Roman Urdu or English. We fill in the form for you.
+            Say or type what happened in Urdu, Roman Urdu or English. We fill in the form for you.
           </p>
         </div>
         <div className="btn-group btn-group-sm" role="group" aria-label="Speech language">
@@ -109,6 +151,7 @@ export function VoicePanel({ onResult }) {
             onClick={toggleMic}
             aria-pressed={speech.listening}
             aria-label={speech.listening ? 'Stop listening' : `Start speaking in ${language.label}`}
+            title={speech.listening ? 'Stop listening' : 'Press and speak'}
           >
             <i className={`bi ${speech.listening ? 'bi-stop-fill' : 'bi-mic-fill'}`} aria-hidden="true" />
             {/* Sound bars while listening (pure CSS animation) */}
@@ -122,23 +165,35 @@ export function VoicePanel({ onResult }) {
         )}
 
         <div className="flex-grow-1 min-w-0">
-          <label htmlFor="voice-text" className="form-label">
-            {speech.listening ? 'Listening… speak now' : 'What happened?'}
-          </label>
+          <div className="d-flex align-items-center justify-content-between gap-2">
+            <label htmlFor="voice-text" className={`form-label ${speech.listening ? styles.liveLabel : ''}`}>
+              {speech.listening && <span className={styles.liveDot} aria-hidden="true" />}
+              {STATUS_TEXT[speech.status] ?? 'What happened?'}
+            </label>
+            {hasText && !speech.listening && (
+              <button type="button" className="btn btn-link btn-sm p-0 mb-2" onClick={speech.reset}>
+                Clear
+              </button>
+            )}
+          </div>
           <textarea
             id="voice-text"
-            className="form-control"
+            className={`form-control ${speech.listening ? styles.liveText : ''}`}
             rows={3}
             maxLength={MAX_TEXT}
             dir="auto" // Urdu script is right-to-left, English left-to-right
-            value={speech.listening && speech.interim ? `${text} ${speech.interim}`.trim() : text}
-            onChange={(event) => speech.setTranscript(event.target.value)}
-            readOnly={speech.listening}
+            value={text}
+            onChange={(event) => {
+              setNoMatch(false)
+              speech.setTranscript(event.target.value)
+            }}
+            readOnly={speech.listening} // the live words are being written in
             placeholder={EXAMPLES[language.tag][0]}
             aria-describedby="voice-live"
           />
           <div id="voice-live" className={styles.live} aria-live="polite">
-            {speech.listening && (speech.interim ? 'Hearing you…' : 'Waiting for your voice…')}
+            {speech.status === 'listening' && 'The microphone is on. Speak now, then press stop or “Fill the form”.'}
+            {speech.status === 'hearing' && (speech.interim ? 'Writing down what you say…' : 'Still listening…')}
           </div>
         </div>
       </div>
@@ -147,11 +202,26 @@ export function VoicePanel({ onResult }) {
         <div className="alert alert-warning small mb-0" role="alert">
           <i className="bi bi-mic-mute-fill me-1" aria-hidden="true" />
           {speech.error}
+          {speech.errorCode === 'not-allowed' && (
+            <ol className="mb-0 mt-2 ps-3">
+              <li>Click the icon at the left of the address bar.</li>
+              <li>
+                Set <strong>Microphone</strong> to <strong>Allow</strong> (Chrome: Site settings → Microphone).
+              </li>
+              <li>Reload the page and press the mic again.</li>
+            </ol>
+          )}
         </div>
       )}
       {error && (
         <div className="alert alert-danger small mb-0" role="alert">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="alert alert-info small mb-0" role="status">
+          <i className="bi bi-wifi-off me-1" aria-hidden="true" />
+          {notice}
         </div>
       )}
       {noMatch && (
@@ -171,14 +241,14 @@ export function VoicePanel({ onResult }) {
               type="button"
               className={styles.example}
               dir="auto"
-              onClick={() => speech.setTranscript(example)}
+              onClick={() => fillWith(example)}
               disabled={speech.listening}
             >
               {example}
             </button>
           ))}
         </div>
-        <LoadingButton onClick={understand} loading={sending} loadingText="Understanding…" disabled={!text.trim()}>
+        <LoadingButton onClick={understand} loading={sending} loadingText="Understanding…" disabled={!hasText}>
           <i className="bi bi-magic" aria-hidden="true" /> Fill the form
         </LoadingButton>
       </div>

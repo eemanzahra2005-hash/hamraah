@@ -25,7 +25,7 @@ export function ProgressSteps({ steps, current, onStepClick, label = 'Booking pr
         aria-valuenow={current + 1}
         aria-valuemin={1}
         aria-valuemax={steps.length}
-        style={{ height: 6 }}
+        style={{ height: 10 }}
       >
         <div className={`progress-bar ${styles.bar}`} style={{ width: `${percent}%` }} />
       </div>

@@ -652,22 +652,20 @@
   font-size: 0.8125rem;
 }
 
-// One bar, two parts: what I keep (green) and the commission (sky)
+// One bar, two parts: what I keep (green) and the commission (sky).
+// UI round "3D charts": the bar is the shared glossy tube (.hm-tube in
+// styles/_charts3d.scss); these classes only give each part its colour.
 .split {
-  display: flex;
-  height: 0.875rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--hm-skeleton-base);
+  --hm-tube-height: 0.875rem;
   margin-bottom: 1rem;
 }
 
 .splitMine {
-  background: var(--bs-success);
+  --hm-tube-color: var(--bs-success);
 }
 
 .splitFee {
-  background: var(--bs-info);
+  --hm-tube-color: var(--bs-info);
 }
 
 .splitRows {

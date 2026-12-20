@@ -1088,7 +1088,7 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 
 ## Tests
 
-`npm test` runs **494** unit tests in 49 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12, 15 from Day 12B, 18 from Day 13, 12 from Day 14). No database and no internet are needed. `npm run test:e2e` runs 69 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
+`npm test` runs **502** unit tests in 50 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12, 15 from Day 12B, 18 from Day 13, 12 from Day 14, 8 from the 3D charts round). No database and no internet are needed. `npm run test:e2e` runs 70 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -1202,6 +1202,34 @@ name), and every request a share token `demo-<key>`. A second run finds them and
 is cut from the real list of steps with `stepsUpTo()`, so a demo request can never have a timeline the real API
 would refuse. `--reset` drops every table first (only when `NODE_ENV` is not `production`).
 
+### The 30-day history (3D charts round)
+
+Before this, every seeded job was dated relative to the moment the seed ran, on only a few days, so the admin's
+"Requests per day" chart showed data on **one day**. `seed:demo` now also runs `seedHistory()`
+(`src/database/seed-history.ts`), which adds **77 jobs spread over the last 30 days** from a small plan in
+`data/history.json`:
+
+| What | In the history |
+|---|---|
+| Last 7 days | completed / cancelled / still open per day, e.g. today 3 + 1 cancelled, 3 days ago 4 + 1 + 1 open; with the other demo jobs every day has a **different total** (3, 6, 4, 8, 5, 7, 9 on the test database) |
+| Days 7-29 | 1-4 completed jobs a day and a cancellation every 4th day, so the service mix, top providers and the 30-day revenue and earnings have data |
+| Services | a fixed rotation: fuel 5 of 12, tyre 2, battery 2, mechanic 2, towing 1 (no tow for a motorbike) |
+| Providers | per service, only APPROVED providers that offer it; Usman (the fuel rider of the demo pump) gets every 2nd fuel job, so his earnings chart has bars on most days; never Nasir (the flagged provider keeps his low rating) |
+| Still open | SEARCHING with `noProviderAvailable`, one per new waiting customer (`saad@`, `sana@`, `usama@`), because a customer may only have one open request; the dispatch sweep leaves them alone |
+| Payments + reviews | every completed job is paid (cash, card, JazzCash, EasyPaisa; fuel jobs deliver the full litres), the rider's earning is booked, 2 in 3 get a review |
+
+`buildHistory()` (`src/database/history-plan.ts`) is a **pure function**: plan + customers in, rows out, with a
+fixed rotation (no `Math.random`), so every run gives the same jobs. The rows have the same shape as those in
+`service-requests.json`, so the same `seedServiceRequests()` / `seedPaymentsAndReviews()` price them with the
+real pricing strategy and write their status history, payments, earnings and reviews. The share token
+`history-<key>` makes a second run add nothing. The dates are still relative to the moment the seed runs, so
+**run `npm run seed:demo -- --reset` again** on the day of the viva to have a full last week.
+
+Tests: `src/database/history-plan.spec.ts` (8 unit tests: every planned job is built once, a different total on
+each of the last 7 days, all 5 services, the providers offer the service and are approved, the bike rule, the
+payments, one open job per customer) and one e2e test (a second run adds nothing; the admin dashboard has
+bookings on all 7 days and all 5 services in the mix).
+
 ## Postman
 
 Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **274 requests in 22 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, from Day 10 **Provider portal**, and from Day 11 **Partner and admin portals** (22: job filters, daily earnings, business services, settings with a quote at the new fuel price, service prices, dashboard, live list, admin cancel, reviews), from Day 12 **Warning lights** (7), and from Day 13 **Security** (4: helmet headers, CORS for the frontend and for an unknown site, and the 400 for an extra `role` field). Day 11 also changed three older requests on purpose: a PENDING partner now gets **200** on `GET /partners/me` (its status screen) and **403** on `/partners/me/providers`, and the rider's partner gets the invoice (**200**).
@@ -1242,12 +1270,12 @@ npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postma
 
 ```
 backend/
-├── data/                     # Seed data (JSON), read with Node fs; (Day 12) warning-lights.json, the 14 lights (+ ignored digit classes, Day 12B); (Day 14) showcase.json, the viva data
+├── data/                     # Seed data (JSON), read with Node fs; (Day 12) warning-lights.json, the 14 lights (+ ignored digit classes, Day 12B); (Day 14) showcase.json, the viva data; (3D charts round) history.json, the plan of the 30-day history
 ├── logs/app.log              # Request log written by LoggerMiddleware (git-ignored)
 ├── uploads/                  # Day 3: uploaded documents and (Day 5) receipt photos (git-ignored), served at /uploads
 ├── invoices/                 # Day 5: a copy of every PDF invoice (git-ignored)
 ├── postman/                  # Hamraah.postman_collection.json, (Day 5) sample-fuel-receipt.png, (Day 6) Hamraah.postman_environment.json, (Day 12) sample-dashboard.jpg
-├── test/                     # Day 6: app.e2e-spec.ts (supertest, 69 tests by Day 14) and jest-e2e.json
+├── test/                     # Day 6: app.e2e-spec.ts (supertest, 70 tests by the 3D charts round) and jest-e2e.json
 └── src/
     ├── main.ts               # Bootstrap: configureApp(), CORS, static files, Swagger (25 tags), port
     ├── app.setup.ts          # Day 6: the /api prefix and the global ValidationPipe, shared by main.ts and the e2e test
@@ -1268,7 +1296,7 @@ backend/
     │   └── dto/              # RegisterDto, LoginDto, RefreshTokenDto, RegisterPartnerDto, RegisterProviderDto
     ├── users/                # User, profile routes, ADMIN user management
     ├── emergency-contacts/   # EmergencyContact, /users/me/emergency-contacts
-    ├── database/             # create-database.ts (db:create), seed.ts (seed), (Day 6) database-name.ts: DB_NAME or DB_NAME_TEST, (Day 14) seed-demo.ts (seed:demo), seed-showcase.ts, seed-rules.ts
+    ├── database/             # create-database.ts (db:create), seed.ts (seed), (Day 6) database-name.ts: DB_NAME or DB_NAME_TEST, (Day 14) seed-demo.ts (seed:demo), seed-showcase.ts, seed-rules.ts, (3D charts round) seed-history.ts + history-plan.ts
     ├── vehicles/             # VehicleSpec (catalogue), Vehicle, /vehicle-specs and /vehicles
     ├── partners/             # Partner (petrol pump / workshop), public map, /partners/me
     ├── service-types/        # ServiceType, GET /api/service-types
@@ -1580,6 +1608,16 @@ Day 13 hardened the API. No route or table changed, so the frontend needed nothi
 | Testing | 12 unit tests for the seed rules and 2 e2e tests (a second run changes nothing; the API shows the demo data) |
 | Continuous integration | GitHub Actions: `npm ci`, lint, build, unit tests and e2e tests on a PostgreSQL service container, with the npm cache |
 
+## Course outline coverage (3D charts round)
+
+| Course topic | Where it is used |
+|---|---|
+| Node.js `fs` + JSON data | `seed-history.ts` reads `data/history.json`, `demo-users.json`, `showcase.json` |
+| Pure functions and TypeScript types | `history-plan.ts`: `buildHistory()` turns the plan into rows (`HistoryPlan`, `HistoryDay`, `HistoryCustomer`); `import type` only, so the unit test does not load the app |
+| TypeORM | one `manager.transaction()` per part (users, jobs, payments), reusing `seedServiceRequests()` / `seedPaymentsAndReviews()` |
+| Dates and time zones | `daysAgo` + a Pakistan time, or `minutesAgo` for today, relative to the seed run |
+| Testing | 8 unit tests with the real JSON files, 1 e2e test (idempotent + the admin dashboard API) |
+
 ## Course outline coverage (full backend)
 
 The whole backend in one table: each course topic, where to find it, and the day it was added.
@@ -1610,8 +1648,8 @@ The whole backend in one table: each course topic, where to find it, and the day
 | Configuration | `@nestjs/config` with `.env` and `.env.example`; settings chosen at startup (`ROUTING_PROVIDER`, `GEMINI_API_KEY`, `DB_NAME_TEST`, `ML_SERVICE_URL`); (Day 13) the whole `.env` validated at startup, `CORS_ORIGINS`, `NODE_ENV` | 1-6, 12-13 |
 | Security | Hashed passwords and refresh tokens, rate limits, whitelisted input, parameterised SQL, hidden columns, per-viewer responses, constant-time OTP check, keys in headers, AI output validated; (Day 13) helmet, CORS from `.env`, settings checked at startup, no 500 details in production | 2-6, 13 |
 | API documentation | Swagger UI at `/api/docs`: 25 tags with descriptions (Day 9: Live tracking, Day 12: Warning lights), bearer login, examples and response schemas | 1-6, 9, 12 |
-| Unit testing | Jest: 494 tests in 49 files (Day 14), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6, 14 |
-| End-to-end testing | supertest: 69 tests on the real app and a separate database (Day 12: with a fake ML server; Day 13: headers and CORS; Day 14: the demo seed) | 6, 8-14 |
+| Unit testing | Jest: 502 tests in 50 files (3D charts round), no database (mocks, pure functions, real `ValidationPipe` and `Reflector`) | 2-6, 14 |
+| End-to-end testing | supertest: 70 tests on the real app and a separate database (Day 12: with a fake ML server; Day 13: headers and CORS; Day 14: the demo seed; 3D charts round: the seed history) | 6, 8-14 |
 | Continuous integration | GitHub Actions (`../.github/workflows/ci.yml`): lint, build, unit tests and the e2e tests on a PostgreSQL 17 **service container**, on every push and pull request to `main` | 14 |
 | API testing | Postman: 274 requests in 22 folders, an environment file, 421 assertions (Day 13), runnable with the Collection Runner or Newman | 2-6, 8 |
 

@@ -116,8 +116,8 @@ export default function ReviewsPage() {
                       {week.completedJobs === 1 ? 'job' : 'jobs'}
                     </span>
                   </div>
-                  <div className={shared.scoreBar} aria-hidden="true">
-                    <span style={{ width: `${Math.min(100, week.score)}%` }} />
+                  <div className={`hm-tube ${shared.scoreBar}`} aria-hidden="true">
+                    <span className="hm-tube-fill" style={{ width: `${Math.min(100, week.score)}%` }} />
                   </div>
                   <p className="small text-muted-hm mt-2 mb-3">
                     Jobs {percent(week.parts.jobs)} · Rating {percent(week.parts.rating)} · On time{' '}

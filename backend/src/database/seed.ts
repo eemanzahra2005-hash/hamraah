@@ -123,7 +123,7 @@ interface SettingRow {
   value: string;
   description: string;
 }
-interface VehicleSpecRow {
+export interface VehicleSpecRow {
   type: VehicleType;
   make: string;
   model: string;

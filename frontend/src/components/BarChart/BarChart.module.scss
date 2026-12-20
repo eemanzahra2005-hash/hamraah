@@ -2,51 +2,354 @@
 // Day 11: the Day 10 earnings chart, shared. A CSS grid gives every bar the
 // same width (--bars columns); flex-direction: column-reverse stacks the
 // parts of a bar from the bottom up.
+//
+// UI round "3D charts": each bar is a 3D column drawn with CSS only.
+//   front face = the parts themselves, a left-to-right gradient (lit from the
+//                left, darker on the right)
+//   side face  = ::after of every part: a strip --d wide on its right,
+//                skewY(-45deg) so its far edge is --d higher (it goes "back")
+//   top face   = ::before of the highest part: a strip --d high on top,
+//                skewX(-45deg) so its far edge is --d further right
+// Every face takes the part's own colour (--c), lighter on top and darker on
+// the side, so a stacked bar keeps green / blue / slate on all faces.
+// Behind the bars: a back wall with grid lines, moved back by --d (like the
+// back edge of the bars); under them a grid floor tilted with rotateX.
 
+// ---------- Tones: --c is the colour of one series (no orange) ----------
+// The spec: completed green #16A34A, still open royal blue #2563EB,
+// cancelled slate.
+.primary {
+  --c: #2563eb;
+}
+.accent {
+  --c: #0ea5e9;
+}
+.navy {
+  --c: var(--hm-chart-navy);
+}
+.success {
+  --c: #16a34a;
+}
+.danger {
+  --c: #dc2626;
+}
+.slate {
+  --c: #64748b;
+}
+.warning {
+  --c: #ca8a04;
+}
+
+// ---------- The 3D bar chart ----------
 .chart {
+  --d: 8px; // depth of a bar: width of the side face, height of the top face
+  --gap: 0.5rem; // between two bars
+  --floor: 0.875rem; // the floor band between the bars and the labels
+  --label: 1rem;
+  --stagger: 70ms; // bar n starts growing n x 70 ms after the first
+  --grid: color-mix(in srgb, var(--hm-border) 85%, transparent);
+  --floor-shadow: rgba(11, 31, 58, 0.34);
+}
+
+// A month: 30 thin bars, a thinner depth and a faster stagger
+.many {
+  --d: 4px;
+  --gap: 0.1875rem;
+  --stagger: 22ms;
+}
+
+@media (max-width: 575.98px) {
+  .chart {
+    --d: 6px;
+    --gap: 0.375rem;
+  }
+  .many {
+    --d: 3px;
+    --gap: 0.125rem;
+  }
+}
+
+:global([data-bs-theme='dark']) .chart {
+  --floor-shadow: rgba(0, 0, 0, 0.6);
+}
+
+.stage {
+  position: relative;
+}
+
+// Back wall: a grid line every 25 % of the tallest bar (the top line is
+// 100 %). It stands behind the bars, so it starts --d to the right and --d
+// higher, exactly where the back edges of the bars are.
+.wall {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: calc(var(--label) + var(--floor) + var(--d));
+  left: var(--d);
+  border-left: 1px solid var(--grid);
+  background: linear-gradient(to bottom, var(--grid) 1px, transparent 1px) 0 0 / 100% 25%;
+}
+
+// The floor: a band between the bars and the labels, tilted back with
+// rotateX so it lies flat; perspective makes its front edge wider. The
+// vertical lines are one per bar, so they fan out like real floor tiles.
+.floor {
+  position: absolute;
+  right: 0;
+  bottom: var(--label);
+  left: 0;
+  height: var(--floor);
+  border-top: 1px solid var(--grid);
+  background:
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / calc(100% / var(--bars)) 100%,
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--bs-primary) 16%, transparent),
+      color-mix(in srgb, var(--bs-primary) 3%, transparent)
+    );
+  transform: perspective(420px) rotateX(48deg);
+  transform-origin: top center;
+}
+
+.bars {
+  position: relative; // in front of the wall and the floor
   display: grid;
   grid-template-columns: repeat(var(--bars, 7), minmax(0, 1fr));
-  gap: 0.375rem;
+  gap: var(--gap);
+  height: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .col {
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 0.375rem;
   min-width: 0;
+  outline: none; // keyboard focus is shown on the bar itself (below)
 }
 
-.track {
+// The space a bar can grow in. The tallest bar's front face is 100% - --d
+// high; its top face takes the last --d.
+.plot {
   position: relative;
   flex: 1;
-  border-radius: 0.375rem;
-  background: var(--hm-surface-muted);
+  margin-bottom: var(--floor);
 }
 
 .bar {
   position: absolute;
-  inset: auto 0 0;
+  right: var(--d); // the side face fills the last --d of the column
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column-reverse; // the first series sits at the bottom
-  overflow: hidden;
-  border-radius: 0.375rem;
-  transition: height 0.5s ease;
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-}
-
-.col:hover .bar {
-  filter: brightness(1.12);
+  height: calc((100% - var(--d)) * var(--p));
+  transform-origin: bottom;
+  // Grows up from the floor, one bar after the other. Paused (still flat)
+  // until the chart is on the screen (.shown, from useInView).
+  animation: bar-grow 0.7s var(--hm-ease-out) calc(0.1s + var(--i) * var(--stagger)) backwards paused;
+  transition:
+    height 0.5s var(--hm-ease-out),
+    translate 0.3s var(--hm-ease-spring),
+    filter 0.3s ease,
+    opacity 0.3s ease;
 }
 
 .part {
+  position: relative;
   min-height: 2px;
+  // FRONT face, lit from the left
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--c) 70%, #fff) 0%,
+    var(--c) 40%,
+    color-mix(in srgb, var(--c) 85%, #000) 100%
+  );
+
+  // SIDE face (darkest: it faces away from the light)
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: var(--d);
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--c) 62%, #000),
+      color-mix(in srgb, var(--c) 52%, #000)
+    );
+    transform: skewY(-45deg);
+    transform-origin: left center;
+  }
+}
+
+// TOP face (lightest: it faces the light). column-reverse puts the LAST
+// part on top, so the top face belongs to :last-child.
+.part:last-child::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: var(--d);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 52%, #fff), color-mix(in srgb, var(--c) 72%, #fff));
+  transform: skewX(-45deg);
+  transform-origin: bottom center;
+}
+
+// Soft shadow on the floor, thrown to the back right (the light comes from
+// the front left)
+.shadow {
+  position: absolute;
+  right: calc(var(--d) * -1.5);
+  bottom: calc(var(--floor) * -0.55);
+  left: 12%;
+  height: calc(var(--floor) * 0.9);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--floor-shadow), transparent);
+  transform-origin: left center;
+  animation: shadow-in 0.7s var(--hm-ease-out) calc(0.1s + var(--i) * var(--stagger)) backwards paused;
+  transition:
+    opacity 0.3s ease,
+    scale 0.3s ease;
+}
+
+.shown .bar,
+.shown .shadow {
+  animation-play-state: running;
+}
+
+@keyframes bar-grow {
+  from {
+    scale: 1 0;
+  }
+}
+
+@keyframes shadow-in {
+  from {
+    opacity: 0;
+    scale: 0.3 1;
+  }
+}
+
+// ---------- Hover / keyboard focus: lift, glow, tooltip ----------
+.col:hover,
+.col:focus-visible {
+  z-index: 2; // the tooltip goes over the next bars
+}
+
+.col:hover .bar,
+.col:focus-visible .bar {
+  translate: 0 -6px;
+  filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--bs-primary) 45%, transparent)) brightness(1.08);
+}
+
+// Lifted further from the floor: its shadow gets smaller and lighter
+.col:hover .shadow,
+.col:focus-visible .shadow {
+  opacity: 0.55;
+  scale: 0.85 1;
+}
+
+// The other bars step back a little
+.bars:has(.col:hover) .col:not(:hover) .bar,
+.bars:has(.col:focus-visible) .col:not(:focus-visible) .bar {
+  opacity: 0.6;
+}
+
+.col:focus-visible .bar {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 4px;
+}
+
+// The tooltip: date + every series, just above the bar's top face
+.tip {
+  --tip-x: -50%;
+  --tip-arrow: 50%;
+  position: absolute;
+  bottom: calc((100% - var(--d)) * var(--p) + var(--d) + 0.75rem);
+  left: calc(50% - var(--d) / 2);
+  z-index: 3;
+  display: grid;
+  gap: 0.125rem;
+  min-width: 9rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+  background: #0b1f3a;
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: 0 10px 24px -8px rgba(4, 11, 24, 0.55);
+  opacity: 0;
+  visibility: hidden;
+  translate: var(--tip-x) 6px;
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    translate 0.18s var(--hm-ease-out),
+    visibility 0s linear 0.18s;
+
+  strong {
+    margin-bottom: 0.125rem;
+    font-weight: 700;
+  }
+
+  // the little arrow pointing at the bar
+  &::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: var(--tip-arrow);
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 2px;
+    background: inherit;
+    translate: -50% -50%;
+    rotate: 45deg;
+  }
+}
+
+// The first and last bars: the tooltip opens inwards, so it is not cut off
+.col[data-edge='start'] .tip {
+  --tip-x: 0;
+  --tip-arrow: 1rem;
+  left: 0;
+}
+.col[data-edge='end'] .tip {
+  --tip-x: 0;
+  --tip-arrow: calc(100% - 1rem);
+  right: var(--d);
+  left: auto;
+}
+
+.col:hover .tip,
+.col:focus-visible .tip {
+  opacity: 1;
+  visibility: visible;
+  translate: var(--tip-x) 0;
+  transition-delay: 0s;
+}
+
+.tipRow {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.375rem;
+  color: rgba(255, 255, 255, 0.82);
+
+  b {
+    padding-left: 0.5rem;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tipDetail {
+  color: rgba(255, 255, 255, 0.65);
 }
 
 // A month has 30 thin bars, so only every 5th has a label: it may spill
@@ -54,34 +357,12 @@
 .label {
   display: flex;
   justify-content: center;
-  height: 1rem;
+  height: var(--label);
+  padding-right: var(--d); // centred under the front face
   overflow: visible;
   white-space: nowrap;
   font-size: 0.6875rem;
   color: var(--hm-muted);
-}
-
-// ---------- Tones (brand palette only: no orange) ----------
-.primary {
-  background: linear-gradient(0deg, var(--bs-primary), var(--bs-info));
-}
-.accent {
-  background: var(--bs-info);
-}
-.navy {
-  background: var(--hm-chart-navy);
-}
-.success {
-  background: var(--bs-success);
-}
-.danger {
-  background: var(--bs-danger);
-}
-.slate {
-  background: var(--bs-secondary);
-}
-.warning {
-  background: var(--bs-warning);
 }
 
 .legend {
@@ -105,13 +386,38 @@
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 0.25rem;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) 70%, #fff), var(--c));
 }
 
-// ---------- Horizontal bars (BarList) ----------
+.tip .swatch {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .shadow {
+    animation: none;
+    transition: none;
+  }
+
+  .col:hover .bar,
+  .col:focus-visible .bar {
+    translate: none;
+  }
+
+  .tip {
+    transition: none;
+  }
+}
+
+// ---------- Horizontal bars (BarList): 3D tubes ----------
+// The tube itself is the shared .hm-tube (styles/_charts3d.scss); here only
+// the layout of a row and the colour (--c of the tone -> the tube's colour).
 .barList {
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 1rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -119,26 +425,20 @@
 
 .barListRow {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.375rem;
+  margin-bottom: 0.4rem;
   font-size: 0.875rem;
 }
 
-.barListTrack {
-  height: 0.5rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--hm-surface-muted);
+.barListLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
-.barListFill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  transition: width 0.5s ease;
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
+.tubeTone {
+  --hm-tube-color: var(--c);
 }

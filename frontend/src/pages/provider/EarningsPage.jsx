@@ -5,6 +5,7 @@ import { getErrorMessage } from '../../api/errors'
 import { providerApi } from '../../api/providerApi'
 import { BarChart } from '../../components/BarChart/BarChart'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
+import { Icon3D } from '../../components/Icon3D/Icon3D'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
@@ -185,9 +186,7 @@ export default function EarningsPage() {
                     <ul className={styles.serviceList}>
                       {data.byService.map((row) => (
                         <li key={row.service}>
-                          <span className="icon-tile">
-                            <i className={`bi ${serviceStyle(row.service).icon}`} aria-hidden="true" />
-                          </span>
+                          <Icon3D name={serviceStyle(row.service).icon3d} size={36} float={false} />
                           <span className="flex-grow-1">
                             <strong>{humanize(row.service)}</strong>
                             <span className="d-block small text-muted-hm">
@@ -301,9 +300,16 @@ function CommissionSplit({ data }) {
   const mine = Math.round((Number(netEarnings) / total) * 100)
   return (
     <>
-      <div className={styles.split} role="img" aria-label={`You keep ${mine}%, Hamraah keeps ${100 - mine}%`}>
-        <span className={styles.splitMine} style={{ width: `${mine}%` }} />
-        <span className={styles.splitFee} style={{ width: `${100 - mine}%` }} />
+      {/* UI round "3D charts": a glossy 3D tube, both parts fill up together */}
+      <div
+        className={`hm-tube ${styles.split}`}
+        role="img"
+        aria-label={`You keep ${mine}%, Hamraah keeps ${100 - mine}%`}
+      >
+        <span className="hm-tube-group">
+          <span className={`hm-tube-fill ${styles.splitMine}`} style={{ width: `${mine}%` }} />
+          <span className={`hm-tube-fill ${styles.splitFee}`} style={{ width: `${100 - mine}%` }} />
+        </span>
       </div>
       <dl className={styles.splitRows}>
         <div>

@@ -333,7 +333,7 @@ export default function DashboardPage() {
                 items={dashData.serviceMix}
                 valueOf={(row) => row.count}
                 labelOf={(row) => row.name}
-                iconOf={(row) => serviceStyle(row.code).icon}
+                iconOf={(row) => serviceStyle(row.code).icon3d} // a 3D service icon
                 formatValue={formatNumber}
               />
             )}

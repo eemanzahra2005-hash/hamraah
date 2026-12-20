@@ -182,7 +182,9 @@ One login per role for the viva:
 The demo seed also adds five customers with live requests (all `Demo@123`): `hina@` (searching for a mechanic),
 `omer@` (battery accepted), `zainab@` (mechanic on the way, open SOS), `fahad@` (tyre fix, provider arrived) and
 `mariam@` (tow in progress), all `@hamraah.pk`. The approved workshops are owned by `raheel@hamraah.pk`
-and `zeeshan@hamraah.pk`; `npm run seed` prints every other demo account.
+and `zeeshan@hamraah.pk`; `npm run seed` prints every other demo account. (3D charts round) The 30-day
+history for the charts adds three customers whose search is still open: `saad@`, `sana@` and `usama@`
+(`@hamraah.pk`).
 
 All demo people, businesses, phone numbers and plates are made up.
 
@@ -191,10 +193,10 @@ All demo people, businesses, phone numbers and plates are made up.
 | Part | Command | Result (Day 15) |
 |---|---|---|
 | Continuous integration | GitHub Actions, [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | backend, frontend and ml-service jobs on every push and pull request to `main` |
-| Backend unit tests | `cd backend && npm test` | 494 tests in 49 files |
-| Backend end-to-end tests | `cd backend && npm run test:e2e` | 69 tests on the real app and the `hamraah_test` database |
+| Backend unit tests | `cd backend && npm test` | 502 tests in 50 files (8 for the seed history of the 3D charts round) |
+| Backend end-to-end tests | `cd backend && npm run test:e2e` | 70 tests on the real app and the `hamraah_test` database |
 | Backend API tests | Postman / Newman, `backend/postman/` | 274 requests, 421 assertions |
-| Frontend tests | `cd frontend && npm test` | 68 tests in 12 files (Vitest + React Testing Library), 36 on Day 15 + 8 for the UI animations + 13 for the logo + sidebar animations + 11 for the 3D icons + 3D logo |
+| Frontend tests | `cd frontend && npm test` | 75 tests in 13 files (Vitest + React Testing Library), 36 on Day 15 + 8 for the UI animations + 13 for the logo + sidebar animations + 11 for the 3D icons + 3D logo + 7 for the 3D charts |
 | ML service tests | `cd ml-service && pytest` | 27 tests |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 warnings |
 | Accessibility | axe-core on 39 pages, light and dark, at 360 / 768 / 1280 px | 0 violations, no sideways scroll |
@@ -213,6 +215,7 @@ day with the exact files.
 | CSS3 transitions and animations (UI update) | `frontend/src/styles/_motion.scss`: card hover lift with an animated `conic-gradient` border (`::before` + `mask` + `@property`), scroll reveal with a Sass `@for` stagger, `:hover` / `:active` / `:focus-visible` / `:has()`, `prefers-reduced-motion`; route fade, count-up, sliding sidebar and tabs, pulses (see the frontend README, *UI animations*) | after 15 |
 | SVG and CSS animation (logo + sidebar update) | `frontend/src/components/BrandLogo` (glowing ring, shine sweep, 3D hover tilt, letter-by-letter wordmark, bouncing dot, moving road line), the start-up screen in `frontend/index.html` (the logo draws itself with `stroke-dasharray` / `pathLength`), `frontend/src/components/Sidebar/Sidebar.module.scss` (slide-in, stagger, sliding pill with `translate` + `scale`, collapse with transforms + FLIP, blurred phone backdrop); bell wiggle, menu scale-fade, theme icon rotation, KPI count-up (see the frontend README, *Logo + sidebar animations*) | after 15 |
 | 3D icons + 3D logo (UI update) | `frontend/src/components/Icon3D` (Microsoft Fluent Emoji 3D icons as 128 px WebP, `import.meta.glob`, fixed `width` / `height`, lazy loading, a shared IntersectionObserver so icons only float on screen), `.hm-icon3d` in `frontend/src/styles/_motion.scss` (soft `radial-gradient` shadow, float with `translate`, 3D tilt with `perspective` + `rotateX/Y` on card hover), `frontend/src/components/BrandLogo/LogoMark.jsx` (layered SVG badge: depth side, radial-lit face, bevel rim, gradient H, highlight); favicon and PWA icons regenerated from `public/logo.svg` (see the frontend README, *3D icons + 3D logo*) | after 15 |
+| 3D charts + spread demo data (UI update) | `frontend/src/components/BarChart` (every bar an isometric 3D column: front face + `::after` side face with `skewY` + `::before` top face with `skewX`, a floor tilted with `perspective` + `rotateX`, bars that grow one by one with `--i` delays, hover / keyboard lift, glow and tooltip, roving tabindex), `frontend/src/styles/_charts3d.scss` (glossy 3D tubes for the service mix, leaderboard, reviews and progress bars), `backend/data/history.json` + `backend/src/database/history-plan.ts` (a pure function spreads 77 demo jobs over the last 30 days) | after 15 |
 | Sass, Bootstrap 5, CSS Modules | `frontend/src/styles/_variables.scss` (custom Bootstrap build), every `*.module.scss` | 7-13 |
 | Responsive design and dark mode | Bootstrap grid + media queries, sidebar drawer and bottom tab bar on phones; light / dark theme from `ThemeProvider` (checked at 360, 768, 1280 px) | 7-13 |
 | JavaScript ES6+ | modules, async / await, destructuring, `AbortController`, `FormData`, Canvas, Geolocation, Web Speech API | 7-12 |

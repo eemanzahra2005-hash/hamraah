@@ -342,3 +342,45 @@ The logo dot from the last round had two animations on the same property (`trans
 the bounce on the GPU and restyled the whole page 60 times a second. The bounce now uses `translate`, a separate
 property. The old and new builds were measured one after the other: landing median 99, `/login` 93, desktop 99;
 accessibility, best practices and SEO 100.
+
+**How is a bar a 3D column without a chart library or WebGL?**
+Each bar is still an `<li>` in an `<ol>`. Its front face is the stacked parts (one `<span>` per series, sized
+with `flex-grow` = the count) with a gradient that lights it from the left. Every part has an `::after` box next
+to it, tilted with `skewY(-45deg)` and darker: the side face. The top part has a `::before` box above it, tilted
+with `skewX(-45deg)` and lighter: the top face. Two skewed parallelograms make an isometric box, and because each
+part draws its own faces, a stacked bar keeps its green / blue / slate on every face. The floor is a grid tilted
+with `perspective(420px) rotateX(48deg)`, and a `radial-gradient` ellipse under each bar is its shadow.
+
+**How do the bars grow one after another, and only when you can see them?**
+React puts two CSS variables on each bar: `--p`, its height as a share of the biggest bar, and `--i`, its
+number. The grow animation (`scale: 1 0` → `1`, from the floor) has `animation-delay: calc(0.1s + var(--i) *
+70ms)`, so bar 0 starts at 0.1 s, bar 1 at 0.17 s and so on. It starts `paused`; the `useInView` hook
+(IntersectionObserver) adds a class when the chart enters the screen and the animation runs. With *reduce
+motion* there is no animation at all.
+
+**How can a keyboard or screen-reader user read the chart?**
+Every bar has visually hidden text, e.g. "Thursday, 17 December: Completed 6, Still open 1, Cancelled 1 (8
+booked)"; the drawing and the tooltip are `aria-hidden` so nothing is read twice. The chart is one tab stop:
+only one bar has `tabIndex=0`, and the arrow keys, Home and End move the focus (a "roving tabindex"). The
+focused bar lifts and shows the same tooltip as on hover.
+
+**What are the glossy tubes?**
+A shared style in `_charts3d.scss`: the groove has inset shadows (it looks carved in), the fill has a vertical
+gradient, a white stripe on top (`::after`) and a soft glow, so it looks like a glass tube of liquid. It fills
+from the left with `scale: 0 1` → `1`, one row after another. The service mix, top providers, the leaderboard,
+the reviews score bars, the earnings splits and Bootstrap's progress bars all use it.
+
+**Why did the chart show data on only one day, and how was it fixed?**
+The demo jobs were dated relative to the moment the seed ran and almost all on that day. Now `data/history.json`
+says how many jobs were completed, cancelled or left open on each of the last 30 days, and `buildHistory()` (a
+pure function, no random numbers) turns that plan into jobs with a fixed rotation of services, providers, places
+and payments. They go through the same seed code as every other demo job (real prices, status history,
+payments, earnings, reviews), and a share token `history-<key>` makes a second run add nothing. A unit test
+checks that each of the last 7 days gets a different total, and an e2e test checks the admin dashboard API.
+Open jobs belong to three extra customers, because a customer may only have one open request.
+
+**What did Lighthouse find in the 3D charts round?**
+The admin dashboard with the 3D charts scored 100 / 100 / 100 (performance, accessibility, best practices). The
+customer leaderboard scored 77 because of an older problem: the three badge cards appeared after the data
+arrived and pushed the list down (layout shift 0.66). Placeholders of the same height now keep their place:
+0.009 and a score of 100.

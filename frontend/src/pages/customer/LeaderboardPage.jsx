@@ -109,6 +109,18 @@ export default function LeaderboardPage() {
         </div>
       </div>
 
+      {/* 3D charts round: while loading, 3 placeholders as tall as the badge
+          cards keep their place, so the leaderboard below does not jump down
+          when the badges arrive (Lighthouse layout shift 0.66 -> ~0) */}
+      {loading && board.status !== 'error' && (
+        <div className="row g-3" aria-hidden="true">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="col-md-4">
+              <Skeleton height={68} radius="var(--bs-card-border-radius)" />
+            </div>
+          ))}
+        </div>
+      )}
       {data?.badges.length > 0 && (
         <Reveal className="row g-3" stagger>
           {data.badges.map((award) => (
@@ -164,7 +176,7 @@ export default function LeaderboardPage() {
             />
           ) : (
             <ol className="list-unstyled mb-0">
-              {data.data.map((row) => (
+              {data.data.map((row, index) => (
                 <li key={row.providerId} className={styles.leaderRow}>
                   <div className={styles.requestRow}>
                     {/* Day 13: aria-label is not allowed on a plain <span>; a
@@ -197,8 +209,8 @@ export default function LeaderboardPage() {
                       <div className={styles.rowSub}>score</div>
                     </div>
                   </div>
-                  <div className={styles.scoreBar} aria-hidden="true">
-                    <span style={{ width: `${Math.min(100, row.score)}%` }} />
+                  <div className={`hm-tube ${styles.scoreBar}`} aria-hidden="true">
+                    <span className="hm-tube-fill" style={{ width: `${Math.min(100, row.score)}%`, '--i': index }} />
                   </div>
                   <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted-hm">
                     <span>

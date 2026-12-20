@@ -136,6 +136,9 @@ $colors: map-remove($colors, 'orange');
 // UI animations: motion tokens, keyframes and the shared .hm-* classes
 // (card hover, scroll reveal, tabs, button shine...). See _motion.scss.
 @import 'motion';
+// UI round "3D charts": the glossy 3D tubes of every horizontal bar
+// (BarList, earnings splits, score bars, Bootstrap .progress). See _charts3d.scss.
+@import 'charts3d';
 
 // =============================================================================
 // 4. Base elements

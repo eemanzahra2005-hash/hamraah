@@ -350,20 +350,12 @@
   color: var(--hm-heading);
 }
 
-// Score out of 100 as a bar (width set inline from the backend's score)
+// Score out of 100 as a bar (width set inline from the backend's score).
+// UI round "3D charts": the look is the shared glossy tube (.hm-tube in
+// styles/_charts3d.scss); only its size and spacing are set here.
 .scoreBar {
-  height: 6px;
+  --hm-tube-height: 0.625rem;
   margin-bottom: 0.5rem;
-  border-radius: 999px;
-  background: var(--hm-surface-muted);
-  overflow: hidden;
-
-  span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: linear-gradient(90deg, var(--hm-primary), var(--bs-info));
-  }
 }
 
 .reviewList {

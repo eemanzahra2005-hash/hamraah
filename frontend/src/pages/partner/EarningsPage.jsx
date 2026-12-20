@@ -267,14 +267,18 @@ function CommissionSplit({ totals, isPump }) {
   const feePercent = service > 0 ? Math.round((fee / service) * 100) : 0
   return (
     <>
+      {/* UI round "3D charts": one glossy 3D tube (.hm-tube), its parts in a
+          .hm-tube-group so they fill up together */}
       <div
-        className={styles.split}
+        className={`hm-tube ${styles.split}`}
         role="img"
         aria-label={`Fuel ${percent(fuel)}%, team ${percent(riders)}%, Hamraah ${percent(fee)}% of all money paid`}
       >
-        {fuel > 0 && <span className={styles.fuel} style={{ width: `${(fuel / all) * 100}%` }} />}
-        <span className={styles.riders} style={{ width: `${(riders / all) * 100}%` }} />
-        <span className={styles.fee} style={{ width: `${(fee / all) * 100}%` }} />
+        <span className="hm-tube-group">
+          {fuel > 0 && <span className={`hm-tube-fill ${styles.fuel}`} style={{ width: `${(fuel / all) * 100}%` }} />}
+          <span className={`hm-tube-fill ${styles.riders}`} style={{ width: `${(riders / all) * 100}%` }} />
+          <span className={`hm-tube-fill ${styles.fee}`} style={{ width: `${(fee / all) * 100}%` }} />
+        </span>
       </div>
       <dl className={styles.splitRows}>
         {isPump && (

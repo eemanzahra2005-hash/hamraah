@@ -608,6 +608,46 @@ royal blue, sky), no orange-heavy icons.
   `apple-touch-icon-180x180.png` from `logo.svg`. The service worker now also precaches `.webp` files, so the
   icons work offline.
 
+### 3D charts
+
+The bar charts are **3D isometric columns** and the horizontal bars are **glossy 3D tubes**. No chart library: it
+is still HTML lists + CSS, so a screen reader reads every bar. Colours: Completed green `#16A34A`, Still open
+royal blue `#2563EB`, Cancelled slate `#64748B` (no orange).
+
+* **`<BarChart>`** (`components/BarChart/BarChart.jsx` + `BarChart.module.scss`), used by the admin's
+  "Requests per day", the provider's and the partner's "Day by day" earnings:
+  * **Three faces per column:** the **front** is the stacked parts (`flex-grow` = the count, a horizontal
+    gradient lights it from the left); every part has a **side face** (`::after`, `skewY(-45deg)`, a darker
+    shade of its own colour) and the top part a **top face** (`::before`, `skewX(-45deg)`, a lighter shade). So a
+    stacked bar keeps its colours on every face. The depth is one variable, `--d` (8 px, 4 px for a month of 30
+    bars, less on a phone).
+  * **3D floor + back wall:** a grid floor tilted with `perspective(420px) rotateX(48deg)` and a back wall with
+    lines every 25 %; each column has a soft **floor shadow** (a `radial-gradient` ellipse).
+  * **Grows one by one:** each bar's height is `--p` (its share of the biggest bar) and it grows from the floor
+    with `scale: 1 0 → 1`, delayed by `--i` × 70 ms (`--i` = its number). The animation waits (`paused`) until
+    the chart is on the screen (`useInView`).
+  * **Hover / keyboard focus:** the bar lifts (`translate: 0 -6px`), glows (`drop-shadow` + `brightness`), its
+    floor shadow shrinks, the other bars dim (`:has()`), and a **tooltip** shows the date and every series,
+    zeros included, e.g. *Thursday, 17 December — Completed 6, Still open 1, Cancelled 1 (8 booked)*. The two
+    bars at each end move their tooltip inwards (`data-edge`), so it stays inside the card.
+  * **Keyboard:** the chart is one tab stop; the arrow keys, Home and End move between the bars (a "roving
+    tabindex": only one bar has `tabIndex=0`). The visually hidden text of each bar is what a screen reader
+    reads; the drawing and the tooltip are `aria-hidden`.
+* **Glossy tubes** (`styles/_charts3d.scss`, global, so every page can use them): `.hm-tube` is the groove
+  (inset shadows = depth), `.hm-tube-fill` the liquid (a vertical gloss gradient, a white stripe on top as
+  `::after`, a glow). It fills from the left (`scale: 0 1 → 1`), one row after another (`--i` × 90 ms), once
+  the list is on the screen. The colour comes from `--hm-tube-color`. `.hm-tube-group` holds several fills in
+  one tube (the earnings split).
+  * Used for the admin's **service mix** (now with the **3D service icons**) and **top providers**, the
+    customer **leaderboard** scores, the provider's **reviews** score bars, the provider's commission split, the
+    partner's "Where the money goes" split; Bootstrap `.progress` bars (booking wizard, onboarding, trip
+    progress) get the same glossy look; striped upload bars keep their stripes.
+* **Responsive:** a 30-day chart gets thinner bars and a label on every 5th day; on a phone the depth is smaller;
+  no sideways scroll at 390 px.
+* **Reduce motion:** no grow, no fill, no lift: the bars and tubes are drawn at their full size at once.
+* **Demo data:** the seed now spreads ~77 jobs over the last 30 days (see the backend README, *Demo data for the
+  viva*), so every day of the week has a different bar.
+
 ### Backend routes used on Day 7
 
 | Method | Route | Where |
@@ -957,7 +997,32 @@ lighter navy in dark mode.
 | Licences | MIT credit for Fluent Emoji in `src/assets/icons3d/README.md` and below |
 | Testing | `Icon3D.test.jsx` (fake IntersectionObserver), `useSlidingIndicator.test.jsx` (fake `offsetParent` chain) |
 
+## Course outline coverage (3D charts)
+
+| Topic | Where to show it |
+|---|---|
+| Semantic HTML: lists for data, `visually-hidden` text, `aria-hidden` drawings | `components/BarChart/BarChart.jsx` (`<ol>` of bars, `<ul>` of tubes, `role="img"` + `aria-label` on a tube) |
+| CSS 3D: `perspective`, `rotateX`, `skewX` / `skewY`, `transform-origin` | `BarChart.module.scss` (the floor, the side and top faces) |
+| Pseudo-elements | `::after` side face, `::before` top face, `::after` gloss stripe of a tube |
+| Gradients (linear + radial) and `box-shadow` / `filter: drop-shadow` | face lighting, floor shadow, tube gloss and groove (`_charts3d.scss`) |
+| CSS custom properties driven from React | `--p` (height share), `--i` (stagger), `--d` (depth), `--c`, `--hm-tube-color` |
+| Animations: keyframes, `animation-delay`, `animation-play-state`, individual `scale` / `translate` | bars grow, tubes fill, paused until on screen |
+| Selectors: `:has()`, `:hover`, `:focus-visible`, attribute selectors | dim the other bars, tooltip on focus, `[data-edge]` |
+| Responsive design + reduced motion | `.many` and the phone breakpoint, `@media (prefers-reduced-motion: reduce)` |
+| React: `useState`, `useRef`, keyboard events, custom hook | roving tabindex in `BarChart`, `useInView` |
+| Accessibility | one tab stop + arrow keys, a text for every bar, tooltip on keyboard focus too |
+| Performance | the badge placeholders on the leaderboard (layout shift 0.66 → 0.01), animations only once on screen |
+| Testing | `components/BarChart/BarChart.test.jsx` (7 tests) |
+
 ## Files to read first (viva)
+
+3D charts:
+
+1. `src/components/BarChart/BarChart.jsx` – the data, the heights (`--p`), the tooltip, the roving tabindex
+2. `src/components/BarChart/BarChart.module.scss` – the 3D faces, the floor, grow / hover / reduced motion
+3. `src/styles/_charts3d.scss` – the glossy tubes
+4. `src/pages/admin/DashboardPage.jsx` – where the chart and the tube lists are used
+5. Backend: `backend/data/history.json` and `backend/src/database/history-plan.ts` – the spread-out demo data
 
 3D icons + 3D logo:
 
@@ -1351,6 +1416,54 @@ Day 7 (setup):
   again slowed (Lighthouse CPU benchmark 430-930 instead of 1,000-1,500, other apps busy), so the mobile runs
   use `--throttling.cpuSlowdownMultiplier=1.2` and the old and new builds were measured in turn under the same
   conditions; the single 71 was a run where the benchmark dropped to 433.
+
+## 3D charts checks
+
+* `npm run lint`: 0 warnings. `npx prettier --check`: clean. `npm test`: **75 tests in 13 files** pass (new:
+  `components/BarChart/BarChart.test.jsx` – the heights and the stagger number of each bar, one part per series
+  with a value, the screen-reader text and a tooltip that lists the zeros too, one tab stop with the arrow keys /
+  Home / End, the edge bars, the empty text, and the tube list with its 3D icons). `npm run build`: passes; no
+  orange in the built CSS.
+* **In the browser** (headless Edge, production build against the test backend on port 4100, data from
+  `npm run seed:demo -- --reset`): **20 checks** pass, no console errors:
+  * admin "Requests per day": 7 bars, a different total every day; in a short window the chart waits below the
+    fold (`animation-play-state: paused`) and grows when scrolled to, with delays 0.1 s, 0.17 s, 0.24 s …; the
+    colours are `#16a34a` / `#2563eb` / `#64748b`; the side face is `skewY(-45deg)`, the top face `skewX(-45deg)`,
+    the floor a 3D matrix; hover lifts the bar by 6 px and dims the others to 0.6; the tooltip reads e.g.
+    *Thursday, 17 December | Completed 6 | Still open 1 | Cancelled 1 | (8 booked)*; the tooltip of the tallest
+    bar is not cut off; the keyboard moves between the bars with one tab stop;
+  * service mix: 5 services with 3D icons and filled glossy tubes; top providers as tubes;
+  * provider earnings: a week (8 dates, because a rolling 7 days touches 8 calendar dates) and a month (31 thin
+    bars, depth 4 px); the commission split tube and the 3D service icons; provider reviews and the customer
+    leaderboard as tubes; partner earnings: stacked navy / royal blue / sky bars and the split tube;
+  * phone (390 px): no sideways scroll, depth 6 px (3 px for a month); dark theme; **reduce motion**: no grow or
+    fill animation, bars at full height.
+* **Fixed while checking:**
+  * **CSS Module class names with a digit:** the first version called the chart class `.chart3d`. With
+    `localsConvention: camelCaseOnly` it becomes `chart3D`, so `styles.chart3d` was `undefined` and the chart had
+    no class (the same trap as `.icon3d` in the last round). Renamed to `.chart`; the test now fails if any
+    class in the chart is `undefined`.
+  * **Tube colour vs CSS order:** `.hm-tube-fill` reads its colour as `var(--hm-tube-color, var(--bs-primary))`,
+    so a page's colour wins whatever order the CSS files load in.
+  * **Leaderboard layout shift** (older than this round, but it kept the page under 90): the three badge cards
+    ("Fastest Rescuer" …) appeared only after the data arrived and pushed the whole leaderboard down. Three
+    placeholders of the same height now keep their place: layout shift **0.656 → 0.009**, Lighthouse 77 → 100.
+* **Lighthouse** (production build, headless Edge; the signed-in pages with Lighthouse's Node API on the page
+  puppeteer signed in; mobile, `--throttling.cpuSlowdownMultiplier=1.2` because the laptop was slowed):
+
+  | Page | Before (older build) | This round |
+  |---|---|---|
+  | Landing, mobile, 2 runs each | 99, 100 | **99, 99** |
+  | `/login`, mobile | 93 | **93** |
+  | Landing, desktop preset | 99 | **99** |
+  | `/admin` (3D chart + tubes) | | Performance **100**, Accessibility **100**, Best practices **100** |
+  | `/provider/earnings` (week / month) | 94 | **93-94** / **94**, Accessibility 100 |
+  | `/provider/reviews` | | **95**, Accessibility 100 |
+  | `/partner/earnings` | 97 | **96-97**, Accessibility 100 |
+  | `/customer/leaderboard` (week / month) | 77 | **100 / 100**, Accessibility 100 |
+
+  The earnings pages keep the small layout shift they already had (0.11-0.16: the footer and the KPI row move
+  when the data arrives; the same in the older build).
 
 ## Credits
 

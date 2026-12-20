@@ -6,8 +6,12 @@
   gap: var(--hm-space-2);
 }
 
+// UI round "3D charts": the glossy tube of .progress (styles/_charts3d.scss);
+// the first layer is the round shading, the second the blue -> sky colour
 .bar {
-  background: linear-gradient(90deg, var(--bs-primary), var(--bs-info));
+  background:
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 48%, rgba(0, 0, 0, 0.18)),
+    linear-gradient(90deg, var(--bs-primary), var(--bs-info));
   transition: width 0.4s ease;
 }
 

@@ -1576,5 +1576,48 @@ describe('Hamraah API (e2e)', () => {
       );
       expect(suggested).toEqual(expect.arrayContaining(['BATTERY', 'TYRE']));
     });
+
+    // UI round "3D charts": the seed's 30-day history (seed-history.ts), so
+    // "Requests per day" has a bar on EVERY day, not only on the seed day
+    it('the history spreads the jobs over the last 7 and 30 days, and a second run adds nothing', async () => {
+      const { seedHistory } = jest.requireActual<
+        typeof import('../src/database/seed-history')
+      >('../src/database/seed-history');
+      const before = await countRows();
+      const { jobs } = await seedHistory(app);
+      const once = await countRows();
+      await seedHistory(app); // idempotent: found by share token history-<key>
+      expect(await countRows()).toEqual(once);
+      expect(once.service_requests - before.service_requests).toBe(jobs);
+      expect(once.users - before.users).toBe(3); // one waiting customer per open job
+
+      const dashboard = await api()
+        .get('/api/admin/dashboard')
+        .set(bearer(await tokenFor('admin@hamraah.pk')))
+        .expect(200);
+      const days = dashboard.body.last7Days as {
+        total: number;
+        completed: number;
+        cancelled: number;
+      }[];
+      // every day of the last week has bookings and finished jobs, the
+      // counts differ from day to day, and most days also have a cancellation
+      expect(days).toHaveLength(7);
+      expect(days.every((day) => day.total > 0 && day.completed > 0)).toBe(
+        true,
+      );
+      expect(new Set(days.map((day) => day.total)).size).toBeGreaterThanOrEqual(
+        5,
+      );
+      expect(
+        days.filter((day) => day.cancelled > 0).length,
+      ).toBeGreaterThanOrEqual(5);
+      // the service mix (last 30 days) has all five services
+      expect(
+        dashboard.body.serviceMix
+          .map((row: { code: string }) => row.code)
+          .sort(),
+      ).toEqual(['BATTERY', 'FUEL', 'MECHANIC', 'TOWING', 'TYRE']);
+    });
   });
 });

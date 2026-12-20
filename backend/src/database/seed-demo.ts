@@ -7,11 +7,16 @@
 // duplicated. --reset is for a clean start (e.g. the morning of the viva,
 // so the running jobs really started "a few minutes ago"): it drops every
 // table and lets TypeORM create them again. Stop the API first.
+// UI round "3D charts": it also adds the HISTORY (seed-history.ts): about 75
+// jobs spread over the last 30 days, so every chart has data on every day.
+// The dates count back from the moment the seed runs, so after a few days
+// run it again with --reset and the last 7 days are full again.
 import { NestFactory } from '@nestjs/core';
 import type { INestApplicationContext } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../app.module';
 import { DEMO_PASSWORD, LoginRow, seedDemoData, summary } from './seed';
+import { seedHistory } from './seed-history';
 import { seedShowcase } from './seed-showcase';
 
 // One account per role to show in the viva (all use Demo@123)
@@ -64,10 +69,14 @@ async function main() {
     if (reset) await resetDatabase(app);
     const base = await seedDemoData(app);
     const showcase = await seedShowcase(app);
+    const history = await seedHistory(app);
 
     console.log('\nDemo data ready. Rows created / already there / repaired:');
     console.table(summary);
-    const customers: LoginRow[] = showcase.logins;
+    console.log(
+      `(${history.jobs} of the jobs are the 30-day history for the charts)`,
+    );
+    const customers: LoginRow[] = [...showcase.logins, ...history.logins];
     console.log(`\nShowcase customers (password ${DEMO_PASSWORD}):`);
     console.table(customers);
     console.log(`\nViva logins - one per role (password ${DEMO_PASSWORD}):`);

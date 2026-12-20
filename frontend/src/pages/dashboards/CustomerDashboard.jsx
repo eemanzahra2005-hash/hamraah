@@ -6,6 +6,7 @@ import { walletApi } from '../../api/paymentsApi'
 import { SOCKET_EVENTS } from '../../api/socket'
 import { contactsApi } from '../../api/usersApi'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { SosButton } from '../../components/SosButton/SosButton'
 import { StatCard } from '../../components/StatCard/StatCard'
@@ -42,6 +43,8 @@ const QUICK_SERVICES = [
 // - the active request card follows Socket.io "request:status" events
 // - weather alerts for the city centre, or the exact GPS point once allowed
 // - recent requests, wallet balance, SOS contacts and the big SOS button
+// UI animations: quick buttons and KPI cards lift on hover (hm-card-hover),
+// the KPI cards and the panels fade up one after another (<Reveal stagger>)
 export default function CustomerDashboard() {
   const dispatch = useDispatch()
   const user = useSelector(selectCurrentUser)
@@ -104,18 +107,22 @@ export default function CustomerDashboard() {
         </div>
         <nav className={styles.bannerActions} aria-label="Book help">
           {QUICK_SERVICES.map((service) => (
-            <Link key={service.code} to={`/customer/book?service=${service.code}`} className={styles.quick}>
-              <i className={`bi ${SERVICE_STYLE[service.code].icon}`} aria-hidden="true" />
+            <Link
+              key={service.code}
+              to={`/customer/book?service=${service.code}`}
+              className={`hm-card-hover ${styles.quick}`}
+            >
+              <i className={`bi hm-card-icon ${SERVICE_STYLE[service.code].icon}`} aria-hidden="true" />
               {service.label}
             </Link>
           ))}
-          <Link to="/customer/book?voice=1" className={`${styles.quick} ${styles.quickVoice}`}>
-            <i className="bi bi-mic-fill" aria-hidden="true" />
+          <Link to="/customer/book?voice=1" className={`hm-card-hover ${styles.quick} ${styles.quickVoice}`}>
+            <i className="bi bi-mic-fill hm-card-icon" aria-hidden="true" />
             By voice
           </Link>
           {/* Day 12: photo of the dashboard -> what the warning light means */}
-          <Link to="/customer/warning-lights" className={`${styles.quick} ${styles.quickVoice}`}>
-            <i className="bi bi-exclamation-octagon-fill" aria-hidden="true" />
+          <Link to="/customer/warning-lights" className={`hm-card-hover ${styles.quick} ${styles.quickVoice}`}>
+            <i className="bi bi-exclamation-octagon-fill hm-card-icon" aria-hidden="true" />
             Warning light
           </Link>
         </nav>
@@ -123,7 +130,7 @@ export default function CustomerDashboard() {
 
       {active && <ActiveRequestCard request={active} />}
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-sm-6 col-xl-3">
           <StatCard
             icon="bi-wallet2"
@@ -163,9 +170,9 @@ export default function CustomerDashboard() {
             loading={contacts.status === 'loading'}
           />
         </div>
-      </div>
+      </Reveal>
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className={`col-lg-8 ${styles.stack}`}>
           <div className={`card ${styles.panel}`}>
             <div className={styles.panelHeader}>
@@ -214,7 +221,7 @@ export default function CustomerDashboard() {
               ) : (
                 <ul className={styles.list}>
                   {bookings.items.map((request) => (
-                    <li key={request.id}>
+                    <li key={request.id} className="hm-card-hover hm-card-row">
                       <span className="icon-tile">
                         <i className={`bi ${serviceStyle(request.service.code).icon}`} aria-hidden="true" />
                       </span>
@@ -300,7 +307,7 @@ export default function CustomerDashboard() {
             </div>
           </div>
         </div>
-      </div>
+      </Reveal>
     </div>
   )
 }
@@ -310,8 +317,8 @@ function ActiveRequestCard({ request }) {
   const info = STATUS_INFO[request.status] ?? STATUS_INFO.REQUESTED
   const showEta = ['ACCEPTED', 'ON_THE_WAY'].includes(request.status) && request.etaMinutes !== null
   return (
-    <section className={`card ${styles.activeCard}`} aria-label="Your active request" aria-live="polite">
-      <span className={styles.activeIcon}>
+    <section className={`card hm-card-hover ${styles.activeCard}`} aria-label="Your active request" aria-live="polite">
+      <span className={`hm-card-icon ${styles.activeIcon}`}>
         <i className={`bi ${info.icon}`} aria-hidden="true" />
       </span>
       <div className={styles.rowMain}>

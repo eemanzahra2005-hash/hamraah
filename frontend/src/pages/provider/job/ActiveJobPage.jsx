@@ -10,6 +10,7 @@ import { LiveTracking } from '../../../components/LiveTracking/LiveTracking'
 import { LoadingButton } from '../../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../../components/PageHeader/PageHeader'
 import { PriceBreakdown } from '../../../components/PriceBreakdown/PriceBreakdown'
+import { Reveal } from '../../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../../components/Skeleton/Skeleton'
 import { StatusBadge } from '../../../components/StatusBadge/StatusBadge'
 import { StatusTimeline } from '../../../components/StatusTimeline/StatusTimeline'
@@ -42,6 +43,8 @@ const POLL_RECEIPT_MS = 30_000 // the OCR result has no live event
 // socket is down it polls every 15 s instead.
 // Map: the SAME Day 9 parts as the customer's page (useRequestTracking +
 // LiveTracking), told to speak to the rider (viewer="PROVIDER").
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function ActiveJobPage() {
   const { id } = useParams()
   const toast = useToast()
@@ -332,7 +335,7 @@ export default function ActiveJobPage() {
         </LiveTracking>
       )}
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-7 d-flex flex-column gap-3">
           <Panel title="Timeline" icon="bi-list-check">
             <StatusTimeline history={history.id === id ? history.rows : []} status={status} />
@@ -413,7 +416,7 @@ export default function ActiveJobPage() {
             </div>
           </Panel>
         </aside>
-      </div>
+      </Reveal>
     </div>
   )
 }

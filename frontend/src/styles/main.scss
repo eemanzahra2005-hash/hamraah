@@ -129,6 +129,10 @@ $colors: map-remove($colors, 'orange');
   color-scheme: dark; // native scrollbars and date pickers turn dark too
 }
 
+// UI animations: motion tokens, keyframes and the shared .hm-* classes
+// (card hover, scroll reveal, tabs, button shine...). See _motion.scss.
+@import 'motion';
+
 // =============================================================================
 // 4. Base elements
 // =============================================================================
@@ -178,26 +182,19 @@ h3,
 // =============================================================================
 .card {
   box-shadow: var(--hm-shadow-sm);
-  transition:
-    box-shadow 0.2s ease,
-    transform 0.2s ease,
-    border-color 0.2s ease;
 }
 
-// Hover lift for clickable cards: <div class="card card-hover">
-.card-hover:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--hm-shadow-lg);
-  border-color: rgba($primary, 0.35);
-}
+// (The hover lift of cards is .hm-card-hover in _motion.scss.)
 
 .btn {
   letter-spacing: 0.005em;
   &:not(:disabled):not(.btn-link):hover {
     transform: translateY(-1px);
   }
-  &:not(:disabled):active {
-    transform: translateY(0);
+  // Press: the button shrinks to 97% while it is held down. Same selector
+  // weight as the hover rule above and written after it, so it wins.
+  &:not(:disabled):not(.btn-link):active {
+    transform: scale(0.97);
   }
 }
 

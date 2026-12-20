@@ -310,17 +310,11 @@
   overflow: hidden;
   border-radius: var(--hm-radius-xl);
   box-shadow: var(--hm-shadow-lg);
-  animation: offer-in 0.25s ease-out;
+  // UI animations: scales in like every other modal (_motion.scss)
+  animation: global(hm-scale-in) 0.35s var(--hm-ease-spring);
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
-  }
-}
-
-@keyframes offer-in {
-  from {
-    transform: translateY(16px) scale(0.98);
-    opacity: 0;
   }
 }
 

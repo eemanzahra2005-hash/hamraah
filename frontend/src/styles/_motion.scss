@@ -1,0 +1,469 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// =============================================================================
+// UI animations: the MOTION part of the design system.
+// main.scss imports this file once, so the 4 portals and the landing page all
+// share the same timings, curves and effects.
+//
+// Three rules:
+//  1. Animate only `transform` and `opacity`. The browser's compositor (GPU)
+//     can move, scale and fade a layer without painting it again, so a cheap
+//     phone stays smooth. Animating width, top, margin or box-shadow makes the
+//     browser lay out or paint the page again on every frame (= lag).
+//     That is also why nothing jumps: transform never moves the neighbours.
+//  2. Every timing is a CSS custom property (--hm-duration, --hm-ease-out...):
+//     change one value here and the whole app is retimed.
+//  3. Users who turned on "reduce motion" in their system get NO animations
+//     (prefers-reduced-motion, at the end of this file).
+//
+// Shared classes (used in JSX, e.g. className="card hm-card-hover"):
+//   .hm-card-hover  card lifts, gradient border runs around it, glow, icon bounces
+//   .hm-card-row    same effect for a row inside a list (slides, no lift)
+//   .hm-card-icon   the icon that bounces (.icon-tile does it too)
+//   .hm-reveal      fades up when it scrolls into view (<Reveal>, useInView)
+//   .hm-stagger     its children fade up one after another
+//   .hm-route-enter page change: fade + slide (PageTransition)
+//   .hm-tabs        tabs with a sliding underline
+//   .hm-ping        a ring that grows and fades ("live", "now")
+//   .hm-count       count-up number that keeps its width (<CountUp>)
+// =============================================================================
+
+// ---------- 1. Motion tokens ----------
+:root {
+  // Easing curves: ease-out starts fast and lands softly (things arriving);
+  // spring overshoots a little and settles (playful icon bounce, pop-ins)
+  --hm-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --hm-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --hm-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --hm-duration-fast: 150ms; // presses, colour changes
+  --hm-duration: 300ms; // hover lift, tabs, sidebar indicator
+  --hm-duration-slow: 650ms; // scroll reveal, hero
+  --hm-stagger-step: 70ms; // delay between two cards of a grid
+  --hm-reveal-distance: 24px; // how far a card travels while fading up
+
+  // Card hover: the deeper shadow + soft blue glow (drawn on ::after)
+  --hm-card-glow:
+    0 24px 48px -18px rgba(11, 31, 58, 0.3), 0 0 0 1px rgba(37, 99, 235, 0.1), 0 0 28px -6px rgba(37, 99, 235, 0.4);
+  // A faint full border under the running light
+  --hm-border-faint: rgba(37, 99, 235, 0.18);
+}
+
+[data-bs-theme='dark'] {
+  --hm-card-glow:
+    0 24px 48px -18px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(14, 165, 233, 0.15), 0 0 32px -6px rgba(14, 165, 233, 0.45);
+  --hm-border-faint: rgba(96, 165, 250, 0.22);
+}
+
+// ---------- 2. @property ----------
+// A custom property registered WITH A TYPE (<angle>). Only a typed property
+// can be animated smoothly (0deg, 1deg, 2deg... 360deg); a normal custom
+// property would jump from start to end. It turns the conic-gradient of the
+// card border. Browsers without @property show a still gradient border.
+@property --hm-border-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+// ---------- 3. Keyframes (one set for the whole app) ----------
+// A keyframe with only `from` animates from there to the element's normal style
+@keyframes hm-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--hm-reveal-distance));
+  }
+}
+
+@keyframes hm-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+// Modals: grow from 94% while fading in
+@keyframes hm-scale-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+}
+
+// Toasts: slide in from the right edge
+@keyframes hm-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(calc(100% + 1.5rem));
+  }
+}
+
+// Route change: the new page fades in and moves up a little
+@keyframes hm-route-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+// The gradient border: the conic-gradient's start angle goes round once
+@keyframes hm-border-spin {
+  to {
+    --hm-border-angle: 360deg;
+  }
+}
+
+// Icon inside a hovered card: up and tilt, swing back, settle
+@keyframes hm-icon-bounce {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-5px) rotate(-10deg) scale(1.08);
+  }
+  55% {
+    transform: translateY(0) rotate(6deg);
+  }
+  78% {
+    transform: translateY(-2px) rotate(-3deg);
+  }
+}
+
+// A ring that grows and fades out (timeline, map marker, SOS)
+@keyframes hm-ping {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(var(--hm-ping-scale, 2.4));
+    opacity: 0;
+  }
+}
+
+// Soft up-and-down float (hero shapes)
+@keyframes hm-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -18px, 0) rotate(8deg);
+  }
+}
+
+@keyframes hm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// ---------- 4. Card hover: lift + running gradient border + glow ----------
+// The three numbers are custom properties, so a variant (.hm-card-row) only
+// changes the numbers, not the rules.
+.hm-card-hover {
+  --hm-lift-x: 0px;
+  --hm-lift-y: -8px;
+  --hm-lift-scale: 1.02;
+  position: relative;
+  transition: transform var(--hm-duration) var(--hm-ease-out);
+
+  // ::before = the animated border. Its background is a conic-gradient (a
+  // light that goes around a centre point) over a faint full border. The
+  // MASK keeps only a 2px frame: layer 1 covers the content-box (inside the
+  // 2px padding), layer 2 the whole box, and "exclude" keeps only where they
+  // do NOT overlap = the frame. Turning --hm-border-angle makes the light run
+  // around the card's edges.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -1px; // over the card's own 1px border
+    z-index: 2;
+    padding: 2px; // = thickness of the line
+    border-radius: inherit;
+    background:
+      conic-gradient(from var(--hm-border-angle), transparent 0% 52%, #{$blue} 68%, #{$cyan} 84%, transparent 100%),
+      linear-gradient(var(--hm-border-faint), var(--hm-border-faint));
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity var(--hm-duration) var(--hm-ease-out);
+    pointer-events: none; // clicks go to the card, not to the frame
+  }
+
+  // ::after = the deeper shadow + blue glow. It is always there, only its
+  // OPACITY changes on hover (cheap), instead of animating box-shadow (a
+  // repaint on every frame).
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    box-shadow: var(--hm-card-glow);
+    opacity: 0;
+    transition: opacity var(--hm-duration) var(--hm-ease-out);
+    pointer-events: none;
+  }
+}
+
+// A row inside a list (requests, jobs): slides right instead of lifting
+// (lifting would cover the row above), and no outer shadow
+.hm-card-row {
+  --hm-lift-x: 4px;
+  --hm-lift-y: 0px;
+  --hm-lift-scale: 1;
+  border-radius: var(--hm-radius);
+
+  &::after {
+    display: none;
+  }
+}
+
+// An <i> icon is an inline element, and inline elements ignore transform
+i.hm-card-icon {
+  display: inline-block;
+}
+
+// The "lifted" look, written once as a mixin and used for hover, tap and
+// keyboard focus below
+@mixin hm-lifted {
+  z-index: 1; // above its neighbours while it is bigger
+  transform: translate(var(--hm-lift-x), var(--hm-lift-y)) scale(var(--hm-lift-scale));
+
+  &::before {
+    opacity: 1;
+    animation: hm-border-spin 3s linear infinite;
+  }
+
+  &::after {
+    opacity: 1;
+  }
+
+  .hm-card-icon,
+  .icon-tile {
+    animation: hm-icon-bounce 0.7s var(--hm-ease-spring);
+  }
+}
+
+// Mouse: only real hover devices. On a phone :hover "sticks" after a tap,
+// so phones use :active (while the finger is down) instead.
+@media (hover: hover) and (pointer: fine) {
+  .hm-card-hover:hover {
+    @include hm-lifted;
+  }
+}
+
+// Tap (mobile) and keyboard: the card itself or a link/button inside it
+.hm-card-hover:active,
+.hm-card-hover:focus-visible {
+  @include hm-lifted;
+}
+
+// A card wrapped in a link (admin KPIs): the LINK gets the keyboard focus
+:focus-visible > .hm-card-hover {
+  @include hm-lifted;
+}
+
+// Separate rule: a browser without :has() drops only this rule
+.hm-card-hover:has(:focus-visible) {
+  @include hm-lifted;
+}
+
+// ---------- 5. Scroll reveal (useInView hook + <Reveal>) ----------
+// Hidden until the IntersectionObserver says "on screen" (.is-visible),
+// then a keyframe animation fades it up. fill-mode `backwards` applies the
+// first keyframe during the delay and lets go at the end, so the element's
+// own transform (e.g. the hover lift) works again after the reveal.
+.hm-reveal:not(.is-visible),
+.hm-stagger:not(.is-visible) > * {
+  opacity: 0;
+}
+
+.hm-reveal.is-visible,
+.hm-stagger.is-visible > * {
+  animation: hm-fade-up var(--hm-duration-slow) var(--hm-ease-out) backwards;
+}
+
+// Stagger: child 2 waits 70ms, child 3 140ms... (a Sass @for loop writes
+// the 11 rules). After the 12th child every card waits the same.
+@for $i from 2 through 12 {
+  .hm-stagger.is-visible > :nth-child(#{$i}) {
+    animation-delay: calc(#{$i - 1} * var(--hm-stagger-step));
+  }
+}
+
+.hm-stagger.is-visible > :nth-child(n + 13) {
+  animation-delay: calc(12 * var(--hm-stagger-step));
+}
+
+// ---------- 6. Page transition (PageTransition) ----------
+.hm-route-enter {
+  animation: hm-route-in 0.35s var(--hm-ease-out) backwards;
+}
+
+// ---------- 7. Tabs with a sliding underline ----------
+// The tabs are equally wide (CSS Grid, 1fr each), so the underline only
+// MOVES: translateX(index x 100% of its own width). React only sets
+// --hm-tab-index and --hm-tab-count; the rest is CSS.
+.hm-tabs {
+  --hm-tab-index: 0;
+  --hm-tab-count: 2;
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  max-width: 100%;
+  border-bottom: 1px solid var(--hm-border);
+
+  // ::after = the underline
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    width: calc(100% / var(--hm-tab-count));
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: linear-gradient(90deg, #{$blue}, #{$cyan});
+    transform: translateX(calc(var(--hm-tab-index) * 100%));
+    transition: transform var(--hm-duration) var(--hm-ease-out);
+  }
+}
+
+.hm-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.625rem 1.25rem;
+  border: 0;
+  background: none;
+  color: var(--hm-muted);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color var(--hm-duration-fast) ease;
+
+  &:hover {
+    color: var(--hm-heading);
+  }
+
+  &[aria-selected='true'] {
+    color: var(--hm-primary);
+  }
+}
+
+// ---------- 8. Ping ring ----------
+// Put inside a positioned element; colour and size via custom properties
+.hm-ping {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--hm-ping-color, rgba(37, 99, 235, 0.35));
+  animation: hm-ping 1.8s var(--hm-ease-out) infinite;
+  pointer-events: none;
+}
+
+// A second ring half a beat later: a continuous "sonar"
+.hm-ping-late {
+  animation-delay: 0.9s;
+}
+
+// ---------- 9. Count-up number (<CountUp>) ----------
+// Two layers in the same grid cell: the FINAL value (invisible, but it keeps
+// the width and screen readers read it) and the counting value on top.
+// The number grows from 0 to 15 without pushing anything around.
+.hm-count {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums; // every digit equally wide
+
+  > * {
+    grid-area: 1 / 1;
+  }
+}
+
+.hm-count-final {
+  opacity: 0;
+}
+
+// ---------- 10. Buttons: shine sweep + press ----------
+// ::before is a light band that sweeps across on hover. The button clips it
+// (overflow: hidden) and isolation keeps it behind the text (z-index -1
+// inside the button's own stacking context).
+.btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.btn:not(.btn-link)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.4) 50%, transparent 75%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  // Only the way IN is animated; leaving the button resets it instantly
+  .btn:not(.btn-link):not(:disabled):hover::before {
+    transform: translateX(120%);
+    transition: transform 0.7s var(--hm-ease-out);
+  }
+}
+
+// Spinner inside a LoadingButton: its wrapper pops in instead of appearing
+// suddenly (the spinner itself keeps Bootstrap's spin animation)
+.hm-btn-spinner {
+  display: inline-flex;
+  animation: hm-scale-in var(--hm-duration) var(--hm-ease-spring) backwards;
+}
+
+// ---------- 11. Dark mode switch (ThemeProvider) ----------
+// The View Transitions API takes a picture of the page before and after the
+// theme changes and cross-fades the two pictures: every colour on the page
+// changes smoothly at once, with only an opacity animation.
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.45s;
+  animation-timing-function: var(--hm-ease-out);
+}
+
+// ---------- 12. Reduced motion: switch it all off ----------
+// main.scss already shortens every animation and transition to almost 0 for
+// these users; these rules also remove the movement itself.
+@media (prefers-reduced-motion: reduce) {
+  .hm-reveal,
+  .hm-stagger > *,
+  .hm-route-enter {
+    opacity: 1 !important;
+    animation: none !important;
+  }
+
+  .hm-card-hover {
+    --hm-lift-x: 0px;
+    --hm-lift-y: 0px;
+    --hm-lift-scale: 1;
+  }
+
+  .hm-card-hover::before,
+  .hm-card-hover .hm-card-icon,
+  .hm-card-hover .icon-tile,
+  .hm-ping {
+    animation: none !important;
+  }
+
+  .hm-ping {
+    display: none;
+  }
+
+  .btn::before {
+    display: none;
+  }
+}

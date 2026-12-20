@@ -1,4 +1,5 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { Reveal } from '../../../components/Reveal/Reveal'
 import styles from './HowItWorks.module.scss'
 
 // The booking flow of the backend, in 4 steps a customer understands
@@ -27,6 +28,8 @@ const STEPS = [
 
 // Vertical timeline. The numbered dots and the line joining them are NOT
 // HTML elements: they are ::before and ::after pseudo-elements (see SCSS).
+// UI animations: the intro fades up, the 4 steps follow one by one
+// (<Reveal stagger> on the <ol>), each step card lifts on hover.
 export function HowItWorks() {
   return (
     <section id="how-it-works" className={styles.section} aria-labelledby="how-title">
@@ -36,7 +39,7 @@ export function HowItWorks() {
             made the page scroll sideways at 360 px. */}
         <div className="row g-3 g-lg-5 align-items-start">
           <div className="col-lg-5">
-            <div className={styles.intro}>
+            <Reveal className={styles.intro}>
               <span className="eyebrow">
                 <i className="bi bi-signpost-split-fill" aria-hidden="true" /> How it works
               </span>
@@ -54,14 +57,14 @@ export function HowItWorks() {
                   <span>One tap alerts our team and gives you 1122, 130 and 15.</span>
                 </div>
               </div>
-            </div>
+            </Reveal>
           </div>
 
           <div className="col-lg-7">
-            <ol className={styles.timeline}>
+            <Reveal as="ol" className={styles.timeline} stagger>
               {STEPS.map((step) => (
                 <li key={step.title} className={styles.step}>
-                  <div className={`card ${styles.card}`}>
+                  <div className={`card hm-card-hover ${styles.card}`}>
                     <span className="icon-tile">
                       <i className={`bi ${step.icon}`} aria-hidden="true" />
                     </span>
@@ -72,7 +75,7 @@ export function HowItWorks() {
                   </div>
                 </li>
               ))}
-            </ol>
+            </Reveal>
           </div>
         </div>
       </div>

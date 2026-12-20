@@ -1,15 +1,17 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import { useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
+import { CountUp } from '../../../components/CountUp/CountUp'
 import { homeForRole } from '../../../config/roles'
 import { selectAuth } from '../../../features/auth/authSlice'
 import styles from './Hero.module.scss'
 
-// Facts that come from the backend's real rules (dispatch and quote services)
+// Facts that come from the backend's real rules (dispatch and quote services).
+// UI animations: the number counts up from 0 (<CountUp>), the suffix stays.
 const FACTS = [
-  { value: '15 km', label: 'search radius for the nearest provider' },
-  { value: '45 s', label: 'per offer, then the next provider is asked' },
-  { value: '24/7', label: 'in Islamabad and Rawalpindi' },
+  { count: 15, suffix: ' km', label: 'search radius for the nearest provider' },
+  { count: 45, suffix: ' s', label: 'per offer, then the next provider is asked' },
+  { count: 24, suffix: '/7', label: 'in Islamabad and Rawalpindi' },
 ]
 
 // The live-request steps drawn in the glass card (an illustration)
@@ -22,6 +24,11 @@ const STEPS = [
 
 // Hero: navy background with blurred colour lights and a grid pattern,
 // headline on the left, a glass "live request" card on the right.
+// UI animations (all pure CSS, Hero.module.scss):
+// - the colour lights drift slowly = a gradient background that moves
+// - soft shapes float up and down
+// - the text fades up line by line when the page opens
+// - the three numbers count up (<CountUp>)
 export function Hero() {
   const { user, role } = useSelector(selectAuth)
 
@@ -29,6 +36,12 @@ export function Hero() {
     <section className={styles.hero} aria-labelledby="hero-title">
       <span className={`${styles.light} ${styles.lightBlue}`} aria-hidden="true" />
       <span className={`${styles.light} ${styles.lightSky}`} aria-hidden="true" />
+      <span className={`${styles.light} ${styles.lightRoyal}`} aria-hidden="true" />
+      {/* Floating soft shapes (decoration only, hidden from screen readers) */}
+      <span className={`${styles.shape} ${styles.shapeRing}`} aria-hidden="true" />
+      <span className={`${styles.shape} ${styles.shapeSquare}`} aria-hidden="true" />
+      <span className={`${styles.shape} ${styles.shapeDot}`} aria-hidden="true" />
+      <span className={`${styles.shape} ${styles.shapePill}`} aria-hidden="true" />
 
       <div className={`container ${styles.inner}`}>
         {/* Day 13: a small gutter on phones. A row's negative margin is half the
@@ -75,7 +88,9 @@ export function Hero() {
             <dl className={styles.facts}>
               {FACTS.map((fact) => (
                 <div key={fact.label} className={styles.fact}>
-                  <dt>{fact.value}</dt>
+                  <dt>
+                    <CountUp end={fact.count} suffix={fact.suffix} />
+                  </dt>
                   <dd>{fact.label}</dd>
                 </div>
               ))}

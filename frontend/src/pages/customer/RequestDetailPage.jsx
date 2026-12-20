@@ -11,6 +11,7 @@ import { LiveTracking } from '../../components/LiveTracking/LiveTracking'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { PriceBreakdown } from '../../components/PriceBreakdown/PriceBreakdown'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { SosButton } from '../../components/SosButton/SosButton'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
@@ -59,6 +60,8 @@ const POLL_RECEIPT_MS = 30_000 // the fuel receipt check sends the customer no l
 // Day 9: from ACCEPTED to IN_PROGRESS a LIVE MAP replaces the Day 8
 // placeholder (useRequestTracking + LiveTracking), and every status change
 // shows a toast.
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function RequestDetailPage() {
   const { id } = useParams()
   const dispatch = useDispatch()
@@ -283,7 +286,7 @@ export default function RequestDetailPage() {
       <div className={styles.page} aria-busy="true">
         <PageHeader title="Request" back={{ to: '/customer/requests', label: 'My requests' }} />
         <Skeleton height={120} radius="1.25rem" />
-        <div className="row g-3 mt-1">
+        <Reveal className="row g-3 mt-1" stagger>
           <div className="col-lg-8">
             <div className="card p-3">
               <SkeletonText lines={6} />
@@ -294,7 +297,7 @@ export default function RequestDetailPage() {
               <SkeletonText lines={4} />
             </div>
           </div>
-        </div>
+        </Reveal>
       </div>
     )
   }
@@ -394,7 +397,7 @@ export default function RequestDetailPage() {
         </LiveTracking>
       )}
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-8 d-flex flex-column gap-3">
           <Panel title="Timeline" icon="bi-list-check">
             <StatusTimeline history={history.id === id ? history.rows : []} status={status} />
@@ -492,7 +495,7 @@ export default function RequestDetailPage() {
             </div>
           </Panel>
         </aside>
-      </div>
+      </Reveal>
 
       <ConfirmModal
         show={cancelling}

@@ -1,6 +1,8 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { flushSync } from 'react-dom'
 import { useLocalStorage } from '../hooks/useLocalStorage'
+import { prefersReducedMotion } from '../hooks/useReducedMotion'
 import { ThemeContext } from './ThemeContext'
 
 // First visit: follow the operating system (prefers-color-scheme)
@@ -19,7 +21,32 @@ export function ThemeProvider({ children }) {
     document.documentElement.setAttribute('data-bs-theme', theme)
   }, [theme])
 
-  const toggleTheme = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), [setTheme])
+  // The newest theme in a ref, so toggleTheme stays the same function
+  const themeRef = useRef(theme)
+  useEffect(() => {
+    themeRef.current = theme
+  })
+
+  // UI animations: a smooth switch. document.startViewTransition() takes a
+  // picture of the page, lets us change the theme, then cross-fades from the
+  // old picture to the new page (timing in _motion.scss). Every colour
+  // changes at once with only an opacity animation, instead of hundreds of
+  // elements each animating their colours.
+  // flushSync makes React update the DOM INSIDE the callback, so the "after"
+  // picture really shows the new theme. Browsers without the API, or users
+  // who prefer less motion, get the instant switch.
+  const toggleTheme = useCallback(() => {
+    const next = themeRef.current === 'dark' ? 'light' : 'dark'
+    const apply = () => {
+      document.documentElement.setAttribute('data-bs-theme', next)
+      flushSync(() => setTheme(next))
+    }
+    if (!document.startViewTransition || prefersReducedMotion()) {
+      apply()
+      return
+    }
+    document.startViewTransition(apply)
+  }, [setTheme])
 
   // useMemo: the object only changes when the theme changes, so components
   // that use the context do not re-render on every parent render

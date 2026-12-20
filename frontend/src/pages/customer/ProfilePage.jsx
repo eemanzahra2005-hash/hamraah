@@ -8,6 +8,7 @@ import { usersApi } from '../../api/usersApi'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { PasswordInput } from '../../components/PasswordInput/PasswordInput'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { selectCurrentUser, userUpdated } from '../../features/auth/authSlice'
 import { useToast } from '../../hooks/useToast'
 import { formatDateTime, humanize, initials } from '../../utils/format'
@@ -25,6 +26,8 @@ const emptyPasswords = { oldPassword: '', newPassword: '', confirmPassword: '' }
 // /customer/profile: PATCH /api/users/me { name, phone, city } and
 // PATCH /api/users/me/password { oldPassword, newPassword }.
 // Two separate controlled forms, each with its own errors and button.
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function ProfilePage() {
   const dispatch = useDispatch()
   const toast = useToast()
@@ -111,7 +114,7 @@ export default function ProfilePage() {
         }
       />
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-4">
           <section className={`card ${styles.section} h-100`}>
             <div className={`${styles.sectionBody} text-center`}>
@@ -281,7 +284,7 @@ export default function ProfilePage() {
             </form>
           </section>
         </div>
-      </div>
+      </Reveal>
     </div>
   )
 }

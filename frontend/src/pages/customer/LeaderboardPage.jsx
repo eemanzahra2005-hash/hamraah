@@ -6,6 +6,7 @@ import { leaderboardApi } from '../../api/safetyApi'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { Stars } from '../../components/RatingInput/RatingInput'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { serviceStyle } from '../../config/services'
 import { formatDateTime, timeAgo } from '../../utils/format'
@@ -35,6 +36,10 @@ const percent = (value) => `${Math.round(value * 100)}%`
 // /customer/leaderboard: GET /api/leaderboard?period=week|month&service=
 // The score (out of 100) and the badges are computed by the backend; the
 // page only shows them. The filters live in the URL, so a link can be shared.
+// UI animations: the cards lift on hover / tap, a gradient border runs
+// around them and their icon bounces (hm-card-hover, _motion.scss).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function LeaderboardPage() {
   const [params, setParams] = useSearchParams()
   const period = params.get('period') === 'month' ? 'month' : 'week'
@@ -105,10 +110,10 @@ export default function LeaderboardPage() {
       </div>
 
       {data?.badges.length > 0 && (
-        <div className="row g-3">
+        <Reveal className="row g-3" stagger>
           {data.badges.map((award) => (
             <div key={award.badge} className="col-md-4">
-              <div className={`card h-100 ${styles.itemCard}`} title={award.rule}>
+              <div className={`card h-100 hm-card-hover ${styles.itemCard}`} title={award.rule}>
                 <div className="d-flex align-items-center gap-2">
                   <span className="icon-tile">
                     <i className={`bi ${BADGE_ICON[award.badge] ?? 'bi-award-fill'}`} aria-hidden="true" />
@@ -122,7 +127,7 @@ export default function LeaderboardPage() {
               </div>
             </div>
           ))}
-        </div>
+        </Reveal>
       )}
 
       <section className={`card ${styles.section}`}>

@@ -9,13 +9,21 @@
 
   // Pseudo-element: the light band that sweeps across the grey block.
   // ::after adds a box without adding an HTML element.
+  // UI animations: only its transform moves (no repaint), with the shared
+  // ease-in-out curve; a slightly bluish band matches the brand.
   &::after {
     content: '';
     position: absolute;
     inset: 0;
     transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, var(--hm-skeleton-shine), transparent);
-    animation: shimmer 1.4s ease-in-out infinite;
+    background: linear-gradient(
+      100deg,
+      transparent 20%,
+      var(--hm-skeleton-shine) 45%,
+      rgba(96, 165, 250, 0.12) 55%,
+      transparent 80%
+    );
+    animation: shimmer 1.6s var(--hm-ease-in-out) infinite;
   }
 }
 

@@ -13,6 +13,9 @@ const POINTS = [
 
 // Split screen for login and register: a navy glass panel with the brand
 // on the left (hidden on phones), the form on the right.
+// UI animations: the lights drift slowly, the 3 points fade up one after
+// the other (.hm-stagger, already "is-visible" because the panel is always on
+// screen) and the form slides in (AuthLayout.module.scss).
 export function AuthLayout({ title, subtitle, children, wide = false }) {
   return (
     <div className={styles.page}>
@@ -24,7 +27,7 @@ export function AuthLayout({ title, subtitle, children, wide = false }) {
           <div className={styles.glass}>
             <p className={styles.tagline}>Rescue · Prevent · Protect</p>
             <h2 className={styles.panelTitle}>Your companion on every road in the twin cities.</h2>
-            <ul className={styles.points}>
+            <ul className={`${styles.points} hm-stagger is-visible`}>
               {POINTS.map((point) => (
                 <li key={point.text}>
                   <i className={`bi ${point.icon}`} aria-hidden="true" />

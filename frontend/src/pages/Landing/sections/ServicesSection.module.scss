@@ -38,32 +38,12 @@
   display: flex; // flexbox column: the price row is pushed to the bottom
   flex-direction: column;
   padding: var(--hm-space-3);
-  position: relative;
-  overflow: hidden;
-
-  // Pseudo-element: a coloured line on top that grows on hover
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: var(--tone, var(--bs-primary));
-    transform: scaleX(0.2);
-    transform-origin: left;
-    transition: transform 0.3s ease;
-  }
-
-  &:hover::before {
-    transform: scaleX(1);
-  }
-
-  &:hover .icon {
-    // CSS filter: the icon becomes a bit brighter and more saturated on hover
-    filter: saturate(1.4) brightness(1.1) drop-shadow(0 6px 12px color-mix(in srgb, var(--tone) 45%, transparent));
-    transform: translateY(-2px);
-  }
+  // A short line in the service's colour on top (a 3px background-image
+  // gradient). UI animations: the hover lift, running border, glow and the
+  // icon bounce come from the shared .hm-card-hover class (_motion.scss).
+  background-image: linear-gradient(var(--tone, var(--bs-primary)) 0 0);
+  background-size: 22% 3px;
+  background-repeat: no-repeat;
 }
 
 .icon {
@@ -76,9 +56,6 @@
   color: var(--tone);
   background: color-mix(in srgb, var(--tone) 12%, transparent);
   font-size: 1.375rem;
-  transition:
-    filter 0.25s ease,
-    transform 0.25s ease;
 }
 
 .name {

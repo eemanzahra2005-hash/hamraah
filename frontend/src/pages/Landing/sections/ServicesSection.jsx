@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { getErrorMessage } from '../../../api/errors'
 import { serviceTypesApi } from '../../../api/serviceTypesApi'
 import { EmptyState } from '../../../components/EmptyState/EmptyState'
+import { Reveal } from '../../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../../components/Skeleton/Skeleton'
 import { serviceStyle } from '../../../config/services'
 import { formatPKR } from '../../../utils/format'
@@ -12,6 +13,8 @@ import styles from './ServicesSection.module.scss'
 // The 5 services, loaded LIVE from GET /api/service-types (public route).
 // Three states: loading (skeleton cards), error (message + "Try again"),
 // success (the cards). Local state is enough here: no other page needs it.
+// UI animations: the heading fades up and the cards follow one by one when
+// the section scrolls into view (<Reveal>); each card lifts on hover.
 export function ServicesSection() {
   const [services, setServices] = useState([])
   const [status, setStatus] = useState('loading') // 'loading' | 'success' | 'error'
@@ -46,7 +49,7 @@ export function ServicesSection() {
   return (
     <section id="services" className={styles.section} aria-labelledby="services-title">
       <div className="container">
-        <header className={styles.header}>
+        <Reveal as="header" className={styles.header}>
           <span className="eyebrow">
             <i className="bi bi-grid-fill" aria-hidden="true" /> Services
           </span>
@@ -56,7 +59,7 @@ export function ServicesSection() {
           <p className={styles.subtitle}>
             Upfront prices: a fixed call-out fee plus a small charge per kilometre. No surprises at the roadside.
           </p>
-        </header>
+        </Reveal>
 
         {status === 'error' && (
           <div className="card">
@@ -75,7 +78,7 @@ export function ServicesSection() {
         )}
 
         {status !== 'error' && (
-          <div className={styles.grid} aria-busy={status === 'loading'} aria-live="polite">
+          <Reveal className={styles.grid} stagger aria-busy={status === 'loading'} aria-live="polite">
             {status === 'loading'
               ? Array.from({ length: 5 }, (_, i) => (
                   <div key={i} className={`card ${styles.card}`}>
@@ -90,10 +93,10 @@ export function ServicesSection() {
                   return (
                     <article
                       key={service.id}
-                      className={`card card-hover ${styles.card}`}
+                      className={`card hm-card-hover ${styles.card}`}
                       style={{ '--tone': look.color }}
                     >
-                      <span className={styles.icon}>
+                      <span className={`hm-card-icon ${styles.icon}`}>
                         <i className={`bi ${look.icon}`} aria-hidden="true" />
                       </span>
                       <h3 className={styles.name}>{service.name}</h3>
@@ -106,7 +109,7 @@ export function ServicesSection() {
                     </article>
                   )
                 })}
-          </div>
+          </Reveal>
         )}
 
         <p className={styles.note}>

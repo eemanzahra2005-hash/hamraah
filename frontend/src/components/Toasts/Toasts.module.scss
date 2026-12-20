@@ -33,7 +33,9 @@
   border: 1px solid var(--hm-border);
   overflow: hidden;
   position: relative;
-  animation: slide-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  // UI animations: slides in from the right edge with a small spring
+  // (shared keyframes, _motion.scss)
+  animation: global(hm-slide-in-right) 0.45s var(--hm-ease-spring);
   backdrop-filter: blur(10px);
 
   // Pseudo-element: coloured strip on the left, in the toast's colour
@@ -67,9 +69,12 @@
 }
 
 .icon {
+  display: inline-block; // transform needs a box (an <i> is inline)
   color: var(--tone);
   font-size: 1.125rem;
   line-height: 1.4;
+  // the icon pops in just after the toast has arrived
+  animation: global(hm-scale-in) 0.4s var(--hm-ease-spring) 0.15s backwards;
 }
 
 .text {
@@ -87,13 +92,6 @@
   color: var(--hm-muted);
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
-}
-
-@keyframes slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
 }
 
 // Day 13: the button of an action toast ("Refresh")

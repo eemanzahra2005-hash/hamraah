@@ -42,6 +42,31 @@
   &:active {
     transform: scale(0.97);
   }
+
+  // UI animations: a soft red glow that "breathes" around the button.
+  // Only the pseudo-element's opacity and scale change (its box-shadow is
+  // fixed), so the button itself stays free for the hover / press scale.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 28px 6px rgba(220, 38, 38, 0.5);
+    animation: breathe 2.4s var(--hm-ease-in-out) infinite;
+    pointer-events: none;
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
 }
 
 // The ring that pulses outwards (keyframes on a pseudo-element-like span)
@@ -50,8 +75,13 @@
   inset: 0;
   border-radius: inherit;
   border: 3px solid rgba(220, 38, 38, 0.55);
-  animation: ripple 2s ease-out infinite;
+  animation: ripple 2.4s var(--hm-ease-out) infinite;
   pointer-events: none;
+}
+
+// The second ring starts half a cycle later
+.ringLate {
+  animation-delay: 1.2s;
 }
 
 // A small pill version for the request page header

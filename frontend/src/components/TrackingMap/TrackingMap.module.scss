@@ -91,13 +91,19 @@
   }
 }
 
-// A soft sky-blue ring that keeps pulsing: "this one is live"
+// A soft sky-blue ring that keeps pulsing: "this one is live".
+// UI animations: two rings, the second one a second later, like a radar
+// (transform + opacity only, so a moving marker stays smooth)
 .pulse {
   position: absolute;
   inset: 4px;
   border-radius: 50%;
   background: rgba(14, 165, 233, 0.35);
-  animation: pulse 2s ease-out infinite;
+  animation: pulse 2s var(--hm-ease-out) infinite;
+}
+
+.pulseLate {
+  animation-delay: 1s;
 }
 
 @keyframes pulse {
@@ -106,7 +112,7 @@
     opacity: 0.9;
   }
   100% {
-    transform: scale(1.6);
+    transform: scale(1.9);
     opacity: 0;
   }
 }

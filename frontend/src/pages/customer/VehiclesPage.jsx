@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { FUEL_TYPES } from '../../config/booking'
 import { deleteVehicle, fetchMyVehicles, selectVehicles } from '../../features/vehicles/vehiclesSlice'
@@ -14,6 +15,10 @@ import { VehicleFormModal } from './VehicleFormModal'
 
 // /customer/vehicles: the customer's cars and bikes, full CRUD through the
 // Redux vehicles slice (GET, POST, PATCH, DELETE /api/vehicles).
+// UI animations: the cards lift on hover / tap, a gradient border runs
+// around them and their icon bounces (hm-card-hover, _motion.scss).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function VehiclesPage() {
   const dispatch = useDispatch()
   const toast = useToast()
@@ -72,7 +77,7 @@ export default function VehiclesPage() {
           />
         </div>
       ) : loading ? (
-        <div className="row g-3" aria-busy="true">
+        <Reveal className="row g-3" aria-busy="true" stagger>
           {[1, 2, 3].map((key) => (
             <div key={key} className="col-md-6 col-xl-4">
               <div className="card p-3">
@@ -87,7 +92,7 @@ export default function VehiclesPage() {
               </div>
             </div>
           ))}
-        </div>
+        </Reveal>
       ) : items.length === 0 ? (
         <div className="card">
           <EmptyState
@@ -102,10 +107,10 @@ export default function VehiclesPage() {
           />
         </div>
       ) : (
-        <div className="row g-3">
+        <Reveal className="row g-3" stagger>
           {items.map((vehicle) => (
             <div key={vehicle.id} className="col-md-6 col-xl-4">
-              <article className={`card ${styles.itemCard}`}>
+              <article className={`card hm-card-hover ${styles.itemCard}`}>
                 <div className={styles.itemTop}>
                   <span className="icon-tile">
                     <i
@@ -165,7 +170,7 @@ export default function VehiclesPage() {
               </article>
             </div>
           ))}
-        </div>
+        </Reveal>
       )}
 
       <VehicleFormModal show={editing !== null} vehicle={editing?.id ? editing : null} onClose={closeForm} />

@@ -1,14 +1,17 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { Reveal } from '../../../components/Reveal/Reveal'
 import { FEATURES } from '../../../config/services'
 import styles from './FeaturesSection.module.scss'
 
 // 8 feature cards (config/services.js), in a responsive Bootstrap grid:
 // 1 column on phones, 2 on tablets, 4 on desktops.
+// UI animations: heading and cards fade up on scroll (<Reveal>, the cards
+// one after the other), each card lifts on hover (hm-card-hover).
 export function FeaturesSection() {
   return (
     <section id="features" className={styles.section} aria-labelledby="features-title">
       <div className="container">
-        <header className={styles.header}>
+        <Reveal as="header" className={styles.header}>
           <span className="eyebrow">
             <i className="bi bi-stars" aria-hidden="true" /> Features
           </span>
@@ -18,15 +21,15 @@ export function FeaturesSection() {
           <p className={styles.subtitle}>
             Five roadside services, plus smart tools that help you avoid the breakdown in the first place.
           </p>
-        </header>
+        </Reveal>
 
-        <div className="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3">
+        <Reveal className="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3" stagger>
           {FEATURES.map((feature) => (
             <div className="col" key={feature.title}>
               <article
-                className={`card h-100 card-hover ${styles.card} ${feature.tone === 'warning' ? styles.warning : ''}`}
+                className={`card h-100 hm-card-hover ${styles.card} ${feature.tone === 'warning' ? styles.warning : ''}`}
               >
-                <span className={styles.icon}>
+                <span className={`hm-card-icon ${styles.icon}`}>
                   <i className={`bi ${feature.icon}`} aria-hidden="true" />
                 </span>
                 <h3 className={styles.name}>{feature.title}</h3>
@@ -34,7 +37,7 @@ export function FeaturesSection() {
               </article>
             </div>
           ))}
-        </div>
+        </Reveal>
       </div>
     </section>
   )

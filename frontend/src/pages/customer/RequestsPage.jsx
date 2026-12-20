@@ -20,6 +20,8 @@ const PAGE_SIZE = 10
 // survive a page reload and the browser's Back button works as expected.
 // The search box is DEBOUNCED: the request is sent 400 ms after the last
 // key press, not once per letter (GET /api/requests/my?search=...).
+// UI animations: each row reacts to hover / tap (hm-card-hover hm-card-row:
+// it slides right, a gradient border runs around it, the icon bounces).
 export default function RequestsPage() {
   const dispatch = useDispatch()
   const [params, setParams] = useSearchParams()
@@ -163,7 +165,11 @@ export default function RequestsPage() {
         ) : (
           <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 0.2s' }}>
             {items.map((request) => (
-              <Link key={request.id} to={`/customer/requests/${request.id}`} className={styles.requestRow}>
+              <Link
+                key={request.id}
+                to={`/customer/requests/${request.id}`}
+                className={`hm-card-hover hm-card-row ${styles.requestRow}`}
+              >
                 <span className="icon-tile">
                   <i className={`bi ${serviceStyle(request.service.code).icon}`} aria-hidden="true" />
                 </span>

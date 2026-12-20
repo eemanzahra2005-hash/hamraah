@@ -6,6 +6,7 @@ import { providerApi } from '../../api/providerApi'
 import { BarChart } from '../../components/BarChart/BarChart'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { serviceStyle } from '../../config/services'
@@ -24,6 +25,8 @@ const PERIODS = [
 // no rupee is lost to rounding); this page only SHOWS the numbers:
 // totals, the commission split, a daily bar chart (pure CSS, no chart
 // library), the split per service and the latest jobs.
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function EarningsPage() {
   const [params, setParams] = useSearchParams()
   const period = PERIODS.some((option) => option.value === params.get('period')) ? params.get('period') : 'week'
@@ -88,7 +91,7 @@ export default function EarningsPage() {
         <>
           <Balance data={data} loading={loading} />
 
-          <div className="row g-3">
+          <Reveal className="row g-3" stagger>
             <div className="col-6 col-xl-3">
               <StatCard
                 icon="bi-wallet2"
@@ -128,9 +131,9 @@ export default function EarningsPage() {
                 loading={loading}
               />
             </div>
-          </div>
+          </Reveal>
 
-          <div className="row g-3">
+          <Reveal className="row g-3" stagger>
             <div className="col-lg-7">
               <section className={`card ${shared.section}`} aria-label="Daily earnings">
                 <div className={shared.sectionHeader}>
@@ -165,9 +168,9 @@ export default function EarningsPage() {
                 </div>
               </section>
             </div>
-          </div>
+          </Reveal>
 
-          <div className="row g-3">
+          <Reveal className="row g-3" stagger>
             <div className="col-lg-5">
               <section className={`card ${shared.section}`} aria-label="By service">
                 <div className={shared.sectionHeader}>
@@ -258,7 +261,7 @@ export default function EarningsPage() {
                 )}
               </section>
             </div>
-          </div>
+          </Reveal>
         </>
       )}
     </div>

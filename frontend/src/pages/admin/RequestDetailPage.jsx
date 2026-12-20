@@ -9,6 +9,7 @@ import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { PriceBreakdown } from '../../components/PriceBreakdown/PriceBreakdown'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
 import { StatusTimeline } from '../../components/StatusTimeline/StatusTimeline'
@@ -34,6 +35,8 @@ const REASON = { min: 3, max: 300 } // CancelRequestDto.reason: @Length(3, 300)
 // customer pays no fee and money already paid from the wallet goes back.
 // The backend's state machine still decides: once the work has started
 // (IN_PROGRESS) nobody can cancel (409).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function RequestDetailPage() {
   const { id } = useParams()
   const location = useLocation()
@@ -113,7 +116,7 @@ export default function RequestDetailPage() {
     return (
       <div className={shared.page} aria-busy="true">
         <PageHeader title="Request" back={back} />
-        <div className="row g-3">
+        <Reveal className="row g-3" stagger>
           <div className="col-lg-7">
             <div className="card card-body">
               <SkeletonText lines={8} />
@@ -122,7 +125,7 @@ export default function RequestDetailPage() {
           <div className="col-lg-5">
             <Skeleton height={300} />
           </div>
-        </div>
+        </Reveal>
       </div>
     )
   }
@@ -166,7 +169,7 @@ export default function RequestDetailPage() {
       )}
       {request.dispatch && <DispatchNote dispatch={request.dispatch} />}
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-7 d-flex flex-column gap-3">
           <section className="card card-body">
             <div className="d-flex align-items-center justify-content-between gap-2 mb-3">
@@ -270,7 +273,7 @@ export default function RequestDetailPage() {
             )}
           </section>
         </div>
-      </div>
+      </Reveal>
 
       <ConfirmModal
         show={cancelling}

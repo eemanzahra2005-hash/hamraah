@@ -7,6 +7,7 @@ import { providerApi } from '../../api/providerApi'
 import { serviceTypesApi } from '../../api/serviceTypesApi'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { SkeletonText } from '../../components/Skeleton/Skeleton'
 import { DOCUMENT_SLOTS } from '../../config/providerDocuments'
 import { selectCurrentUser } from '../../features/auth/authSlice'
@@ -32,6 +33,10 @@ const formFrom = (profile) => ({
 // (PATCH /api/providers/me) and my documents (re-upload one at a time).
 // Name, phone, city and password are on /provider/account (the same
 // page every role uses: PATCH /api/users/me).
+// UI animations: the cards lift on hover / tap, a gradient border runs
+// around them and their icon bounces (hm-card-hover, _motion.scss).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function ProfilePage() {
   const { profile, profileUpdated } = useProvider()
 
@@ -113,9 +118,9 @@ function ProfileForm({ profile, profileUpdated }) {
 
       <ApprovalStatus compact />
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-4">
-          <section className={`card h-100 ${styles.idCard}`} aria-label="Me">
+          <section className={`card h-100 hm-card-hover ${styles.idCard}`} aria-label="Me">
             <span className={shared.profileAvatar} aria-hidden="true">
               {initials(user?.name)}
             </span>
@@ -189,7 +194,7 @@ function ProfileForm({ profile, profileUpdated }) {
             </div>
           </form>
         </div>
-      </div>
+      </Reveal>
 
       <section className={`card ${shared.section}`} aria-label="Documents">
         <div className={shared.sectionHeader}>

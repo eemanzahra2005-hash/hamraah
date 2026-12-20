@@ -431,6 +431,59 @@ or a screen reader, and tested.
 * **Responsive fixes**: the landing rows use `g-3 g-lg-5` (a 3 rem gutter made a 360 px phone scroll sideways);
   the admin Requests filters sit in a row again (Bootstrap's `.card` made them a column).
 
+### UI animations
+
+One motion system for all four portals and the landing page. Almost everything is **pure CSS** (transitions,
+`@keyframes`, pseudo-elements); React only adds or removes a class. Only `transform` and `opacity` are animated,
+because the browser can move those on the GPU without measuring or repainting the page again.
+
+* **Shared classes** (`styles/_motion.scss`, imported once in `main.scss`): timing tokens (`--hm-ease-out`,
+  `--hm-ease-spring`, `--hm-duration` 300 ms, `--hm-stagger-step` 70 ms), the shared keyframes (`hm-fade-up`,
+  `hm-scale-in`, `hm-slide-in-right`, `hm-route-in`, `hm-ping`, `hm-float`, …) and these classes:
+
+  | Class | What it does | Used on |
+  |---|---|---|
+  | `.hm-card-hover` | lifts the card (`translateY(-8px) scale(1.02)`, 300 ms), a royal blue → sky border **runs around the edge** (a `conic-gradient` on `::before`, cut to a 2 px ring with `mask`, its angle animated through `@property --hm-border-angle`), a soft blue glow (`::after`, only its opacity changes), the `.hm-card-icon` bounces | services, features, how-it-works, every KPI `StatCard`, quick links, active request / current job, vehicles, contacts, providers, ratings, leaderboard, admin SOS, booking choices |
+  | `.hm-card-row` | the same border, but the row **slides 4 px right** instead of lifting (a lift would cover the row above) | request and job rows, admin live list, approval and receipt queues |
+  | `.hm-reveal` / `.hm-stagger` | hidden until `.is-visible`, then fade up; in a stagger grid each child waits 70 ms more (a Sass `@for` loop writes the `nth-child` delays) | sections and card grids on every page |
+  | `.hm-tabs` / `.hm-tab` | one underline that slides to the active tab (`--hm-tab-index`) | admin Approvals |
+  | `.hm-ping` | a ring that grows and fades (`hm-ping`) | active timeline step |
+  | `.hm-btn-spinner` | the spinner pops into a busy button | `LoadingButton` |
+
+  The lifted state is one Sass `@mixin`, used for `:hover` (only on devices that really hover:
+  `@media (hover: hover) and (pointer: fine)`), `:active` (a tap on a phone), `:focus-visible` (keyboard) and
+  `:has(:focus-visible)` (a card with a focused button inside), so mouse, touch and keyboard users get the same
+  feedback and a phone never keeps a "stuck" hover.
+* **Scroll reveal** (`hooks/useInView.js`, `components/Reveal`): an `IntersectionObserver` tells us when an
+  element enters the screen (no scroll listener, no measuring), then `<Reveal>` adds `is-visible`. It is
+  watched only once. The observer is started from a **callback ref**, which returns its own cleanup (React 19),
+  so React never renders the page twice just to remember the element (see the checks below: this mattered).
+* **Route transition** (`components/PageTransition`, in `DashboardLayout` and `PublicLayout`): on a new path the
+  page fades in and moves up 12 px (`hm-route-in`). The CSS class is restarted in `useLayoutEffect` (remove,
+  read `offsetWidth`, add) instead of giving the page a new `key`, so the portal's state (the provider's online
+  switch, job offers) is kept. The first load is not animated.
+* **Landing hero** (`pages/Landing/sections/Hero.*`): three soft lights drift slowly (18-26 s, `alternate`) as a
+  moving gradient background; four soft shapes float (`hm-float`); the chip, headline, lines and buttons fade
+  up one after the other; the facts **count up** to 15 km, 45 s and 24/7 (`hooks/useCountUp.js` with
+  `requestAnimationFrame` and an ease-out curve, `components/CountUp`). The final number is in the page all the
+  time (invisible, it keeps the width and is what a screen reader reads); the counting copy is `aria-hidden`.
+* **Micro-interactions**: every button (`.btn`, not link buttons) gets a light **shine** that sweeps across on hover (`::before`) and
+  presses to `scale(0.97)`; skeletons shimmer with a blue-tinted band; toasts slide in from the right with a
+  small spring; modals (`Modal`, `ConfirmModal`, the provider's job offer) scale in; the **sidebar** has one
+  highlight that slides to the current page (`hooks/useSlidingIndicator.js` measures `offsetTop` and writes CSS
+  variables, the CSS moves a `::before` with `translateY`); the booking **Details** tabs and the admin tabs slide
+  their pill / underline; the **active timeline step** pulses (`.hm-ping`); the provider's **map marker** sends
+  out two rings; the big **SOS button** breathes and sends two ripple rings; the **dark mode** switch
+  cross-fades the whole page with the View Transitions API (`document.startViewTransition` + `flushSync` in
+  `ThemeProvider`), and just switches in browsers without it.
+* **Reduced motion**: with *Reduce motion* turned on in the phone or computer settings
+  (`prefers-reduced-motion: reduce`), `_motion.scss` shows every revealed element at once, switches off the
+  lift, the running border, the pings and the shine, the count-up shows the final number at once
+  (`hooks/useReducedMotion.js`, `useSyncExternalStore` over `matchMedia`), and the theme switch skips the
+  cross-fade. The global rule in `main.scss` also shortens every other animation to almost nothing.
+* **CSS Modules + shared keyframes**: CSS Modules rename keyframes too, so a module refers to the shared ones as
+  `animation: global(hm-scale-in) …` (e.g. `Modal.module.scss`, `Toasts.module.scss`).
+
 ### Backend routes used on Day 7
 
 | Method | Route | Where |
@@ -562,6 +615,9 @@ Runtime, 27 pytest tests) and its Colab training notebook.
 * **CSS Modules** for every component (`Name.module.scss`, class names made unique at build).
 * **Glass**: hero card, auth panel, navbar and topbar use `backdrop-filter: blur()`.
 * **Skeleton loaders** (`Skeleton`): shimmer made with a `::after` pseudo-element.
+* **Motion** (`styles/_motion.scss`): shared timing variables, keyframes and classes (`.hm-card-hover`,
+  `.hm-card-row`, `.hm-reveal`, `.hm-stagger`, `.hm-tabs`, `.hm-ping`), so every portal moves the same way. See
+  [UI animations](#ui-animations).
 * **Accessibility**: visible focus rings, a skip link, `aria-live` toasts, `aria-invalid` fields,
   `prefers-reduced-motion`, and WCAG AA text contrast on buttons (`$min-contrast-ratio: 4.5`).
 
@@ -715,7 +771,36 @@ lighter navy in dark mode.
 | SEO and meta tags | `index.html` (description, Open Graph, `theme-color`), `siteUrl()` plugin in `vite.config.js`, `public/robots.txt` |
 | Testing (Vitest + React Testing Library) | `features/auth/authSlice.test.js`, `routes/guards.test.jsx`, `hooks/useDebounce.test.js`, `pages/customer/booking/bookingReducer.test.js`, `components/StatusTimeline/StatusTimeline.test.jsx` |
 
+## Course outline coverage (UI animations)
+
+| Topic | Where to show it |
+|---|---|
+| CSS3 transitions and timing functions | `styles/_motion.scss`: `.hm-card-hover` (`transform` 300 ms, `cubic-bezier` tokens `--hm-ease-out` / `--hm-ease-spring`), the button shine, `Sidebar.module.scss` (the sliding highlight) |
+| CSS3 `@keyframes`, `animation-delay`, `animation-fill-mode` | `_motion.scss` (`hm-fade-up`, `hm-scale-in`, `hm-ping`, `hm-float`, …), `Hero.module.scss` (`drift-a/b/c`, `rise`), `SosButton.module.scss` (`breathe`, `ripple`) |
+| Pseudo-elements `::before` / `::after` | the running border and the glow of `.hm-card-hover`, the button shine, the sidebar highlight, the tabs underline, the SOS glow |
+| `conic-gradient`, `mask` / `mask-composite`, `@property` | the running card border in `_motion.scss` (`@property --hm-border-angle` lets the browser animate the angle) |
+| Selectors `:hover`, `:active`, `:focus-visible`, `:has()`, `:nth-child()` | the `hm-lifted` mixin in `_motion.scss`; the stagger delays |
+| Media queries: `hover`, `pointer`, `prefers-reduced-motion` | `_motion.scss` (hover only on real mouse devices; motion off for users who ask) |
+| CSS custom properties | `--hm-lift-y`, `--hm-stagger-step`, `--hm-tab-index`, `--hm-indicator-y` (written from React) |
+| Sass `@mixin`, `@include`, `@for`, `@import` | `@mixin hm-lifted`, the `@for` loop that writes the stagger delays, `@import 'motion'` in `main.scss` |
+| CSS Modules `global()` | `animation: global(hm-scale-in)` in `Modal.module.scss`, `ConfirmModal.module.scss`, `Toasts.module.scss`, `Hero.module.scss` |
+| Custom hooks | `hooks/useInView.js`, `hooks/useCountUp.js`, `hooks/useReducedMotion.js`, `hooks/useSlidingIndicator.js` |
+| `useSyncExternalStore`, `useLayoutEffect`, callback refs with cleanup | `useReducedMotion` (matchMedia), `PageTransition` and `useSlidingIndicator` (before paint), `useInView` (React 19 ref cleanup) |
+| Browser APIs | `IntersectionObserver`, `requestAnimationFrame`, `ResizeObserver`, `matchMedia`, View Transitions (`document.startViewTransition`) |
+| Performance | only `transform` / `opacity` animated; Lighthouse mobile kept at 90+ (see the checks) |
+| Accessibility | reduced motion respected; the count-up's final value is what screen readers read; keyboard focus lifts cards like hover |
+| Testing | `components/Reveal/Reveal.test.jsx` (fake IntersectionObserver), `hooks/useCountUp.test.jsx` (fake timers, reduced motion), `StatusTimeline.test.jsx` (only the running step pulses) |
+
 ## Files to read first (viva)
+
+UI animations:
+
+1. `src/styles/_motion.scss` – the whole motion system: tokens, keyframes, `.hm-card-hover`, reveal, reduced motion
+2. `src/hooks/useInView.js` and `src/components/Reveal/Reveal.jsx` – scroll reveal with IntersectionObserver
+3. `src/hooks/useCountUp.js` and `src/components/CountUp/CountUp.jsx` – the hero count-up, readable by screen readers
+4. `src/components/PageTransition/PageTransition.jsx` – restarting a CSS animation on every route change
+5. `src/hooks/useSlidingIndicator.js` and `src/components/Sidebar/Sidebar.module.scss` – the sliding sidebar highlight
+6. `src/context/ThemeProvider.jsx` – dark mode cross-fade with the View Transitions API
 
 Day 13 (PWA, performance, accessibility, tests):
 
@@ -959,3 +1044,33 @@ Day 7 (setup):
 
   Mobile: first and largest paint 1.1 s, total blocking time 230 ms, layout shift 0. The biggest gains were the
   lazy portals (the landing page no longer downloads the dashboards) and the preloaded fonts (no late font swap).
+
+## UI animations checks
+
+* `npm run lint`: 0 warnings. `npm test`: **44 tests in 7 files** pass (new: `Reveal.test.jsx`,
+  `useCountUp.test.jsx`, one more `StatusTimeline` test). `npm run build`: passes.
+* **In the browser** (headless Edge, production build against the test backend on port 4100): 41 checks pass,
+  e.g. the hero lights drift and the shapes float, the facts count up to `15 km | 45 s | 24/7`, the feature
+  cards are hidden before scrolling and appear with delays 0 / 0.07 / 0.14 / 0.21 s, a hovered service card
+  reads `translateY(-8px) scale(1.02)` with the border spinning, the glow on and the icon bouncing, the button
+  shine and `scale(0.97)` press, the sidebar highlight moves 0 → 154 px, the admin tabs underline slides, a
+  keyboard-focused KPI card lifts, the modal scales in, the route fades in, the theme switch uses one view
+  transition. With reduced motion: final numbers at once, nothing hidden, no endless animation. Layout shift
+  on the landing page 0.0001, customer pages 0.007; no sideways scroll at 360 and 390 px; no console errors.
+* **Lighthouse** (landing page, production build, headless Edge):
+
+  | Run | Performance | Accessibility | Best practices | SEO |
+  |---|---|---|---|---|
+  | Before the animations (mobile) | 96-98 | 100 | 100 | 100 |
+  | First animated build (mobile) | 76-81 | 100 | 100 | 100 |
+  | **Final (mobile)**, 4 runs | **93-98** (median 96) | **100** | **100** | **100** |
+  | **Final (desktop)** | **100** | **100** | **100** | **100** |
+
+  Final mobile: first and largest paint 1.1 s, total blocking time 200-300 ms, layout shift 0. `/login` on
+  mobile: 91-93 (92 before). Two problems were found with a Chrome performance trace and fixed:
+  * **Largest paint 3.6 s → 1.1 s.** The headline and the paragraph faded in from `opacity: 0`, and the browser
+    does not count text as painted while it is invisible. They now rise from 35 % opacity (`rise` in
+    `Hero.module.scss`), so they are painted, and readable, in the first frame.
+  * **Blocking time 450 ms → 200-300 ms.** `useInView` stored the element with `setState` inside the ref.
+    React then rendered every `<Reveal>` a second time, synchronously, during the first render of the page
+    (one long task). The ref now starts the observer directly and returns the cleanup.

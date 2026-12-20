@@ -8,6 +8,7 @@ import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { PriceBreakdown } from '../../components/PriceBreakdown/PriceBreakdown'
 import { Stars } from '../../components/RatingInput/RatingInput'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
 import { StatusTimeline } from '../../components/StatusTimeline/StatusTimeline'
@@ -29,6 +30,8 @@ const RUNNING_CHECK_MS = 30_000 // a running job is checked again every 30 s
 //   GET /api/requests/:id/history  (the timeline)
 // A completed job has its invoice (the partner's copy hides the
 // customer's phone and email).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function JobDetailPage() {
   const { id } = useParams()
   const toast = useToast()
@@ -116,7 +119,7 @@ export default function JobDetailPage() {
     return (
       <div className={shared.page} aria-busy="true">
         <PageHeader title="Job" back={back} />
-        <div className="row g-3">
+        <Reveal className="row g-3" stagger>
           <div className="col-lg-7 d-flex flex-column gap-3">
             <Skeleton height={220} radius="1rem" />
             <div className="card p-3">
@@ -128,7 +131,7 @@ export default function JobDetailPage() {
               <SkeletonText lines={6} />
             </div>
           </div>
-        </div>
+        </Reveal>
       </div>
     )
   }
@@ -154,7 +157,7 @@ export default function JobDetailPage() {
         }
       />
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-7 d-flex flex-column gap-3">
           <Panel title="Timeline" icon="bi-list-check">
             <StatusTimeline history={history.id === id ? history.rows : []} status={status} />
@@ -237,7 +240,7 @@ export default function JobDetailPage() {
             )}
           </Panel>
         </aside>
-      </div>
+      </Reveal>
     </div>
   )
 }

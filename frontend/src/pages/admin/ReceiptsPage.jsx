@@ -33,6 +33,8 @@ const TABS = [
 // PATCH /api/admin/requests/:id/receipt-check { status, note, litresRead?,
 // amountRead? } and only works on an UNREADABLE receipt (409 otherwise),
 // so MATCH and MISMATCH are shown read-only.
+// UI animations: each row of the queue reacts to hover / tap (hm-card-hover
+// hm-card-row: it slides right, a gradient border runs around it).
 export default function ReceiptsPage() {
   const toast = useToast()
   const { get, update, page } = useUrlFilters()
@@ -119,7 +121,7 @@ export default function ReceiptsPage() {
                   <button
                     key={row.id}
                     type="button"
-                    className={`${styles.listButton} ${row.id === selectedId ? styles.listButtonActive : ''}`}
+                    className={`hm-card-hover hm-card-row ${styles.listButton} ${row.id === selectedId ? styles.listButtonActive : ''}`}
                     onClick={() => select(row.id)}
                     aria-current={row.id === selectedId ? 'true' : undefined}
                   >

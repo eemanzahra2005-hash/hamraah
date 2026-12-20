@@ -66,6 +66,49 @@
 
 .nav {
   flex: 1; // takes the free height, pushing the help card down
+  position: relative; // the links' offsetTop is measured from here
+
+  // UI animations: the sliding indicator. ::before = the blue highlight,
+  // ::after = the glowing bar on the left. useSlidingIndicator writes the
+  // active link's position (--hm-indicator-y) and height into custom
+  // properties; transform moves them there. Only transform and opacity
+  // change, so the slide is smooth even on a phone.
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    height: var(--hm-indicator-h, 0px);
+    opacity: var(--hm-indicator-opacity, 0);
+    transform: translateY(var(--hm-indicator-y, 0px));
+    pointer-events: none;
+  }
+
+  &::before {
+    left: 0;
+    right: 0;
+    border-radius: var(--hm-radius);
+    background: linear-gradient(90deg, rgba(37, 99, 235, 0.38), rgba(37, 99, 235, 0.08));
+  }
+
+  &::after {
+    left: -0.5rem;
+    width: 4px;
+    height: calc(var(--hm-indicator-h, 0px) * 0.6);
+    margin-top: calc(var(--hm-indicator-h, 0px) * 0.2); // centred: 20% above and below
+    border-radius: 0 4px 4px 0;
+    background: var(--bs-info);
+    box-shadow: 0 0 12px var(--bs-info);
+  }
+
+  // The transition is switched on after the first placement, so the
+  // highlight does not fly in from the top when the page loads
+  &[data-indicator-ready]::before,
+  &[data-indicator-ready]::after {
+    transition:
+      transform 0.4s var(--hm-ease-spring),
+      opacity var(--hm-duration) ease;
+  }
 
   ul {
     list-style: none;
@@ -79,6 +122,7 @@
 
 .link {
   position: relative;
+  z-index: 1; // above the sliding highlight
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -96,32 +140,27 @@
     font-size: 1.0625rem;
     width: 1.25rem;
     text-align: center;
+    transition: transform var(--hm-duration) var(--hm-ease-spring);
   }
 
   &:hover {
     background: rgba(255, 255, 255, 0.06);
     color: #fff;
     text-decoration: none;
+
+    // the icon nudges to the right: "go there"
+    i {
+      transform: translateX(3px);
+    }
   }
 }
 
+// The current page: white text. Its highlight is the sliding .nav::before
+// (above), not a background of its own.
 .active,
 .active:hover {
-  background: linear-gradient(90deg, rgba(37, 99, 235, 0.35), rgba(37, 99, 235, 0.08));
+  background: transparent;
   color: #fff;
-
-  // Pseudo-element: bright bar marking the current page
-  &::before {
-    content: '';
-    position: absolute;
-    left: -0.5rem;
-    top: 20%;
-    bottom: 20%;
-    width: 4px;
-    border-radius: 0 4px 4px 0;
-    background: var(--bs-info);
-    box-shadow: 0 0 12px var(--bs-info);
-  }
 }
 
 .label {

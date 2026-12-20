@@ -8,6 +8,7 @@ import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { Modal } from '../../components/Modal/Modal'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { selectCurrentUser } from '../../features/auth/authSlice'
 import { useToast } from '../../hooks/useToast'
@@ -20,6 +21,10 @@ const EMPTY = { name: '', phone: '', relation: '' }
 // /customer/contacts: up to 3 people who get a ready-made message when the
 // customer presses SOS (GET/POST/PATCH/DELETE /api/users/me/emergency-contacts).
 // This list is only used on this page, so it lives in local state, not Redux.
+// UI animations: the cards lift on hover / tap, a gradient border runs
+// around them and their icon bounces (hm-card-hover, _motion.scss).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function ContactsPage() {
   const toast = useToast()
   const user = useSelector(selectCurrentUser)
@@ -121,7 +126,7 @@ export default function ContactsPage() {
       />
 
       {status === 'loading' ? (
-        <div className="row g-3" aria-busy="true">
+        <Reveal className="row g-3" aria-busy="true" stagger>
           {[1, 2].map((key) => (
             <div key={key} className="col-md-6 col-xl-4">
               <div className="card p-3 d-flex flex-row gap-3 align-items-center">
@@ -133,7 +138,7 @@ export default function ContactsPage() {
               </div>
             </div>
           ))}
-        </div>
+        </Reveal>
       ) : status === 'failed' ? (
         <div className="card">
           <EmptyState
@@ -169,10 +174,10 @@ export default function ContactsPage() {
               You have {MAX_CONTACTS} contacts, the most allowed. Edit or delete one to change it.
             </div>
           )}
-          <div className="row g-3">
+          <Reveal className="row g-3" stagger>
             {contacts.map((contact) => (
               <div key={contact.id} className="col-md-6 col-xl-4">
-                <article className={`card ${styles.itemCard}`}>
+                <article className={`card hm-card-hover ${styles.itemCard}`}>
                   <div className={styles.itemTop}>
                     <span className="icon-tile fw-bold" aria-hidden="true">
                       {initials(contact.name)}
@@ -209,7 +214,7 @@ export default function ContactsPage() {
                 </article>
               </div>
             ))}
-          </div>
+          </Reveal>
         </>
       )}
 

@@ -5,6 +5,7 @@ import { walletApi } from '../../api/paymentsApi'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { PAYMENT_METHODS } from '../../config/booking'
 import { useToast } from '../../hooks/useToast'
@@ -19,6 +20,8 @@ const TOP_UP_METHODS = PAYMENT_METHODS.filter((method) => method.gateway)
 
 // /customer/wallet: GET /api/wallet/me (balance + ledger, paginated) and
 // POST /api/wallet/top-up. Refunds of cancelled requests also land here.
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function WalletPage() {
   const toast = useToast()
   const [page, setPage] = useState(1)
@@ -81,7 +84,7 @@ export default function WalletPage() {
     <div className={styles.page}>
       <PageHeader title="Wallet" subtitle="Pay for jobs in one tap. Refunds of cancelled requests come back here." />
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-5">
           <section className={`card ${styles.section}`}>
             <div className={styles.sectionBody}>
@@ -274,7 +277,7 @@ export default function WalletPage() {
             </div>
           </section>
         </div>
-      </div>
+      </Reveal>
     </div>
   )
 }

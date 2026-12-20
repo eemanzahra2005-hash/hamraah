@@ -10,6 +10,8 @@ import styles from './StatusTimeline.module.scss'
 // ::after on each <li>), not extra HTML elements.
 // notes=false hides the "what to do now" text (the public track page: the
 // family member is not the one who must tell the OTP).
+// UI animations: the step happening NOW has a ring that keeps growing and
+// fading (.hm-ping: transform + opacity only).
 export function StatusTimeline({ history = [], status, notes = true }) {
   // The latest entry of each status (SEARCHING can appear twice after a retry)
   const done = new Map()
@@ -46,6 +48,10 @@ export function StatusTimeline({ history = [], status, notes = true }) {
             </div>
             {notes && (entry?.note || isCurrent) && (
               <p className={styles.note}>{entry?.note || STATUS_INFO[step].text}</p>
+            )}
+            {/* Only a step that is still running pulses (not a finished or cancelled request) */}
+            {isCurrent && step !== 'COMPLETED' && step !== 'CANCELLED' && (
+              <span className={`hm-ping ${styles.ping}`} aria-hidden="true" />
             )}
           </li>
         )

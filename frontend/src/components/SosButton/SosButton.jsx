@@ -61,7 +61,10 @@ export function SosButton({ requestId, fallbackLocation, variant = 'big', classN
         className={`${variant === 'big' ? styles.big : styles.small} ${className}`}
         onClick={() => setConfirming(true)}
       >
+        {/* UI animations: two rings, the second half a beat later = a calm,
+            continuous pulse (SosButton.module.scss) */}
         <span className={styles.ring} aria-hidden="true" />
+        <span className={`${styles.ring} ${styles.ringLate}`} aria-hidden="true" />
         <i className="bi bi-exclamation-octagon-fill" aria-hidden="true" />
         <span>SOS</span>
         {variant === 'big' && <small>Press for emergency help</small>}

@@ -1,17 +1,23 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import { useEffect, useRef } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { NAVIGATION } from '../../config/navigation'
 import { ROLE_INFO } from '../../config/roles'
+import { useSlidingIndicator } from '../../hooks/useSlidingIndicator'
 import { BrandLogo } from '../BrandLogo/BrandLogo'
 import styles from './Sidebar.module.scss'
 
 // Navy sidebar of the dashboards. The links depend on the role
 // (config/navigation.js). On phones it slides in as a drawer: `open` and
 // `onClose` come from DashboardLayout.
+// UI animations: ONE highlight slides to the current page's link
+// (useSlidingIndicator measures the link marked aria-current="page" by
+// NavLink; the CSS moves .nav::before / ::after there with a transform).
 export function Sidebar({ role, open, onClose }) {
   // Day 10: `hidden` links are reached from buttons, not from the sidebar
   const items = (NAVIGATION[role] ?? []).filter((item) => !item.hidden)
+  const { pathname } = useLocation()
+  const navRef = useSlidingIndicator(pathname)
 
   // Day 13 (keyboard): when the drawer opens, focus moves to its close
   // button and Escape closes it; when it closes, focus goes back to the
@@ -60,7 +66,7 @@ export function Sidebar({ role, open, onClose }) {
           {ROLE_INFO[role]?.label} workspace
         </div>
 
-        <nav className={styles.nav}>
+        <nav className={styles.nav} ref={navRef}>
           <ul>
             {items.map((item) =>
               item.soon ? (

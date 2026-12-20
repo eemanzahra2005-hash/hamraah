@@ -84,13 +84,13 @@
   }
 }
 
-// The step happening now: a ring that pulses (keyframe animation)
+// The step happening now: a blue ring around the dot, plus the .hm-ping
+// ring below that keeps growing and fading (keyframes in _motion.scss)
 .current {
   &::before {
     border-color: var(--bs-primary);
     background: var(--hm-surface);
     box-shadow: 0 0 0 4px var(--hm-ring);
-    animation: pulse 1.6s ease-in-out infinite;
   }
   .label,
   .label i {
@@ -112,8 +112,14 @@
   }
 }
 
-@keyframes pulse {
-  50% {
-    box-shadow: 0 0 0 8px rgba(37, 99, 235, 0.12);
-  }
+// The pulsing ring sits exactly on the dot (same place and size as ::before).
+// .item .ping is more specific than the global .hm-ping, so it always wins.
+.item .ping {
+  inset: auto;
+  left: 0;
+  top: 0.25rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  --hm-ping-color: rgba(37, 99, 235, 0.45);
+  --hm-ping-scale: 2.6;
 }

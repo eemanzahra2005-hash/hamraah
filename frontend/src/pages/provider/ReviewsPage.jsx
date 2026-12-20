@@ -6,6 +6,7 @@ import { leaderboardApi } from '../../api/safetyApi'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { Stars } from '../../components/RatingInput/RatingInput'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { useProvider } from '../../hooks/useProvider'
 import { humanize, initials, timeAgo } from '../../utils/format'
@@ -49,6 +50,10 @@ function useLoad(load, key) {
 //   GET /api/providers/:id/reviews?page=  (public: first names only)
 //   GET /api/providers/me/badges          (my rank, score and badges)
 //   GET /api/leaderboard?period=week      (the top 5, me highlighted)
+// UI animations: the cards lift on hover / tap, a gradient border runs
+// around them and their icon bounces (hm-card-hover, _motion.scss).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function ReviewsPage() {
   const { profile } = useProvider()
   const myId = profile?.id ?? null
@@ -72,10 +77,10 @@ export default function ReviewsPage() {
         subtitle="What customers say about you, and your place on this week's board."
       />
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         {/* ---------- Average rating ---------- */}
         <div className="col-md-5 col-xl-4">
-          <section className={`card h-100 ${styles.ratingCard}`} aria-label="Average rating">
+          <section className={`card h-100 hm-card-hover ${styles.ratingCard}`} aria-label="Average rating">
             <span className={styles.ratingBig}>
               {Number(rating.ratingCount) > 0 ? Number(rating.ratingAvg).toFixed(1) : '—'}
             </span>
@@ -148,9 +153,9 @@ export default function ReviewsPage() {
             </div>
           </section>
         </div>
-      </div>
+      </Reveal>
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         {/* ---------- Reviews ---------- */}
         <div className="col-lg-7">
           <section
@@ -279,7 +284,7 @@ export default function ReviewsPage() {
             )}
           </section>
         </div>
-      </div>
+      </Reveal>
     </div>
   )
 }

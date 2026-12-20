@@ -43,7 +43,13 @@ export function DetailsStep({ state, dispatch, vehicle, services, onVoice }) {
   return (
     <>
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div className={styles.tabs} role="tablist" aria-label="How to give the details">
+        {/* UI animations: the white pill slides to the chosen tab (Booking.module.scss) */}
+        <div
+          className={styles.tabs}
+          role="tablist"
+          aria-label="How to give the details"
+          style={{ '--hm-tab-index': mode === 'voice' ? 1 : 0 }}
+        >
           <button
             type="button"
             role="tab"

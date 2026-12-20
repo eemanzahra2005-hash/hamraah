@@ -40,6 +40,9 @@
   border-radius: 50%;
   filter: blur(80px);
   opacity: 0.55;
+  // UI animations: the lights drift slowly (transform only; the panel is
+  // hidden on phones, so this never runs on a small device)
+  animation: drift 16s var(--hm-ease-in-out) infinite alternate;
 }
 
 .blobBlue {
@@ -57,6 +60,14 @@
   top: 10%;
   right: -100px;
   opacity: 0.35;
+  animation-duration: 21s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes drift {
+  to {
+    transform: translate3d(70px, -50px, 0) scale(1.15);
+  }
 }
 
 .panelInner {
@@ -166,6 +177,10 @@
   max-width: 440px;
   margin: 0 auto;
   padding: var(--hm-space-4) var(--hm-space-3) var(--hm-space-5);
+  // UI animations: the form slides in when the page opens (same keyframes
+  // as a page change, _motion.scss). CSS Modules rename keyframe names to
+  // keep them local; global(...) says "use the shared, global keyframes".
+  animation: global(hm-route-in) 0.45s var(--hm-ease-out) backwards;
 
   @media (max-width: 575.98px) {
     padding: var(--hm-space-2) var(--hm-space-2) var(--hm-space-4);

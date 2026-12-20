@@ -31,6 +31,8 @@ const JOB_FILTERS = [
 // The filters live in the URL (?status=COMPLETED&q=ict&page=2), so a reload
 // or the Back button keeps them. The search box is DEBOUNCED (400 ms).
 // A row opens /provider/jobs/:id: the job details with the invoice.
+// UI animations: each row reacts to hover / tap (hm-card-hover hm-card-row:
+// it slides right, a gradient border runs around it, the icon bounces).
 export default function JobsPage() {
   const { profile } = useProvider()
   const [params, setParams] = useSearchParams()
@@ -199,7 +201,11 @@ export default function JobsPage() {
         ) : (
           <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 0.2s' }}>
             {list.items.map((job) => (
-              <Link key={job.id} to={`/provider/jobs/${job.id}`} className={shared.requestRow}>
+              <Link
+                key={job.id}
+                to={`/provider/jobs/${job.id}`}
+                className={`hm-card-hover hm-card-row ${shared.requestRow}`}
+              >
                 <span className="icon-tile">
                   <i className={`bi ${serviceStyle(job.service.code).icon}`} aria-hidden="true" />
                 </span>

@@ -103,16 +103,17 @@
   }
 }
 
-// Day 8: the quick buttons are links into the booking wizard
+// Day 8: the quick buttons are links into the booking wizard.
+// UI animations: the lift, running border and icon bounce come from the
+// shared .hm-card-hover class; here only the glass gets brighter.
 a.quick {
   text-decoration: none;
   transition:
-    transform 0.15s ease,
-    background-color 0.15s ease;
+    transform var(--hm-duration) var(--hm-ease-out),
+    background-color var(--hm-duration-fast) ease;
 
   &:hover,
   &:focus-visible {
-    transform: translateY(-2px);
     background: rgba(255, 255, 255, 0.16);
     color: #fff;
   }
@@ -171,7 +172,11 @@ a.quick {
     display: flex;
     align-items: center;
     gap: var(--hm-space-2);
-    padding: 0.875rem 0;
+    // UI animations: 12px of room on each side (the negative margin keeps
+    // the text where it was), so a hovered row's border (hm-card-row) does
+    // not touch the text
+    margin: 0 -0.75rem;
+    padding: 0.875rem 0.75rem;
 
     & + li {
       border-top: 1px solid var(--hm-border);

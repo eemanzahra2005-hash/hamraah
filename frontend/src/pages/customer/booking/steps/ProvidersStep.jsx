@@ -5,6 +5,7 @@ import { requestsApi } from '../../../../api/requestsApi'
 import { EmptyState } from '../../../../components/EmptyState/EmptyState'
 import { PriceBreakdown } from '../../../../components/PriceBreakdown/PriceBreakdown'
 import { Stars } from '../../../../components/RatingInput/RatingInput'
+import { Reveal } from '../../../../components/Reveal/Reveal'
 import { Skeleton } from '../../../../components/Skeleton/Skeleton'
 import { formatPKR, initials } from '../../../../utils/format'
 import { PROVIDER_VEHICLE_TYPES } from '../../../../utils/validators'
@@ -17,6 +18,10 @@ const vehicleLabel = (type) => PROVIDER_VEHICLE_TYPES.find((option) => option.va
 // The backend ranks up to 5 online providers within 15 km by ROAD ETA
 // (OSRM, or a straight-line estimate if OSRM is down) and prices each one
 // with the PRICING_STRATEGY. Nothing is saved yet.
+// UI animations: the cards lift on hover / tap, a gradient border runs
+// around them and their icon bounces (hm-card-hover, _motion.scss).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export function ProvidersStep({ state, dispatch, vehicle }) {
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
@@ -131,10 +136,10 @@ export function ProvidersStep({ state, dispatch, vehicle }) {
           <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" /> Refresh
         </button>
       </div>
-      <fieldset className={styles.providers}>
+      <Reveal as="fieldset" className={styles.providers} stagger>
         <legend className="visually-hidden">Choose a provider</legend>
         {providers.map((provider, index) => (
-          <label key={provider.providerId} className={styles.provider}>
+          <label key={provider.providerId} className={`hm-card-hover ${styles.provider}`}>
             <input
               type="radio"
               name="provider"
@@ -191,7 +196,7 @@ export function ProvidersStep({ state, dispatch, vehicle }) {
             </details>
           </label>
         ))}
-      </fieldset>
+      </Reveal>
     </>
   )
 }

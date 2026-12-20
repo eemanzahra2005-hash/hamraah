@@ -94,7 +94,14 @@ export default function ApprovalsPage() {
         subtitle="Check each petrol pump, workshop and provider before they can work. Rejected applicants see your reason."
       />
 
-      <div className="d-flex flex-wrap gap-2" role="tablist" aria-label="Kind of application">
+      {/* UI animations: tabs with a sliding underline (.hm-tabs in _motion.scss).
+          React only tells the CSS which tab is active and how many there are. */}
+      <div
+        className="hm-tabs align-self-start"
+        role="tablist"
+        aria-label="Kind of application"
+        style={{ '--hm-tab-index': TABS.findIndex((item) => item.value === tab), '--hm-tab-count': TABS.length }}
+      >
         {TABS.map((item) => {
           const count = item.value === 'partners' ? pending?.partners : pending?.providers
           return (
@@ -103,15 +110,15 @@ export default function ApprovalsPage() {
               type="button"
               role="tab"
               aria-selected={tab === item.value}
-              className={`btn ${tab === item.value ? 'btn-primary' : 'btn-outline-primary'}`}
+              className="hm-tab"
               onClick={() => {
                 setSelectedId(null)
                 update({ tab: item.value === 'partners' ? '' : item.value })
               }}
             >
-              <i className={`bi ${item.icon} me-1`} aria-hidden="true" />
+              <i className={`bi ${item.icon}`} aria-hidden="true" />
               {item.label}
-              {count > 0 && <span className="badge text-bg-warning ms-2">{count}</span>}
+              {count > 0 && <span className="badge text-bg-warning ms-1">{count}</span>}
             </button>
           )
         })}
@@ -167,7 +174,7 @@ export default function ApprovalsPage() {
                 <button
                   key={row.id}
                   type="button"
-                  className={`${styles.listButton} ${selected?.id === row.id ? styles.listButtonActive : ''}`}
+                  className={`hm-card-hover hm-card-row ${styles.listButton} ${selected?.id === row.id ? styles.listButtonActive : ''}`}
                   onClick={() => setSelectedId(row.id)}
                   aria-pressed={selected?.id === row.id}
                 >

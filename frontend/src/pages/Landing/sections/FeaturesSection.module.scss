@@ -27,6 +27,8 @@
   font-size: 1.0625rem;
 }
 
+// UI animations: lift, border, glow and the icon bounce come from the shared
+// .hm-card-hover; here the icon tile also fills with its colour on hover
 .card {
   --tone: var(--bs-primary);
   padding: var(--hm-space-3);
@@ -34,7 +36,6 @@
   &:hover .icon {
     background: var(--tone);
     color: #fff;
-    transform: rotate(-6deg);
   }
 }
 
@@ -54,9 +55,8 @@
   background: color-mix(in srgb, var(--tone) 12%, transparent);
   font-size: 1.375rem;
   transition:
-    background-color 0.25s ease,
-    color 0.25s ease,
-    transform 0.25s ease;
+    background-color var(--hm-duration) ease,
+    color var(--hm-duration) ease;
 }
 
 .name {

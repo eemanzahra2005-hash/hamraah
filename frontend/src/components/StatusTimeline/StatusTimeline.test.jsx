@@ -65,6 +65,20 @@ describe('StatusTimeline', () => {
     expect(items()[2]).toHaveAttribute('aria-current', 'step')
   })
 
+  // UI animations: the pulsing ring (.hm-ping, a global class, so it can be
+  // checked) is only on the step happening now, and is hidden from readers
+  it('only the running step has the pulsing ring; a finished request has none', () => {
+    const { unmount } = render(<StatusTimeline history={history} status="ON_THE_WAY" />)
+    const rings = document.querySelectorAll('.hm-ping')
+    expect(rings).toHaveLength(1)
+    expect(items()[3]).toContainElement(rings[0])
+    expect(rings[0]).toHaveAttribute('aria-hidden', 'true')
+    unmount()
+
+    render(<StatusTimeline status="COMPLETED" />)
+    expect(document.querySelectorAll('.hm-ping')).toHaveLength(0)
+  })
+
   it('without history (track page), the steps before the current one count as done', () => {
     render(<StatusTimeline status="ARRIVED" />)
     expect(items()).toHaveLength(7)

@@ -4,6 +4,7 @@ import { getErrorMessage } from '../../../api/errors'
 import { warningLightsApi } from '../../../api/warningLightsApi'
 import { LoadingButton } from '../../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../../components/PageHeader/PageHeader'
+import { Reveal } from '../../../components/Reveal/Reveal'
 import { Skeleton } from '../../../components/Skeleton/Skeleton'
 import { DETECTOR_STATE, MAX_PHOTO_MB, SEVERITY } from '../../../config/warningLights'
 import { plural } from '../../../utils/format'
@@ -24,6 +25,8 @@ const IDLE = { status: 'idle', progress: 0, result: null, error: null }
 //   scan:    POST /warning-lights/scan    (photo -> lights)
 //   guide:   GET  /warning-lights/guide   (works even without the model)
 //   history: GET  /warning-lights/scans
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function WarningLightsPage() {
   const [detector, setDetector] = useState({ status: 'loading', message: '', classes: [], knownLights: null })
   const [detectorAttempt, setDetectorAttempt] = useState(0)
@@ -167,7 +170,7 @@ export default function WarningLightsPage() {
         </section>
       )}
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-7">
           <section className={`card ${pageStyles.section}`} aria-labelledby="wl-photo-title">
             <div className={pageStyles.sectionHeader}>
@@ -338,7 +341,7 @@ export default function WarningLightsPage() {
             </div>
           </section>
         </div>
-      </div>
+      </Reveal>
 
       <section className="card" aria-labelledby="wl-guide-title">
         <div className={pageStyles.sectionHeader}>

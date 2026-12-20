@@ -5,6 +5,7 @@ import { adminApi } from '../../api/adminApi'
 import { SOCKET_EVENTS } from '../../api/socket'
 import { BarChart, BarList } from '../../components/BarChart/BarChart'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
@@ -30,6 +31,8 @@ const POLL_MS = 30_000 // fallback if a socket event was missed
 // LIVE: the backend sends "request:status" to the admins room (Day 11) and
 // "sos:new" / "sos:resolved" (Day 6); the page also JOINS the room of every
 // running job, so "provider:location" moves the providers on the map.
+// UI animations: KPI cards, charts and the map fade up one after another
+// (<Reveal stagger>); KPI cards and the open-request rows react on hover.
 export default function DashboardPage() {
   const toast = useToast()
   const { socket, connected } = useSocket()
@@ -202,7 +205,7 @@ export default function DashboardPage() {
       </section>
 
       {/* ---------- KPI cards ---------- */}
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <Kpi to="/admin/users">
           <StatCard
             icon="bi-people-fill"
@@ -288,10 +291,10 @@ export default function DashboardPage() {
             loading={loadingStats}
           />
         </Kpi>
-      </div>
+      </Reveal>
 
       {/* ---------- Charts ---------- */}
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-xl-6">
           <Panel title="Requests per day" icon="bi-bar-chart-fill" note="Last 7 days, by booking date">
             {loadingDash ? (
@@ -356,10 +359,10 @@ export default function DashboardPage() {
             )}
           </Panel>
         </div>
-      </div>
+      </Reveal>
 
       {/* ---------- Live map ---------- */}
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-xl-8">
           <Panel
             title="Live map"
@@ -431,7 +434,7 @@ export default function DashboardPage() {
                 {liveData.map((row) => (
                   <div
                     key={row.id}
-                    className={`${styles.listButton} ${selectedId === row.id ? styles.listButtonActive : ''}`}
+                    className={`hm-card-hover hm-card-row ${styles.listButton} ${selectedId === row.id ? styles.listButtonActive : ''}`}
                   >
                     <button
                       type="button"
@@ -463,7 +466,7 @@ export default function DashboardPage() {
             )}
           </section>
         </div>
-      </div>
+      </Reveal>
     </div>
   )
 }

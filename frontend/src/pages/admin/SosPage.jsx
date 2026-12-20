@@ -33,6 +33,8 @@ const FILTERS = [
 //   reloads. A 30 s poll (visible tab only) covers a dropped socket.
 // - PATCH /api/admin/sos/:id/resolve { note? } closes it; the customer gets
 //   a notification with the note. 409 = another admin resolved it first.
+// UI animations: the cards lift on hover / tap, a gradient border runs
+// around them and their icon bounces (hm-card-hover, _motion.scss).
 export default function SosPage() {
   const toast = useToast()
   const { connected } = useSocket()
@@ -160,7 +162,7 @@ export default function SosPage() {
               {alerts.map((alert) => (
                 <article
                   key={alert.id}
-                  className={`card ${styles.sosCard} ${alert.status === 'RESOLVED' ? styles.sosResolved : ''} ${
+                  className={`card hm-card-hover ${styles.sosCard} ${alert.status === 'RESOLVED' ? styles.sosResolved : ''} ${
                     fresh.includes(alert.id) ? styles.newFlash : ''
                   } ${alert.id === selectedId ? styles.listButtonActive : ''}`}
                 >

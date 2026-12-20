@@ -312,15 +312,36 @@
 }
 
 // ---------- Tabs on the Details step ----------
+// UI animations: a segmented control with a SLIDING pill. Both tabs are
+// equally wide (grid 1fr 1fr), so the pill (::before) only has to move by
+// its own width: translateX(index x 100%). --hm-tab-index comes from React.
 .tabs {
-  display: inline-flex;
+  --hm-tab-index: 0;
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
   padding: 0.25rem;
   border-radius: var(--hm-radius);
   background: var(--hm-surface-muted);
   border: 1px solid var(--hm-border);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0.25rem;
+    bottom: 0.25rem;
+    left: 0.25rem;
+    width: calc(50% - 0.25rem);
+    border-radius: 0.5rem;
+    background: var(--hm-surface);
+    box-shadow: var(--hm-shadow-sm);
+    transform: translateX(calc(var(--hm-tab-index) * 100%));
+    transition: transform var(--hm-duration) var(--hm-ease-out);
+  }
 }
 
 .tab {
+  position: relative; // above the sliding pill
   padding: 0.375rem 1rem;
   border: 0;
   border-radius: 0.5rem;
@@ -328,12 +349,11 @@
   color: var(--hm-muted);
   font-size: 0.875rem;
   font-weight: 600;
+  transition: color var(--hm-duration-fast) ease;
 }
 
 .tabActive {
-  background: var(--hm-surface);
   color: var(--hm-heading);
-  box-shadow: var(--hm-shadow-sm);
 }
 
 // ---------- Litres slider ----------

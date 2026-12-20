@@ -1,5 +1,6 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import { EmptyState } from '../../../../components/EmptyState/EmptyState'
+import { Reveal } from '../../../../components/Reveal/Reveal'
 import { Skeleton } from '../../../../components/Skeleton/Skeleton'
 import { serviceStyle } from '../../../../config/services'
 import { formatPKR } from '../../../../utils/format'
@@ -8,6 +9,10 @@ import styles from '../Booking.module.scss'
 
 // Step 2: which service. Names, descriptions and fees come live from
 // GET /api/service-types (an admin can change a fee without a new frontend).
+// UI animations: the cards lift on hover / tap, a gradient border runs
+// around them and their icon bounces (hm-card-hover, _motion.scss).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export function ServiceStep({ state, dispatch, services, onRetry }) {
   if (services.status === 'loading') {
     return (
@@ -40,11 +45,11 @@ export function ServiceStep({ state, dispatch, services, onRetry }) {
     <>
       <fieldset>
         <legend className="visually-hidden">Service</legend>
-        <div className={shared.choices}>
+        <Reveal className={shared.choices} stagger>
           {services.items.map((service) => {
             const look = serviceStyle(service.code)
             return (
-              <label key={service.code} className={shared.choice}>
+              <label key={service.code} className={`hm-card-hover ${shared.choice}`}>
                 <input
                   type="radio"
                   name="service"
@@ -53,7 +58,7 @@ export function ServiceStep({ state, dispatch, services, onRetry }) {
                   checked={state.serviceCode === service.code}
                   onChange={() => dispatch({ type: 'SET_SERVICE', serviceCode: service.code })}
                 />
-                <span className={styles.serviceIcon} style={{ background: look.color }}>
+                <span className={`hm-card-icon ${styles.serviceIcon}`} style={{ background: look.color }}>
                   <i className={`bi ${look.icon}`} aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
@@ -66,7 +71,7 @@ export function ServiceStep({ state, dispatch, services, onRetry }) {
               </label>
             )
           })}
-        </div>
+        </Reveal>
       </fieldset>
       {state.errors.serviceCode && <div className="text-danger small">{state.errors.serviceCode}</div>}
     </>

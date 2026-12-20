@@ -1,12 +1,15 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 
+// UI animations: the backdrop fades in and the dialog scales in with a
+// small spring (shared keyframes from _motion.scss; global(...) tells CSS
+// Modules not to rename them)
 .backdrop {
   backdrop-filter: blur(4px); // CSS filter: blurs the page behind the dialog
-  animation: fade 0.2s ease;
+  animation: global(hm-fade-in) var(--hm-duration) ease;
 }
 
 .dialog {
-  animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: global(hm-scale-in) 0.35s var(--hm-ease-spring);
 }
 
 .header {
@@ -22,18 +25,5 @@
 
   > * {
     margin: 0;
-  }
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.98);
   }
 }

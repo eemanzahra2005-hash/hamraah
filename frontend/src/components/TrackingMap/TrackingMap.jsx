@@ -36,11 +36,12 @@ const customerIcon = L.divIcon({
 })
 
 // The provider's marker: a royal-blue disc with the vehicle icon, a sky
-// pulse ring, and a small arrow (data-heading) that turns with the heading
+// pulse ring (UI animations: two rings, one second apart, like a radar),
+// and a small arrow (data-heading) that turns with the heading
 const providerIconFor = (vehicleType) =>
   L.divIcon({
     className: styles.provider,
-    html: `<span class="${styles.pulse}"></span><span class="${styles.heading}" data-heading hidden><span></span></span><span class="${styles.disc}"><i class="bi ${VEHICLE_ICONS[vehicleType] ?? 'bi-geo-alt-fill'}"></i></span>`,
+    html: `<span class="${styles.pulse}"></span><span class="${styles.pulse} ${styles.pulseLate}"></span><span class="${styles.heading}" data-heading hidden><span></span></span><span class="${styles.disc}"><i class="bi ${VEHICLE_ICONS[vehicleType] ?? 'bi-geo-alt-fill'}"></i></span>`,
     iconSize: [48, 48],
     iconAnchor: [24, 24], // the centre of the disc sits on the point
   })

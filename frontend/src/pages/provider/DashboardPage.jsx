@@ -5,6 +5,7 @@ import { providerApi } from '../../api/providerApi'
 import { SOCKET_EVENTS } from '../../api/socket'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { Stars } from '../../components/RatingInput/RatingInput'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { SkeletonText } from '../../components/Skeleton/Skeleton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
@@ -39,6 +40,8 @@ function locationText(location) {
 // - the job running now, or "waiting for offers"
 // - the weather where the provider is, and the newest reviews
 // While online, ProviderProvider sends the GPS position every 5 s.
+// UI animations: KPI cards and panels fade up one after another
+// (<Reveal stagger>); KPI and current-job cards lift on hover.
 export default function DashboardPage() {
   const { profile, isOnline, toggling, setOnline, stats, activeJob, location } = useProvider()
   const [today, setToday] = useState(null) // GET /providers/me/earnings?period=today
@@ -135,7 +138,7 @@ export default function DashboardPage() {
 
       <WeatherAlerts point={weatherPoint} placeLabel={location.position ? 'your location' : 'your area'} />
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-6 col-xl-3">
           <StatCard
             icon="bi-check2-circle"
@@ -179,9 +182,9 @@ export default function DashboardPage() {
             loading={!stats}
           />
         </div>
-      </div>
+      </Reveal>
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-7">
           <CurrentJob activeJob={activeJob} isOnline={isOnline} loading={!stats} />
         </div>
@@ -220,7 +223,7 @@ export default function DashboardPage() {
             )}
           </section>
         </div>
-      </div>
+      </Reveal>
     </div>
   )
 }
@@ -238,11 +241,11 @@ function CurrentJob({ activeJob, isOnline, loading }) {
     const style = serviceStyle(activeJob.service.code)
     return (
       <section
-        className={`card ${dashboard.activeCard} ${styles.currentJob}`}
+        className={`card hm-card-hover ${dashboard.activeCard} ${styles.currentJob}`}
         aria-label="Current job"
         aria-live="polite"
       >
-        <span className={dashboard.activeIcon} aria-hidden="true">
+        <span className={`hm-card-icon ${dashboard.activeIcon}`} aria-hidden="true">
           <i className={`bi ${style.icon}`} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-grow-1">

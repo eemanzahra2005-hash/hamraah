@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { getErrorMessage } from '../../api/errors'
 import { partnersApi } from '../../api/partnersApi'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
@@ -39,6 +40,8 @@ function teamNumbers(providers) {
 //   GET /partners/me/earnings?period=today
 // The live part (team + running jobs) refreshes every 30 s while the tab
 // is visible; "Refresh" reloads everything.
+// UI animations: KPI cards and the two job panels fade up one after another
+// (<Reveal stagger>); the KPI cards lift on hover (StatCard).
 export default function DashboardPage() {
   const { business } = usePartner() // approved: PartnerApprovalGate checked it
   const [reload, setReload] = useState(0)
@@ -145,7 +148,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-6 col-xl-3">
           <StatCard
             icon="bi-people-fill"
@@ -193,9 +196,9 @@ export default function DashboardPage() {
             loading={liveLoading}
           />
         </div>
-      </div>
+      </Reveal>
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-6">
           <JobsPanel
             title="Running now"
@@ -230,7 +233,7 @@ export default function DashboardPage() {
             }}
           />
         </div>
-      </div>
+      </Reveal>
     </div>
   )
 }
@@ -274,7 +277,7 @@ function JobsPanel({ title, badge, jobs, loading, error, onRetry, empty }) {
         ) : (
           <ul className={dashboard.list}>
             {jobs.map((job) => (
-              <li key={job.id}>
+              <li key={job.id} className="hm-card-hover hm-card-row">
                 <span className="icon-tile">
                   <i className={`bi ${serviceStyle(job.service.code).icon}`} aria-hidden="true" />
                 </span>

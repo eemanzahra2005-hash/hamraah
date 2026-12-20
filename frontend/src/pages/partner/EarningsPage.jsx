@@ -6,6 +6,7 @@ import { partnersApi } from '../../api/partnersApi'
 import { BarChart } from '../../components/BarChart/BarChart'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { StatCard } from '../../components/StatCard/StatCard'
 import { usePartner } from '../../hooks/usePartner'
@@ -25,6 +26,8 @@ const PERIODS = [
 //   fuel sales            -> the pump (no commission on fuel)
 //   service amount        -> Hamraah's commission + the riders' share
 // with a stacked bar per day and one line per provider.
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function EarningsPage() {
   const { business } = usePartner()
   const [params, setParams] = useSearchParams()
@@ -91,7 +94,7 @@ export default function EarningsPage() {
         </div>
       ) : (
         <>
-          <div className="row g-3">
+          <Reveal className="row g-3" stagger>
             <div className="col-6 col-xl-3">
               <StatCard
                 icon="bi-check2-circle"
@@ -131,9 +134,9 @@ export default function EarningsPage() {
                 loading={loading}
               />
             </div>
-          </div>
+          </Reveal>
 
-          <div className="row g-3">
+          <Reveal className="row g-3" stagger>
             <div className="col-lg-7">
               <section className={`card ${shared.section}`} aria-labelledby="earn-daily">
                 <div className={shared.sectionHeader}>
@@ -181,7 +184,7 @@ export default function EarningsPage() {
                 </div>
               </section>
             </div>
-          </div>
+          </Reveal>
 
           <section className={`card ${shared.section}`} aria-labelledby="earn-providers">
             <div className={shared.sectionHeader}>

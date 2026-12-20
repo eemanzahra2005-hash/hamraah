@@ -7,6 +7,7 @@ import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { Stars } from '../../components/RatingInput/RatingInput'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
 import { serviceStyle } from '../../config/services'
 import { usePartner } from '../../hooks/usePartner'
@@ -32,6 +33,10 @@ const vehicleLabel = (value) => PROVIDER_VEHICLE_TYPES.find((type) => type.value
 // (no CNIC or documents here: only the admin sees those).
 // "Remove" = PATCH /api/partners/me/providers/:id/remove: they stop working
 // for the business and go offline; their old jobs stay in the history.
+// UI animations: the cards lift on hover / tap, a gradient border runs
+// around them and their icon bounces (hm-card-hover, _motion.scss).
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function ProvidersPage() {
   const toast = useToast()
   const { business } = usePartner()
@@ -106,7 +111,7 @@ export default function ProvidersPage() {
         ))}
       </div>
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-xl-9">
           <section className="card overflow-hidden" aria-busy={loading} aria-live="polite">
             {!loading && list.error ? (
@@ -165,7 +170,7 @@ export default function ProvidersPage() {
                 {/* Phones: one card per provider */}
                 <ul className={`${styles.cardList} p-3 d-md-none`}>
                   {shown.map((provider) => (
-                    <li key={provider.id} className={styles.providerCard}>
+                    <li key={provider.id} className={`hm-card-hover ${styles.providerCard}`}>
                       <div className={styles.providerHead}>
                         <span className={styles.avatar} aria-hidden="true">
                           {initials(provider.user.name)}
@@ -282,7 +287,7 @@ export default function ProvidersPage() {
         <div className="col-xl-3">
           <HowToJoin isPump={business.type === 'PETROL_PUMP'} businessName={business.businessName} />
         </div>
-      </div>
+      </Reveal>
 
       <ConfirmModal
         show={Boolean(removing)}

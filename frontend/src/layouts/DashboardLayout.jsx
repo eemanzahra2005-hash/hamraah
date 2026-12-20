@@ -6,6 +6,7 @@ import { BottomNav } from '../components/BottomNav/BottomNav'
 import { ErrorBoundary } from '../components/ErrorBoundary/ErrorBoundary'
 import { PageError } from '../components/ErrorBoundary/PageError'
 import { Footer } from '../components/Footer/Footer'
+import { PageTransition } from '../components/PageTransition/PageTransition'
 import { Sidebar } from '../components/Sidebar/Sidebar'
 import { Topbar } from '../components/Topbar/Topbar'
 import { bottomNavItems, pageTitle } from '../config/navigation'
@@ -24,6 +25,7 @@ import styles from './DashboardLayout.module.scss'
 // bottom of the screen on phones (BottomNav).
 // Day 13: the browser tab title follows the page (useDocumentTitle), and an
 // ErrorBoundary around the page keeps the sidebar working if a page crashes.
+// UI animations: PageTransition fades + slides each new page in.
 export function DashboardLayout() {
   const { user, role } = useSelector(selectAuth)
   // Phones: is the sidebar drawer open? (Sidebar closes it when a link is clicked)
@@ -53,7 +55,9 @@ export function DashboardLayout() {
           <main className={styles.content} id="main-content">
             {/* resetKey: opening another page clears a previous crash */}
             <ErrorBoundary resetKey={pathname} fallback={(props) => <PageError {...props} />}>
-              <Outlet />
+              <PageTransition>
+                <Outlet />
+              </PageTransition>
             </ErrorBoundary>
           </main>
           <Footer variant="compact" />

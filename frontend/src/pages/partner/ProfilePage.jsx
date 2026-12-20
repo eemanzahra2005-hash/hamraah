@@ -5,6 +5,7 @@ import { getErrorMessage, getFieldErrors } from '../../api/errors'
 import { partnersApi } from '../../api/partnersApi'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
+import { Reveal } from '../../components/Reveal/Reveal'
 import { usePartner } from '../../hooks/usePartner'
 import { useToast } from '../../hooks/useToast'
 import { formatDateTime } from '../../utils/format'
@@ -31,6 +32,8 @@ const fullBody = (form) => ({ ...detailsBody(form), ...locationBody(form), ...se
 // changed) and the document (view it, or replace it). Open in every status,
 // so a pending or rejected business can fix things here too. The owner's
 // own name, phone and password are on /partner/account.
+// UI animations: <Reveal stagger> fades the cards and sections up one after
+// another when they scroll into view (useInView hook).
 export default function ProfilePage() {
   const { business, loading, error, setBusiness } = usePartner()
   if (loading || error) {
@@ -107,7 +110,7 @@ function ProfileForm({ business, setBusiness }) {
 
       {status !== 'APPROVED' && <PartnerStatusCard compact />}
 
-      <div className="row g-3">
+      <Reveal className="row g-3" stagger>
         <div className="col-lg-8">
           <form className="d-flex flex-column gap-3" onSubmit={save} noValidate aria-label="Business details">
             <section className={`card ${shared.section}`} aria-labelledby="profile-details">
@@ -218,7 +221,7 @@ function ProfileForm({ business, setBusiness }) {
             </div>
           </section>
         </aside>
-      </div>
+      </Reveal>
     </div>
   )
 }

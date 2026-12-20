@@ -40,12 +40,12 @@ React 19 SPA / PWA  ──REST (axios, JWT)──▶  NestJS API  ──TypeORM�
 | Topic | Where (file paths) |
 |---|---|
 | HTML5, semantic markup | `frontend/index.html` (meta, Open Graph), landmarks in `frontend/src/layouts/`, skip link in `frontend/src/App.jsx` |
-| CSS3, Flexbox, Grid, animation | `frontend/src/styles/main.scss`, `pages/Landing/sections/HowItWorks.module.scss` (`::before`, counters), `components/StatusTimeline/StatusTimeline.module.scss` |
+| CSS3, Flexbox, Grid, animation | `frontend/src/styles/main.scss`, `frontend/src/styles/_motion.scss` (transitions, `@keyframes`, `conic-gradient` + `mask` + `@property` card border, reduced motion), `pages/Landing/sections/HowItWorks.module.scss` (`::before`, counters), `components/StatusTimeline/StatusTimeline.module.scss` |
 | Sass, Bootstrap, CSS Modules | `frontend/src/styles/_variables.scss` (own Bootstrap colours), every `*.module.scss` |
 | Responsive design, dark mode | Bootstrap grid + media queries, phone drawer and bottom tab bar; `context/ThemeProvider.jsx` |
 | JavaScript ES6+ | modules, async/await, `AbortController`, `FormData`, Canvas (scan boxes), Geolocation, Web Speech API (`hooks/useSpeechRecognition.js`) |
 | React components, props, state | `frontend/src/components/`, `frontend/src/pages/` |
-| Hooks | built-in hooks everywhere; `useReducer` in `pages/customer/booking/bookingReducer.js`; 16 custom hooks in `frontend/src/hooks/` |
+| Hooks | built-in hooks everywhere; `useReducer` in `pages/customer/booking/bookingReducer.js`; 20 custom hooks in `frontend/src/hooks/` |
 | Context API | `frontend/src/context/` (Theme, Toast, Socket, Provider, Partner) |
 | Redux Toolkit | `frontend/src/app/store.js`, slices in `frontend/src/features/` |
 | React Router | `frontend/src/routes/AppRoutes.jsx`, `ProtectedRoute.jsx`, `RoleRoute.jsx`, `GuestRoute.jsx` |
@@ -113,7 +113,9 @@ Order of one request in Nest: **middleware → guards → interceptors (before) 
 - **Hooks**: `useState`, `useEffect` (with `AbortController` clean-up), `useReducer` (booking wizard),
   `useRef`, `useMemo`, `useCallback`, `useId`, `useSyncExternalStore`. Custom hooks: `useRequestTracking`
   (joins the socket room of a request), `useWatchPosition` and `useLocationSync` (provider GPS), `useCountdown`
-  (45-second offer ring), `useDebounce`, `useSpeechRecognition`, `useInstallPrompt`, `useOnlineStatus`.
+  (45-second offer ring), `useDebounce`, `useSpeechRecognition`, `useInstallPrompt`, `useOnlineStatus`, and for
+  the animations `useInView` (IntersectionObserver), `useCountUp` (requestAnimationFrame), `useReducedMotion`
+  (`useSyncExternalStore` over `matchMedia`) and `useSlidingIndicator` (measures in `useLayoutEffect`).
 - **axios** (`frontend/src/api/axios.js`): adds the access token; on a 401 it refreshes once and replays the
   waiting requests (a queue), so many requests at the same moment cause only one refresh.
 
@@ -272,3 +274,15 @@ service container. A broken change shows a red badge at once.
 **Why PostgreSQL?**
 The data is relational (users, providers, requests, payments). We need transactions and row locks for money and
 job status, and JSONB for flexible parts like the price lines and the receipt check.
+
+**How do the card animations work, and why only `transform` and `opacity`?**
+One shared class, `.hm-card-hover` in `frontend/src/styles/_motion.scss`. On hover, tap (`:active`) or keyboard
+focus the card moves up 8 px and grows to 1.02; a `::before` with a `conic-gradient` is cut to a 2 px ring with
+`mask`, and its angle (`@property --hm-border-angle`) turns, so a blue → sky line runs around the edge. The browser
+can move and fade a finished layer on the GPU; changing `top`, `width` or `box-shadow` would make it measure or
+repaint the page on every frame and stutter on a phone.
+
+**What about users who get sick from motion?**
+`@media (prefers-reduced-motion: reduce)` turns the lift, the running border, the pings and the shine off, and
+shows every revealed element at once; `useReducedMotion()` makes the count-up show the final number and skips the
+theme cross-fade. Lighthouse mobile stayed 90+ (median 96) after two fixes found with a performance trace.

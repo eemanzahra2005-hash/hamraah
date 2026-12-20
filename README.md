@@ -194,7 +194,7 @@ All demo people, businesses, phone numbers and plates are made up.
 | Backend unit tests | `cd backend && npm test` | 494 tests in 49 files |
 | Backend end-to-end tests | `cd backend && npm run test:e2e` | 69 tests on the real app and the `hamraah_test` database |
 | Backend API tests | Postman / Newman, `backend/postman/` | 274 requests, 421 assertions |
-| Frontend tests | `cd frontend && npm test` | 36 tests (Vitest + React Testing Library) |
+| Frontend tests | `cd frontend && npm test` | 44 tests in 7 files (Vitest + React Testing Library), 36 on Day 15 + 8 for the UI animations |
 | ML service tests | `cd ml-service && pytest` | 27 tests |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 warnings |
 | Accessibility | axe-core on 39 pages, light and dark, at 360 / 768 / 1280 px | 0 violations, no sideways scroll |
@@ -210,11 +210,12 @@ day with the exact files.
 |---|---|---|
 | HTML5 and semantic markup | `<header>`, `<nav>`, `<main>`, `<aside>`, landmarks on every page, a skip link, labelled forms, `frontend/index.html` meta and Open Graph tags | 7-13 |
 | CSS3: Flexbox, Grid, variables, pseudo-elements, filters, animation | `frontend/src/styles/main.scss` (`--hm-*` theme variables), `HowItWorks.module.scss` (`::before` / `::after`, counters), `Hero.module.scss` (filters), `StatusTimeline.module.scss`, `@keyframes` with `prefers-reduced-motion` | 7-13 |
+| CSS3 transitions and animations (UI update) | `frontend/src/styles/_motion.scss`: card hover lift with an animated `conic-gradient` border (`::before` + `mask` + `@property`), scroll reveal with a Sass `@for` stagger, `:hover` / `:active` / `:focus-visible` / `:has()`, `prefers-reduced-motion`; route fade, count-up, sliding sidebar and tabs, pulses (see the frontend README, *UI animations*) | after 15 |
 | Sass, Bootstrap 5, CSS Modules | `frontend/src/styles/_variables.scss` (custom Bootstrap build), every `*.module.scss` | 7-13 |
 | Responsive design and dark mode | Bootstrap grid + media queries, sidebar drawer and bottom tab bar on phones; light / dark theme from `ThemeProvider` (checked at 360, 768, 1280 px) | 7-13 |
 | JavaScript ES6+ | modules, async / await, destructuring, `AbortController`, `FormData`, Canvas, Geolocation, Web Speech API | 7-12 |
 | React components, props, state, events | `frontend/src/components/*`, `pages/*` | 7-12 |
-| React hooks and custom hooks | `useState`, `useEffect`, `useReducer` (booking wizard), `useRef`, `useMemo`, `useCallback`, `useSyncExternalStore`; custom hooks in `frontend/src/hooks/` (`useDebounce`, `useRequestTracking`, `useWatchPosition`, `useDocumentTitle`, `useInstallPrompt`, …) | 7-13 |
+| React hooks and custom hooks | `useState`, `useEffect`, `useReducer` (booking wizard), `useRef`, `useMemo`, `useCallback`, `useSyncExternalStore`; custom hooks in `frontend/src/hooks/` (`useDebounce`, `useRequestTracking`, `useWatchPosition`, `useDocumentTitle`, `useInstallPrompt`, `useInView`, `useCountUp`, …) | 7-13 |
 | Context API | `ThemeProvider`, `ToastProvider`, `SocketProvider`, `ProviderProvider`, `PartnerProvider` | 7-11 |
 | Redux Toolkit | `frontend/src/app/store.js`, `features/*` slices with `createAsyncThunk` | 7-8 |
 | React Router | `frontend/src/routes/AppRoutes.jsx`, `ProtectedRoute`, `RoleRoute`, `GuestRoute`, nested layouts, lazy portals | 7-13 |

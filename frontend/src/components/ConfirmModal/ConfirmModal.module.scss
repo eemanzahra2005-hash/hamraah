@@ -3,12 +3,13 @@
 .backdrop {
   // CSS filter on what is BEHIND the backdrop: the page gets blurred
   backdrop-filter: blur(4px);
-  animation: fade 0.2s ease;
+  // UI animations: shared keyframes (_motion.scss), same as every modal
+  animation: global(hm-fade-in) var(--hm-duration) ease;
 }
 
 .dialog {
   max-width: 400px;
-  animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: global(hm-scale-in) 0.35s var(--hm-ease-spring);
 }
 
 .icon {
@@ -35,17 +36,4 @@
 .success {
   color: var(--bs-success);
   background: rgba(22, 163, 74, 0.12);
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.97);
-  }
 }

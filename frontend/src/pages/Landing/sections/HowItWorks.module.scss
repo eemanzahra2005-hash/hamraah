@@ -119,11 +119,7 @@
   gap: var(--hm-space-2);
   align-items: flex-start;
   padding: var(--hm-space-3);
-
-  &:hover {
-    transform: translateX(4px);
-    border-color: rgba(37, 99, 235, 0.35);
-  }
+  // UI animations: the hover effect is the shared .hm-card-hover
 
   @media (max-width: 575.98px) {
     flex-direction: column;

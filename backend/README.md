@@ -99,7 +99,7 @@ Error: Invalid settings in backend/.env:
   - JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different
 ```
 
-## API at a glance (all 99 routes)
+## API at a glance (all 100 routes)
 
 Every route, grouped by NestJS module, in the order of a booking. This list was generated from the compiled controllers' decorator metadata (`@Public`, `@Roles`, `@RequireApproved`), so it matches what the guards really check. The sections after it give the details, the bodies and the error cases.
 
@@ -142,6 +142,7 @@ Every route, grouped by NestJS module, in the order of a booking. This list was 
 | PATCH | `/api/users/me` | Logged in | Update my name, phone or city |
 | PATCH | `/api/users/me/password` | Logged in | Change my password (old password required) |
 | GET | `/api/users` | ADMIN | All users, with filters and pagination |
+| GET | `/api/users/:id` | ADMIN | One user (tables round: the user drawer's deep link) |
 | PATCH | `/api/users/:id/status` | ADMIN | Activate or deactivate a user |
 | GET | `/api/users/me/emergency-contacts` | Logged in | My emergency contacts (at most 3), used by the SOS |
 | POST | `/api/users/me/emergency-contacts` | Logged in | Add an emergency contact |
@@ -325,7 +326,8 @@ Register body: `name`, `email`, `phone` (`03XXXXXXXXX`; dashes and spaces are re
 | GET | `/api/users/me` | Logged in | My profile |
 | PATCH | `/api/users/me` | Logged in | Update `name`, `phone`, `city`. Sending `role`, `email` or `password` returns **400**. |
 | PATCH | `/api/users/me/password` | Logged in | Body `{ oldPassword, newPassword }`. Also logs out other devices. |
-| GET | `/api/users?role=&search=&page=&limit=` | **ADMIN** | Paginated list (`limit` at most 100). `search` matches name, email or phone. |
+| GET | `/api/users?role=&search=&page=&limit=` | **ADMIN** | Paginated list (`limit` at most 100). `search` matches name, email or phone. Tables round: `&sort=createdAt\|name\|email\|role&order=asc\|desc`, and `counts` per role. |
+| GET | `/api/users/:id` | **ADMIN** | Tables round: one user (no password, no refresh token). **400** for an id that is not a UUID (`ParseUUIDPipe`), **404** when there is no such user. Declared after `GET /users/me`, so "me" never reaches it. |
 | PATCH | `/api/users/:id/status` | **ADMIN** | Body `{ isActive }`. A deactivated user is blocked on their next request. |
 
 ### Vehicles (Day 2, CUSTOMER only)
@@ -892,6 +894,51 @@ POST /api/warning-lights/scan  (image)
 - 9 digit classes (`0`–`9`, without `5`): the dataset also labels the numbers of the speedometer. They are listed in `ignoredClasses` at the top of the JSON, and `WarningLightsService` drops those boxes **before** matching, so they are never saved, drawn or explained; `GET /status` leaves them out of `classes` too. A photo with only digits on it answers "no warning lights found".
 - A unit test reads `../ml-service/models/classes.json` and fails if a class is neither ignored nor matched, so the next training run cannot silently bring back "Unknown light" cards.
 
+### Professional tables (UI round)
+
+The frontend's lists became professional tables, with sortable columns, status chips that show live counts, and a
+drawer that can open any row from a link. The backend part:
+
+**Sorting with a whitelist.** Every list takes `?sort=&order=asc|desc`. `SortedPaginationQueryDto` adds `order`,
+and each list's DTO adds `sort` with `@IsIn([...])`. A column that is not on the list is a **400**
+(`sort must be one of: …`), and the name is then mapped to SQL on the server (`REQUEST_SORT_SQL` in
+`requests.service.ts`). The text of `?sort=` never reaches the SQL, so it cannot be used for SQL injection.
+
+| List | `sort` values |
+|---|---|
+| Requests (`/admin/requests`, `/requests/my`, `/providers/me/jobs`, `/partners/me/requests`) | `createdAt` (default), `status` (in the flow order: PostgreSQL sorts an enum in its declared order), `price` (`COALESCE(finalPrice, priceEstimate)`: what the customer really pays), `service`, `customer`, `provider` |
+| Users (`/users`) | `createdAt`, `name`, `email`, `role` |
+
+Ties are broken by the newest first and then the id, so a row never shows up on two pages.
+
+**Faceted counts.** Every page of results now has `counts` next to `data` and `meta`, for example
+`{ SEARCHING: 3, COMPLETED: 41, …, all: 74 }`. `countBy()` in `src/common/list-tools.ts` clones the query
+**before** the chip's own `WHERE` is added and runs `GROUP BY` with `COUNT(DISTINCT id)`. So the counts follow the
+search, the service and the dates, but not the status itself. Choosing "Completed" does not turn every other chip
+into 0. Each list counts its own column:
+
+| List | Counted by |
+|---|---|
+| Requests and jobs | status (every `RequestStatus`, 0 when none) |
+| Users | role |
+| Approvals (`/admin/partners`, `/admin/providers`) | approval status |
+| SOS (`/admin/sos`) | open / resolved |
+| Reviews (`/admin/reviews`) | stars, 1 to 5 |
+
+**Paging.** The request lists page with `offset` / `limit`, not TypeORM's `skip` / `take`. The list query only joins
+many-to-one relations, so one SQL row is one request. `skip` / `take` would wrap the query in a `SELECT DISTINCT id`
+sub-query that cannot `ORDER BY` an expression such as `COALESCE(…)`.
+
+**Search by short number.** The request search also matches the customer's and provider's names, and the start of
+the id: `#1B9D6BCD`, as shown in the tables, finds the request.
+
+**`GET /api/users/:id` (admin).** It opens the user drawer from a link (`/admin/users?id=…`) when that user is not
+on the current page.
+
+**Live lists for partners.** `request:status` also goes to the partner owner's own room when the job belongs to a
+business (`LiveUpdatesService`). This lets the partner's Jobs list update live like the others, and a new booking
+already reaches the `admins` room.
+
 ### Error format
 
 Every error has the same JSON shape, made by the global `AllExceptionsFilter`:
@@ -1082,13 +1129,13 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `npm run seed` | Build, then seed demo data (idempotent) |
 | `npm run seed:demo` | Day 14: `npm run seed` plus the viva data in `data/showcase.json` (idempotent). `-- --reset` empties the database first (refused when `NODE_ENV=production`); stop the API before using it |
 | `npm run build` | Compile to `dist/` |
-| `npm test` | 494 unit tests (no database, no internet) |
-| `npm run test:e2e` | Day 6: 69 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11, 5 from Day 12, 1 from Day 12B, 5 from Day 13, 2 from Day 14) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL). Day 12: a small fake ML service is started inside the test, so Python is not needed |
+| `npm test` | 517 unit tests (no database, no internet) |
+| `npm run test:e2e` | Day 6: 78 end-to-end tests (31 up to Day 8, 9 from Day 9, 7 from Day 10, 9 from Day 11, 5 from Day 12, 1 from Day 12B, 5 from Day 13, 2 from Day 14, 1 from the 3D charts round, 8 from the tables round) with supertest on the **`hamraah_test`** database, which they empty and re-seed (needs PostgreSQL). Day 12: a small fake ML service is started inside the test, so Python is not needed |
 | `npm run lint` / `npm run format` | oxlint / Prettier |
 
 ## Tests
 
-`npm test` runs **502** unit tests in 50 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12, 15 from Day 12B, 18 from Day 13, 12 from Day 14, 8 from the 3D charts round). No database and no internet are needed. `npm run test:e2e` runs 70 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
+`npm test` runs **517** unit tests in 52 files with jest mocks (61 up to Day 3, 63 from Day 4, 76 from Day 5, 112 from Day 6, 50 from Day 9, 11 from Day 10, 20 from Day 11, 56 from Day 12, 15 from Day 12B, 18 from Day 13, 12 from Day 14, 8 from the 3D charts round, 8 from the voice booking fix, 7 from the tables round). No database and no internet are needed. `npm run test:e2e` runs 78 more against a real database (see [End-to-end tests](#end-to-end-tests-day-6)).
 
 | File | What it checks |
 |---|---|
@@ -1148,6 +1195,8 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | `src/config/env.validation.spec.ts` | Day 13 **startup check of `.env`**: a valid `.env` passes unchanged; every missing required setting is listed in one error; ports must be whole numbers from 1 to 65535; `NODE_ENV`, `ROUTING_PROVIDER` and `DEMO_MODE` must be one of their choices; `ML_SERVICE_URL` is empty or an http(s) URL; a CORS entry with a path is refused; the two JWT secrets must differ; `production` refuses short or `change_me` secrets; an empty `DB_PASSWORD=` is allowed, a missing one is not |
 | `src/config/cors-origins.spec.ts` | Day 13: `CORS_ORIGINS` split on commas, spaces and trailing slashes removed, duplicates dropped, the default when empty; `isValidOrigin()` refuses paths, other protocols and text that is not a URL |
 | `src/database/seed-rules.spec.ts` | Day 14 **demo seed rules**: `stepsUpTo()` cuts the status steps after the wanted status (and after the step a cancel happened in), refuses an unknown status or a cancel without `cancelledAfter`; the OTP counts as checked only from IN_PROGRESS; `demoId()` gives the same UUID for the same name (so a second run adds nothing) and different ones for different names; `momentToDate()` turns "3 days ago at 14:30" (Pakistan time) or "25 minutes ago" into a date |
+| `src/common/list-tools.spec.ts` | Tables round: `toCounts()` turns `GROUP BY` rows into numbers (missing keys are 0, star ratings become text keys, a NULL group is skipped, `all` is the sum); `sortSpec()` maps a whitelisted key to its SQL and `asc`/`desc` to `ASC`/`DESC`, and falls back to newest first |
+| `src/notifications/live-updates.service.spec.ts` | Tables round: a status change also reaches the partner owner's room when the job belongs to a business, and no extra room for an independent provider |
 | `src/common/filters/all-exceptions.filter.spec.ts` | Day 13 **error answers**: an unexpected error is a 500 with a generic message and **no stack**; a 4xx keeps its message; our own 500 shows its message in development but not in `production`; a 503 (detector offline) keeps its friendly text |
 
 ### End-to-end tests (Day 6)
@@ -1178,8 +1227,9 @@ The 3 Day 4 requests that were completed also got payments (cash, wallet, card) 
 | 12. Warning-light detector (Day 12) | A fake ML service (`node:http`, a random free port) stands in for Python, so the real `HttpMlService` is used. Status MODEL_NOT_TRAINED, **403** for a provider; the guide has 14 lights; `ParseFilePipe`: **400** for no photo, for a text file named `.png` and for a photo over 5 MB, **403** for a provider (the fake service never receives these); not trained → **503** and nothing saved; trained → **201** with COOLANT_TEMPERATURE (STOP_NOW) first, LOW_FUEL second, the fake digit box "7" dropped (Day 12B), MECHANIC / OVERHEATING suggested, the rules' explanation; the customer's history has the scan, another customer's is empty |
 | 14. Demo data (Day 14) | `seedShowcase()` runs twice on top of the e2e data: the row counts of 10 tables do not change the second time (idempotent); it adds 5 customers, 10 requests in 7 statuses, 3 SOS alerts and 3 scans. Through the API: the admin sees Zainab's OPEN SOS and receipts that are MATCH, MISMATCH and UNREADABLE; the public tracking link `demo-zainab-mechanic-on-the-way` shows the provider's position; Ayesha's scans include a battery and a tyre light |
 | 13. Hardening (Day 13) | helmet headers on `/api/health` (CSP, `X-Frame-Options`, `nosniff`, no `X-Powered-By`); a real PDF in `/uploads` may be shown in the frontend's `<iframe>` (`Cross-Origin-Resource-Policy: cross-origin`, CSP `frame-ancestors` with the `CORS_ORIGINS`); CORS answers the allowed origin and not an unknown one, and a preflight gets **204**; **400** "property role should not exist" when a customer tries to make themselves ADMIN; an error body has exactly `statusCode`, `message`, `path`, `timestamp` |
+| 15. Sortable lists and filter counts (tables round) | `counts` has one number per status, they add up to the total, and the status filter leaves them alone; `sort=price` ascending and descending, and two pages never share a row; `sort=status` follows the life cycle, `sort=service` the name, and the default is newest first; an unknown `sort` or `order` is **400**; search finds a request by its short number (`#1B9D6BCD`) and by the customer's name; the customer's list takes `?from=&to=` and sends counts; users (per role), approvals, reviews (per star) and SOS (open / resolved) send their own counts, and `GET /users/:id` gives the admin a user, **403** for a customer and **400** for a non-UUID; the provider's and the partner's job lists sort and count too |
 
-All 69 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
+All 78 pass (about 1-2 minutes; the OCR and the 2-second demo tick take most of it).
 
 ## Demo data for the viva (Day 14)
 
@@ -1232,9 +1282,9 @@ bookings on all 7 days and all 5 services in the mix).
 
 ## Postman
 
-Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **274 requests in 22 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, from Day 10 **Provider portal**, and from Day 11 **Partner and admin portals** (22: job filters, daily earnings, business services, settings with a quote at the new fuel price, service prices, dashboard, live list, admin cancel, reviews), from Day 12 **Warning lights** (7), and from Day 13 **Security** (4: helmet headers, CORS for the frontend and for an unknown site, and the 400 for an extra `role` field). Day 11 also changed three older requests on purpose: a PENDING partner now gets **200** on `GET /partners/me` (its status screen) and **403** on `/partners/me/providers`, and the rider's partner gets the invoice (**200**).
+Import `postman/Hamraah.postman_collection.json` and (Day 6) the environment `postman/Hamraah.postman_environment.json` into Postman, and choose the **Hamraah (local)** environment. The collection has **285 requests in 23 folders**: **Auth**, **Users**, **Vehicles**, **Emergency Contacts**, from Day 3 **Partners**, **Providers** and **Admin**, from Day 4 **Requests**, from Day 5 **Wallet**, **Payments**, **Reviews**, **Leaderboard**, **Invoices** and **Notifications**, from Day 6 **Weather**, **SOS** and **AI**, from Day 9 **Live tracking**, from Day 10 **Provider portal**, and from Day 11 **Partner and admin portals** (22: job filters, daily earnings, business services, settings with a quote at the new fuel price, service prices, dashboard, live list, admin cancel, reviews), from Day 12 **Warning lights** (7), from Day 13 **Security** (4: helmet headers, CORS for the frontend and for an unknown site, and the 400 for an extra `role` field), and from the tables round **Tables (UI round)** (11: counts per status that ignore the status filter, sort by price, the 400 for an unknown sort column, search by the short `#ID`, the customer's list with dates and sort, users per role sorted by name, `GET /users/:id`, approval / SOS / star counts). Day 11 also changed three older requests on purpose: a PENDING partner now gets **200** on `GET /partners/me` (its status screen) and **403** on `/partners/me/providers`, and the rider's partner gets the invoice (**200**).
 
-**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (Day 12, with the ML service running) had **270 requests, 412 assertions, 0 failures, 0 skipped**:
+**Run the whole flow (Day 6):** start the API and run `npm run seed`, then **Run collection** with all folders in order. The folders depend on each other (tokens and ids are saved in collection variables), so run them all, top to bottom. The latest full run (tables round, against a test API on port 4100 with `--env-var baseUrl=http://localhost:4100/api`) had **285 requests, 445 assertions, 0 failures**:
 
 ```bash
 npx newman run postman/Hamraah.postman_collection.json -e postman/Hamraah.postman_environment.json --working-dir postman
@@ -1282,7 +1332,8 @@ backend/
     ├── app.module.ts         # Root module: ConfigModule, TypeORM, Throttler, global guards/filter
     ├── app.controller.ts     # GET /api/health
     ├── common/
-    │   ├── dto/              # PaginationQueryDto (page, limit)
+    │   ├── dto/              # PaginationQueryDto (page, limit); tables round: SortedPaginationQueryDto (+ order), Paginated.counts
+    │   ├── list-tools.ts     # Tables round: countBy / toCounts (faceted counts), sortSpec (whitelisted ORDER BY)
     │   ├── filters/          # AllExceptionsFilter: { statusCode, message, path, timestamp }
     │   ├── middleware/       # LoggerMiddleware
     │   ├── validation.ts     # Shared regexes (phone, password, plate, CNIC) and @Transform helpers
@@ -1617,6 +1668,19 @@ Day 13 hardened the API. No route or table changed, so the frontend needed nothi
 | TypeORM | one `manager.transaction()` per part (users, jobs, payments), reusing `seedServiceRequests()` / `seedPaymentsAndReviews()` |
 | Dates and time zones | `daysAgo` + a Pakistan time, or `minutesAgo` for today, relative to the seed run |
 | Testing | 8 unit tests with the real JSON files, 1 e2e test (idempotent + the admin dashboard API) |
+
+## Course outline coverage (professional tables round)
+
+| Course topic | Where it is used |
+|---|---|
+| DTOs with inheritance and validation | `PaginationQueryDto` → `SortedPaginationQueryDto` (`order`) → `QueryRequestsDto` (`sort`, `@IsIn(REQUEST_SORTS)`) → `QueryJobsDto` → `QueryAdminRequestsDto`; `QueryUsersDto` (`USER_SORTS`) |
+| Security: whitelisting input that becomes SQL | `?sort=` is checked by `@IsIn` (400) and then looked up in `REQUEST_SORT_SQL`, so the text of the request never reaches the `ORDER BY` |
+| TypeORM QueryBuilder | `clone()`, `select` / `addSelect`, `groupBy`, `getRawMany` (faceted counts), `orderBy(…, 'NULLS LAST')` + tie-breakers, `offset` / `limit` vs `skip` / `take` |
+| SQL | `GROUP BY`, `COUNT(DISTINCT …)`, `COALESCE`, enum order, `LIKE 'prefix%'` on the id cast to text (short-number search), `ILIKE` for names |
+| Generic TypeScript | `countBy<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, …)`, `Paginated<T>` with `counts?: Record<string, number>` |
+| Controllers, pipes, route order | `GET /users/:id` with `ParseUUIDPipe`, declared after `GET /users/me` |
+| Real-time (Socket.io rooms) | `LiveUpdatesService.requestStatusChanged()` adds the partner owner's `user:<id>` room |
+| Testing | 7 unit tests (`list-tools.spec.ts`, `live-updates.service.spec.ts`), 8 e2e tests (section 15), 11 Postman requests (folder *Tables (UI round)*) |
 
 ## Course outline coverage (full backend)
 

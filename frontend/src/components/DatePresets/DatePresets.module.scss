@@ -1,0 +1,75 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.presets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.preset {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--hm-border);
+  border-radius: 0.5rem;
+  background: var(--hm-surface);
+  color: var(--hm-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    color var(--hm-duration-fast) ease,
+    border-color var(--hm-duration-fast) ease,
+    transform var(--hm-duration-fast) var(--hm-ease-out);
+
+  &:hover {
+    color: var(--hm-heading);
+    border-color: rgba(37, 99, 235, 0.45);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--hm-primary);
+    outline-offset: 1px;
+  }
+}
+
+.active,
+.active:hover {
+  border-color: var(--bs-primary);
+  background: var(--bs-primary-bg-subtle);
+  color: var(--hm-primary-strong);
+}
+
+.range {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  animation: range-in 0.25s var(--hm-ease-out);
+
+  input {
+    width: 9.5rem;
+  }
+}
+
+@keyframes range-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .range {
+    animation: none;
+  }
+}

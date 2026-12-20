@@ -202,6 +202,22 @@
     {
       "key": "frontendOrigin",
       "value": "http://localhost:5173"
+    },
+    {
+      "key": "tableRequestId",
+      "value": ""
+    },
+    {
+      "key": "tableShortId",
+      "value": ""
+    },
+    {
+      "key": "tableCompleted",
+      "value": ""
+    },
+    {
+      "key": "tableUserId",
+      "value": ""
     }
   ],
   "item": [
@@ -14349,6 +14365,673 @@
               }
             },
             "description": "The global ValidationPipe has whitelist + forbidNonWhitelisted: a field that is not in UpdateProfileDto is refused with 400, so nobody can give themselves a new role. Error answers always have exactly statusCode, message, path and timestamp."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tables (UI round)",
+      "description": "Sortable lists (?sort=&order=) and the per-filter counts behind the chips of the professional tables.",
+      "item": [
+        {
+          "name": "Admin: requests with a count per status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('counts has every status and all = the total', function () {",
+                  "    const body = pm.response.json();",
+                  "    ['REQUESTED', 'SEARCHING', 'ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'all'].forEach(function (key) {",
+                  "        pm.expect(body.counts).to.have.property(key);",
+                  "    });",
+                  "    pm.expect(body.counts.all).to.eql(body.meta.total);",
+                  "    pm.collectionVariables.set('tableCompleted', body.counts.COMPLETED);",
+                  "    if (body.data.length) {",
+                  "        pm.collectionVariables.set('tableRequestId', body.data[0].id);",
+                  "        pm.collectionVariables.set('tableShortId', body.data[0].id.slice(0, 8).toUpperCase());",
+                  "    }",
+                  "});",
+                  "pm.test('counts: the numbers add up to \"all\", and \"all\" is the total without the chip filter', function () {",
+                  "    const body = pm.response.json();",
+                  "    const sum = Object.entries(body.counts).filter(([key]) => key !== 'all').reduce((total, [, value]) => total + value, 0);",
+                  "    pm.expect(body.counts.all).to.eql(sum);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/requests?page=1&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "requests"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "UI round \"professional tables\": every list answer also has `counts`, the number of rows per status for the SAME search and other filters (the filter chips show them: \"Searching 3 · Completed 41\")."
+          }
+        },
+        {
+          "name": "Admin: completed requests (the counts stay the same)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('the chip filter does not change its own counts (faceted counts)', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.counts.COMPLETED).to.eql(Number(pm.collectionVariables.get('tableCompleted')));",
+                  "    pm.expect(body.meta.total).to.eql(body.counts.COMPLETED);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/requests?status=COMPLETED&page=1&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "requests"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "COMPLETED"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Picking a status filters the rows but not the counts, so the other chips keep their numbers."
+          }
+        },
+        {
+          "name": "Admin: requests sorted by price, cheapest first",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('prices go up (final price, else the estimate)', function () {",
+                  "    const prices = pm.response.json().data.map(function (row) { return Number(row.finalPrice !== null ? row.finalPrice : row.priceEstimate); });",
+                  "    for (let i = 1; i < prices.length; i++) pm.expect(prices[i]).to.be.at.least(prices[i - 1]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/requests?sort=price&order=asc&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "requests"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "price"
+                },
+                {
+                  "key": "order",
+                  "value": "asc"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "?sort= is one of createdAt, status, price, service, customer, provider; ?order= asc or desc. price = COALESCE(finalPrice, priceEstimate)."
+          }
+        },
+        {
+          "name": "Admin: unknown sort column (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('only whitelisted columns can reach ORDER BY', function () {",
+                  "    pm.expect(JSON.stringify(pm.response.json().message)).to.include('sort must be one of');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/requests?sort=otpCode",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "requests"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "otpCode"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "ORDER BY cannot use a bound parameter, so ?sort= is checked against a whitelist (@IsIn) before it reaches the SQL."
+          }
+        },
+        {
+          "name": "Admin: find a request by its short number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('#1B9D6BCD (the number on invoices) finds the request', function () {",
+                  "    const ids = pm.response.json().data.map(function (row) { return row.id; });",
+                  "    pm.expect(ids).to.include(pm.collectionVariables.get('tableRequestId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/requests?search=%23{{tableShortId}}&page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "requests"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "%23{{tableShortId}}"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The search box also matches the start of the request id (CAST(request.id AS TEXT) LIKE '1b9d6bcd%') and the customer or provider name (used by the Ctrl+K command palette)."
+          }
+        },
+        {
+          "name": "Customer: my requests since January, most expensive first",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('dates work on my own list now, with counts', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.counts.all).to.eql(body.meta.total);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/requests/my?from=2026-01-01&sort=price&order=desc&page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "requests",
+                "my"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "sort",
+                  "value": "price"
+                },
+                {
+                  "key": "order",
+                  "value": "desc"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reqCustomerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "GET /requests/my takes the job filters (service, from, to) since the UI round: the date presets Today / 7 days / 30 days."
+          }
+        },
+        {
+          "name": "Admin: users with a count per role, by name",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('one count per role', function () {",
+                  "    const body = pm.response.json();",
+                  "    ['CUSTOMER', 'PROVIDER', 'PARTNER', 'ADMIN'].forEach(function (role) { pm.expect(body.counts).to.have.property(role); });",
+                  "    pm.expect(body.counts.all).to.eql(body.meta.total);",
+                  "    if (body.data.length) pm.collectionVariables.set('tableUserId', body.data[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users?sort=name&order=asc&page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "name"
+                },
+                {
+                  "key": "order",
+                  "value": "asc"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Users can be sorted by createdAt, name, email or role."
+          }
+        },
+        {
+          "name": "Admin: one user by id (drawer deep link)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('the user, without the password hash', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get('tableUserId'));",
+                  "    pm.expect(body).to.not.have.property('passwordHash');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{tableUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{tableUserId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "GET /users/:id (ADMIN): the users table opens /admin/users?id=... in a drawer, also when that user is not on the current page."
+          }
+        },
+        {
+          "name": "Admin: pending providers with approval counts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Pending / Approved / Rejected counts', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.meta.total).to.eql(body.counts.PENDING);",
+                  "});",
+                  "pm.test('counts: the numbers add up to \"all\", and \"all\" is the total without the chip filter', function () {",
+                  "    const body = pm.response.json();",
+                  "    const sum = Object.entries(body.counts).filter(([key]) => key !== 'all').reduce((total, [, value]) => total + value, 0);",
+                  "    pm.expect(body.counts.all).to.eql(sum);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/providers?status=PENDING&page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "providers"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PENDING"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "A provider with three services is still counted once (COUNT(DISTINCT provider.id))."
+          }
+        },
+        {
+          "name": "Admin: open SOS with open / resolved counts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('OPEN + RESOLVED = all', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.meta.total).to.eql(body.counts.OPEN);",
+                  "    pm.expect(body.counts.all).to.eql(body.counts.OPEN + body.counts.RESOLVED);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/sos?status=OPEN&page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "sos"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "OPEN"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The SOS centre chips: Open, Resolved, All."
+          }
+        },
+        {
+          "name": "Admin: 5-star reviews with a count per star",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('counts 1 to 5', function () {",
+                  "    const body = pm.response.json();",
+                  "    ['1', '2', '3', '4', '5'].forEach(function (star) { pm.expect(body.counts).to.have.property(star); });",
+                  "    pm.expect(body.meta.total).to.eql(body.counts['5']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reviews?rating=5&page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reviews"
+              ],
+              "query": [
+                {
+                  "key": "rating",
+                  "value": "5"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The star chips of the reviews table."
           }
         }
       ]

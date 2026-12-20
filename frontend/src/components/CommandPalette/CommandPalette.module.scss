@@ -1,0 +1,279 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// The Ctrl+K palette: a glassy panel near the top of the window over a
+// blurred page. It appears with opacity + a small scale/rise (transform).
+
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 1060; // above drawers (1045) and Bootstrap modals (1055)
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 1rem 1rem;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 31, 58, 0.38);
+  backdrop-filter: blur(6px);
+  animation: fade-in 0.2s ease both;
+}
+
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(40rem, 100%);
+  max-height: min(34rem, 76vh);
+  border: 1px solid var(--hm-border);
+  border-radius: 1rem;
+  background: var(--hm-surface);
+  box-shadow:
+    0 24px 64px -12px rgba(11, 31, 58, 0.45),
+    0 0 0 1px rgba(37, 99, 235, 0.06);
+  overflow: hidden;
+  animation: panel-in 0.26s var(--hm-ease-out) both;
+}
+
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--hm-border);
+}
+
+.searchIcon {
+  color: var(--hm-primary);
+  font-size: 1.05rem;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 3.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--hm-heading);
+  font-size: 1.0625rem;
+  outline: none;
+
+  &::placeholder {
+    color: var(--hm-muted);
+  }
+}
+
+.spinner {
+  color: var(--hm-primary);
+}
+
+// scoped to the panel: a bare kbd {} in a CSS module would style every
+// <kbd> of the app
+.panel kbd {
+  display: inline-block;
+  min-width: 1.4rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--hm-border);
+  border-bottom-width: 2px;
+  border-radius: 0.375rem;
+  background: var(--hm-body-bg, transparent);
+  color: var(--hm-muted);
+  font-family: inherit;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.escKey {
+  flex: none;
+}
+
+.list {
+  flex: 1;
+  padding: 0.375rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.group + .group {
+  margin-top: 0.25rem;
+}
+
+.groupTitle {
+  padding: 0.5rem 0.75rem 0.25rem;
+  color: var(--hm-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.875rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.625rem;
+  color: var(--hm-heading);
+  cursor: pointer;
+  animation: option-in 0.22s var(--hm-ease-out) backwards;
+
+  &[aria-selected='true'] {
+    background: rgba(37, 99, 235, 0.09);
+
+    .enter {
+      opacity: 1;
+      transform: none;
+    }
+
+    // the accent bar of the tables, here too
+    &::before {
+      transform: scaleY(1);
+    }
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0.5rem;
+    bottom: 0.5rem;
+    left: 0;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: linear-gradient(180deg, var(--hm-primary), #0ea5e9);
+    transform: scaleY(0);
+    transition: transform var(--hm-duration-fast) var(--hm-ease-out);
+  }
+}
+
+.optionIcon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--hm-primary);
+  font-size: 1.05rem;
+}
+
+.optionText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.optionLabel {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.optionSub {
+  overflow: hidden;
+  color: var(--hm-muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.optionHint {
+  flex: none;
+  color: var(--hm-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.enter {
+  flex: none;
+  color: var(--hm-primary);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity var(--hm-duration-fast) ease,
+    transform var(--hm-duration-fast) var(--hm-ease-out);
+}
+
+.mark {
+  padding: 0;
+  background: none;
+  color: var(--hm-primary);
+}
+
+.none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--hm-muted);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--hm-border);
+  color: var(--hm-muted);
+  font-size: 0.75rem;
+
+  kbd + kbd {
+    margin-left: 0.2rem;
+  }
+}
+
+.status {
+  margin-left: auto;
+}
+
+@media (max-width: 575.98px) {
+  .root {
+    padding-top: 1rem;
+  }
+
+  .footer > span:not(.status) {
+    display: none; // no keyboard hints on a phone
+  }
+
+  .optionHint {
+    display: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+}
+
+@keyframes option-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .panel,
+  .option {
+    animation: none;
+  }
+
+  .option::before,
+  .enter {
+    transition: none;
+  }
+}

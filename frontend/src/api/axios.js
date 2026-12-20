@@ -1,5 +1,6 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import axios from 'axios'
+import { progress } from './progress'
 import { tokenStorage } from './tokenStorage'
 
 // Base URL of the NestJS API, from .env (VITE_API_URL=http://localhost:4000/api)
@@ -33,14 +34,35 @@ export function setSessionExpiredHandler(handler) {
 // ---------------------------------------------------------------------------
 // REQUEST interceptor: runs before every request leaves the browser.
 // Adds "Authorization: Bearer <accessToken>" when we have a token.
+// UI round "professional tables": a GET also starts the top progress bar
+// (api/progress.js), unless the caller passed { silent: true } (a live
+// refresh) or the user did nothing in the last 2 s (a background poll). axios keeps unknown config keys,
+// so `silent` and `hmDone` travel with the request to the response side.
 // ---------------------------------------------------------------------------
 api.interceptors.request.use((config) => {
   const token = tokenStorage.getAccessToken()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
+  if (config.method === 'get' && !config.silent && progress.wanted()) {
+    config.hmDone = progress.start()
+  }
   return config
 })
+
+// Registered BEFORE the refresh interceptor below, so it runs first: the
+// bar's counter goes down for every answer, success or error (a 401 that is
+// retried after a refresh starts its own count in the request interceptor)
+api.interceptors.response.use(
+  (response) => {
+    response.config?.hmDone?.()
+    return response
+  },
+  (error) => {
+    error.config?.hmDone?.()
+    return Promise.reject(error)
+  },
+)
 
 // ---------------------------------------------------------------------------
 // Refreshing the access token, with a QUEUE for parallel requests.

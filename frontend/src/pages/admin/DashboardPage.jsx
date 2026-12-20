@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
 import { VideoBackground } from '../../components/VideoBackground/VideoBackground'
 import { serviceStyle } from '../../config/services'
 import { VIDEOS } from '../../config/videos'
+import { useKeyedFetch } from '../../hooks/useKeyedFetch'
 import { useSocket, useSocketEvent } from '../../hooks/useSocket'
 import { useToast } from '../../hooks/useToast'
 import { formatNumber, formatPKR, pktDayLabel, plural, shortId } from '../../utils/format'
@@ -19,7 +20,6 @@ import shared from '../customer/Customer.module.scss'
 import dash from '../dashboards/Dashboard.module.scss'
 import styles from './Admin.module.scss'
 import { VEHICLE_ICON } from './adminConfig'
-import { useKeyedFetch } from './adminHooks'
 
 // Leaflet is only downloaded when the dashboard is opened (React.lazy)
 const OverviewMap = lazy(() => import('../../components/OverviewMap/OverviewMap'))
@@ -38,10 +38,13 @@ const POLL_MS = 30_000 // fallback if a socket event was missed
 export default function DashboardPage() {
   const toast = useToast()
   const { socket, connected } = useSocket()
-  const stats = useKeyedFetch('stats', (signal) => adminApi.stats(signal))
-  const dashboard = useKeyedFetch('dashboard', (signal) => adminApi.dashboard(signal))
-  const live = useKeyedFetch('live', (signal) => adminApi.liveRequests(signal))
-  const sos = useKeyedFetch('sos', (signal) => adminApi.sos({ status: 'OPEN', limit: 20 }, signal))
+  // UI round "professional tables": the fetchers pass `options` on, so the
+  // live updates and the 30 s poll below can refresh SILENTLY (no top
+  // progress bar every 30 s); the first load still shows it
+  const stats = useKeyedFetch('stats', (signal, options) => adminApi.stats(signal, options))
+  const dashboard = useKeyedFetch('dashboard', (signal, options) => adminApi.dashboard(signal, options))
+  const live = useKeyedFetch('live', (signal, options) => adminApi.liveRequests(signal, options))
+  const sos = useKeyedFetch('sos', (signal, options) => adminApi.sos({ status: 'OPEN', limit: 20 }, signal, options))
   const [positions, setPositions] = useState({}) // requestId -> { lat, lng } from the socket
   const [selectedId, setSelectedId] = useState(null)
 
@@ -52,10 +55,10 @@ export default function DashboardPage() {
   const liveData = useMemo(() => live.data ?? live.previous ?? [], [live.data, live.previous])
   const openSos = useMemo(() => (sos.data ?? sos.previous)?.data ?? [], [sos.data, sos.previous])
 
-  const { reload: reloadStats } = stats
-  const { reload: reloadDashboard } = dashboard
-  const { reload: reloadLive } = live
-  const { reload: reloadSos } = sos
+  const { refresh: reloadStats } = stats
+  const { refresh: reloadDashboard } = dashboard
+  const { refresh: reloadLive } = live
+  const { refresh: reloadSos } = sos
   const reloadAll = useCallback(() => {
     reloadStats()
     reloadDashboard()

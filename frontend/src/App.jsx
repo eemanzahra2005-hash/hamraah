@@ -6,6 +6,7 @@ import { tokenStorage } from './api/tokenStorage'
 import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary'
 import { OfflineBanner } from './components/OfflineBanner/OfflineBanner'
 import { PwaPrompts } from './components/PwaPrompts/PwaPrompts'
+import { TopProgress } from './components/TopProgress/TopProgress'
 import { fetchMe } from './features/auth/authSlice'
 import ServerError from './pages/ServerError/ServerError'
 import { AppRoutes } from './routes/AppRoutes'
@@ -21,6 +22,8 @@ import { hideBootScreen } from './utils/bootScreen'
 //    PWA prompts (install, "new version available").
 // 5. Logo + sidebar animations: after the first paint, the start-up screen
 //    of index.html (the logo drawing itself) fades out into the app.
+// 6. UI round "professional tables": the thin progress bar at the top of
+//    the window (page changes and data loading), for every page.
 export default function App() {
   const dispatch = useDispatch()
   const { pathname } = useLocation()
@@ -49,6 +52,7 @@ export default function App() {
       >
         Skip to content
       </a>
+      <TopProgress />
       <OfflineBanner />
       <PwaPrompts />
       <ErrorBoundary resetKey={pathname} fallback={({ error }) => <ServerError error={error} />}>

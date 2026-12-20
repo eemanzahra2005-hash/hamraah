@@ -1,6 +1,7 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { lockScroll } from '../../utils/scrollLock'
 import styles from './Modal.module.scss'
 
 // General dialog for forms and results (add vehicle, top-up, SOS help...).
@@ -27,10 +28,10 @@ export function Modal({ show, title, icon, onClose, busy = false, size, footer, 
     first?.focus()
     const onKey = (event) => event.key === 'Escape' && !latest.current.busy && latest.current.onClose()
     document.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
+    const unlock = lockScroll() // UI round: counted, works with the drawer under it
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
+      unlock()
     }
   }, [show])
 

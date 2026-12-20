@@ -1,0 +1,35 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  // the colour comes from the name (Avatar.jsx); a light top edge and a
+  // darker bottom make it look slightly round (no image needed)
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.12)), var(--hm-avatar-bg, var(--bs-primary));
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 0 2px var(--hm-surface);
+  user-select: none;
+}
+
+.sm {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.6875rem;
+}
+
+.md {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 0.8125rem;
+}
+
+.lg {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 1.125rem;
+}

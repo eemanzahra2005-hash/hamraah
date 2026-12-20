@@ -1,0 +1,139 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.chips {
+  position: relative; // the pill is placed inside this row
+  display: flex;
+  gap: 0.375rem;
+  max-width: 100%;
+  overflow-x: auto; // phones: the chips scroll sideways
+  padding: 0.25rem;
+  border: 1px solid var(--hm-border);
+  border-radius: 999px;
+  background: var(--hm-surface);
+  scrollbar-width: none;
+  align-self: flex-start;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+// The sliding pill: left/top 0, moved with transform by useFlipIndicator.
+// transform-origin left: the FLIP scaleX grows from its left edge.
+.indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--bs-primary), #1d4ed8);
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.6);
+  transform-origin: left center;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chip {
+  position: relative; // above the pill
+  z-index: 1;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--hm-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color var(--hm-duration-fast) ease;
+
+  &:hover {
+    color: var(--hm-heading);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--hm-primary);
+    outline-offset: 1px;
+  }
+}
+
+.active,
+.active:hover {
+  color: #fff;
+}
+
+.count {
+  min-width: 1.5rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: var(--hm-surface-muted);
+  color: var(--hm-heading);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  animation: count-pop 0.35s var(--hm-ease-spring);
+
+  .active & {
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+  }
+}
+
+.countPlaceholder {
+  width: 1.5rem;
+  height: 1rem;
+  border-radius: 999px;
+  background: var(--hm-skeleton-base);
+}
+
+.dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--bs-secondary);
+
+  &[data-tone='info'] {
+    background: var(--bs-info);
+  }
+
+  &[data-tone='primary'] {
+    background: var(--bs-primary);
+  }
+
+  &[data-tone='success'] {
+    background: var(--bs-success);
+  }
+
+  &[data-tone='danger'] {
+    background: var(--bs-danger);
+  }
+
+  &[data-tone='warning'] {
+    background: var(--bs-warning);
+  }
+
+  .active & {
+    background: #fff;
+  }
+}
+
+.small .chip {
+  padding: 0.3rem 0.625rem;
+  font-size: 0.75rem;
+}
+
+@keyframes count-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .count {
+    animation: none;
+  }
+}

@@ -190,13 +190,13 @@ All demo people, businesses, phone numbers and plates are made up.
 
 ## Tests and checks
 
-| Part | Command | Result (Day 15) |
+| Part | Command | Result (professional tables round) |
 |---|---|---|
 | Continuous integration | GitHub Actions, [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | backend, frontend and ml-service jobs on every push and pull request to `main` |
-| Backend unit tests | `cd backend && npm test` | 502 tests in 50 files (8 for the seed history of the 3D charts round) |
-| Backend end-to-end tests | `cd backend && npm run test:e2e` | 70 tests on the real app and the `hamraah_test` database |
-| Backend API tests | Postman / Newman, `backend/postman/` | 274 requests, 421 assertions |
-| Frontend tests | `cd frontend && npm test` | 75 tests in 13 files (Vitest + React Testing Library), 36 on Day 15 + 8 for the UI animations + 13 for the logo + sidebar animations + 11 for the 3D icons + 3D logo + 7 for the 3D charts |
+| Backend unit tests | `cd backend && npm test` | 517 tests in 52 files (8 for the seed history of the 3D charts round, 7 for the tables round) |
+| Backend end-to-end tests | `cd backend && npm run test:e2e` | 78 tests on the real app and the `hamraah_test` database |
+| Backend API tests | Postman / Newman, `backend/postman/` | 285 requests, 445 assertions |
+| Frontend tests | `cd frontend && npm test` | 175 tests in 27 files (Vitest + React Testing Library): 36 on Day 15, then the UI rounds (animations, logo, 3D icons, 3D charts, voice, maps, videos) and 35 for the professional tables |
 | ML service tests | `cd ml-service && pytest` | 27 tests |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 warnings |
 | Accessibility | axe-core on 39 pages, light and dark, at 360 / 768 / 1280 px | 0 violations, no sideways scroll |
@@ -227,7 +227,7 @@ day with the exact files.
 | Forms and validation | `utils/validators.js` (same rules as the backend DTOs), booking wizard `validateStep()` | 7-11 |
 | HTTP, REST, axios | `frontend/src/api/axios.js` (token header, refresh-on-401 queue), one API file per controller | 7-12 |
 | Node.js and TypeScript | the whole backend; Node `fs` for seed files, logs, uploads and invoices; `node:crypto` for OTP and share tokens | 1-6 |
-| NestJS modules, controllers, services, DI | `backend/src/*` (AppModule + 24 feature modules, 31 controllers, 99 routes under `/api`) | 1-12 |
+| NestJS modules, controllers, services, DI | `backend/src/*` (AppModule + 24 feature modules, 31 controllers, 100 routes under `/api`) | 1-12 |
 | Custom providers and injection tokens | `PRICING_STRATEGY`, `PAYMENT_GATEWAY`, `OCR_SERVICE`, `WEATHER_SERVICE` (`useClass`), `ROUTING_SERVICE`, `AI_PROVIDER`, `ML_SERVICE` (`useFactory`) | 2-12 |
 | DTOs, pipes and validation | global `ValidationPipe` (whitelist, forbidNonWhitelisted, transform), `ParseUUIDPipe`, `ParseFilePipe`, custom `ParseCoordinatePipe`, custom validator `@IsInServiceArea`, env validation `backend/src/config/env.validation.ts` | 1-13 |
 | Middleware | `LoggerMiddleware` (request log to `logs/app.log`), helmet security headers `backend/src/common/security-headers.ts` | 1, 13 |

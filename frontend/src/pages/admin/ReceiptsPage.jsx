@@ -3,26 +3,37 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api/adminApi'
 import { getErrorMessage } from '../../api/errors'
+import { Avatar } from '../../components/Avatar/Avatar'
 import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal'
+import { DataTable, RowLink } from '../../components/DataTable/DataTable'
 import { DocumentViewer } from '../../components/DocumentViewer/DocumentViewer'
+import { Drawer, DrawerSection } from '../../components/Drawer/Drawer'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
+import { FilterChips } from '../../components/FilterChips/FilterChips'
+import { ListToolbar, ListToolbarRow } from '../../components/ListToolbar/ListToolbar'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { Pagination } from '../../components/Pagination/Pagination'
+import { RelativeTime } from '../../components/RelativeTime/RelativeTime'
+import { ServiceIcon } from '../../components/ServiceIcon/ServiceIcon'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
+import { useKeyedFetch } from '../../hooks/useKeyedFetch'
+import { useListPage } from '../../hooks/useListPage'
 import { useToast } from '../../hooks/useToast'
-import { backendFileUrl, formatDateTime, formatNumber, formatPKR, shortId } from '../../utils/format'
-import shared from '../customer/Customer.module.scss'
+import { backendFileUrl, formatDateTime, formatPKR, shortId } from '../../utils/format'
 import styles from './Admin.module.scss'
 import { RECEIPT_BADGE } from './adminConfig'
-import { useKeyedFetch, useUrlFilters } from './adminHooks'
 
-const PAGE_SIZE = 10
 const NOTE = { min: 3, max: 300 } // ReviewReceiptDto.note: @Length(3, 300)
-const TABS = [
-  { value: 'UNREADABLE', label: 'Needs review' },
-  { value: 'MISMATCH', label: 'Mismatch' },
-  { value: 'MATCH', label: 'Match' },
+// ?receipt= is empty for the default tab ("Needs review" = UNREADABLE)
+const RESULT_CHIPS = [
+  { value: '', label: 'Needs review', countKey: 'UNREADABLE', dot: 'warning' },
+  { value: 'MISMATCH', label: 'Mismatch', dot: 'danger' },
+  { value: 'MATCH', label: 'Match', dot: 'success' },
 ]
+
+function fetchReceipts({ receipt, ...params }, signal, options) {
+  return adminApi.requests({ ...params, receipt: receipt || 'UNREADABLE' }, signal, options)
+}
 
 // Day 11: /admin/receipts. Day 5 reads the pump receipt of every fuel job
 // with OCR (Tesseract) and compares litres and amount with the order:
@@ -33,184 +44,189 @@ const TABS = [
 // PATCH /api/admin/requests/:id/receipt-check { status, note, litresRead?,
 // amountRead? } and only works on an UNREADABLE receipt (409 otherwise),
 // so MATCH and MISMATCH are shown read-only.
-// UI animations: each row of the queue reacts to hover / tap (hm-card-hover
-// hm-card-row: it slides right, a gradient border runs around it).
+// UI round "professional tables": result chips (counts from GET /admin/stats),
+// a sortable table, and the receipt in a side drawer (?id=).
 export default function ReceiptsPage() {
   const toast = useToast()
-  const { get, update, page } = useUrlFilters()
-  const tab = TABS.some((item) => item.value === get('receipt')) ? get('receipt') : 'UNREADABLE'
-  const selectedId = get('id')
+  const list = useListPage({
+    filters: ['receipt'],
+    sorts: ['createdAt', 'price', 'customer', 'provider'],
+    fetch: fetchReceipts,
+  })
+  const stats = useKeyedFetch('stats', (signal, options) => adminApi.stats(signal, options))
+  const counts = (stats.data ?? stats.previous)?.fuelReceipts
+  const receipt = list.values.receipt
 
-  const stats = useKeyedFetch('stats', (signal) => adminApi.stats(signal))
-  const list = useKeyedFetch(`${tab}|${page}`, (signal) =>
-    adminApi.requests({ receipt: tab, page, limit: PAGE_SIZE }, signal),
-  )
-  const detail = useKeyedFetch(selectedId || 'none', (signal) =>
-    selectedId ? adminApi.request(selectedId, signal) : Promise.resolve(null),
-  )
-  const shown = list.data ?? list.previous
-  const rows = shown?.data ?? []
-  const counts = stats.data?.fuelReceipts ?? stats.previous?.fuelReceipts
-
-  const select = (id) => update({ id, page })
-  const afterDecision = (status) => {
+  const afterDecision = (status, id) => {
     toast.success(
       status === 'MATCH' ? 'Marked as matching. Nothing more to do.' : "Flagged. The pump's owner has been told.",
       'Receipt reviewed',
     )
-    // The request left the "Needs review" list: show it where it is now
-    update({ receipt: status, id: selectedId })
-    stats.reload()
-    detail.reload()
+    // The request left "Needs review": show the list where it is now, drawer open
+    list.update({ receipt: status, id, page: '' })
+    stats.refresh()
   }
 
+  const columns = [
+    {
+      key: 'receipt',
+      label: 'Receipt',
+      sort: 'createdAt',
+      sortFirst: 'desc',
+      skeleton: 'media',
+      card: 'title',
+      render: (row) => (
+        <div className="d-flex align-items-center gap-2 min-w-0">
+          <ServiceIcon code={row.service.code} size={28} />
+          <div className="min-w-0">
+            <RowLink to={list.hrefFor(row.id)}>
+              Receipt <span className="font-monospace small">{shortId(row.id)}</span>
+            </RowLink>
+            <div className="small text-muted-hm text-truncate">
+              <RelativeTime iso={row.completedAt ?? row.createdAt} />
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'provider',
+      label: 'Rider',
+      sort: 'provider',
+      hideBelow: 'md',
+      render: (row) => (
+        <span className="d-inline-flex align-items-center gap-2 min-w-0">
+          <Avatar name={row.provider?.name ?? 'Rider'} size="sm" />
+          <span className="min-w-0">
+            <span className="d-block text-truncate">{row.provider?.name ?? 'Rider'}</span>
+            <span className="d-block small text-muted-hm text-truncate">{row.partner?.businessName ?? 'no pump'}</span>
+          </span>
+        </span>
+      ),
+    },
+    { key: 'customer', label: 'Customer', sort: 'customer', hideBelow: 'xl', render: (row) => row.customer?.name },
+    {
+      key: 'amount',
+      label: 'Amount',
+      sort: 'price',
+      sortFirst: 'desc',
+      align: 'end',
+      render: (row) => <span className="text-nowrap">{formatPKR(row.finalPrice ?? row.priceEstimate)}</span>,
+    },
+    {
+      key: 'result',
+      label: 'Result',
+      skeleton: 'badge',
+      card: 'aside',
+      render: (row) => <ResultBadge status={row.receiptStatus} />,
+    },
+  ]
+
   return (
-    <div className={shared.page}>
+    <div className={styles.listPage}>
       <PageHeader
         title="Fuel receipts"
         subtitle="OCR reads every pump receipt and compares it with the order. Receipts it could not read wait for you here."
       />
 
-      <div className={shared.pills} role="group" aria-label="Receipt result">
-        {TABS.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            className={`${shared.pill} ${tab === item.value ? shared.pillActive : ''}`}
-            aria-pressed={tab === item.value}
-            onClick={() => update({ receipt: item.value, id: '' })}
-          >
-            {item.label}
-            {counts && <span className="ms-1">({formatNumber(counts[item.value] ?? 0)})</span>}
-          </button>
-        ))}
-      </div>
-
-      <div className={styles.split}>
-        <div>
-          <div className="card overflow-hidden" aria-busy={list.loading}>
-            {list.error ? (
-              <EmptyState
-                tone="danger"
-                icon="bi-exclamation-triangle"
-                title="Could not load the receipts"
-                message={list.error}
-                action={
-                  <button type="button" className="btn btn-outline-primary" onClick={list.reload}>
-                    Try again
-                  </button>
-                }
-              />
-            ) : !shown ? (
-              <div className="p-3">
-                <SkeletonText lines={6} />
-              </div>
-            ) : rows.length === 0 ? (
-              <EmptyState
-                icon={tab === 'UNREADABLE' ? 'bi-check2-all' : 'bi-receipt'}
-                title={tab === 'UNREADABLE' ? 'Nothing to review' : 'No receipts here'}
-                message={
-                  tab === 'UNREADABLE'
-                    ? 'Every receipt was read by OCR or already reviewed.'
-                    : 'Fuel receipts with this result appear here.'
-                }
-              />
-            ) : (
-              <div style={{ opacity: list.loading ? 0.6 : 1 }}>
-                {rows.map((row) => (
-                  <button
-                    key={row.id}
-                    type="button"
-                    className={`hm-card-hover hm-card-row ${styles.listButton} ${row.id === selectedId ? styles.listButtonActive : ''}`}
-                    onClick={() => select(row.id)}
-                    aria-current={row.id === selectedId ? 'true' : undefined}
-                  >
-                    <i className="bi bi-receipt fs-4 text-primary" aria-hidden="true" />
-                    <span className="min-w-0 flex-grow-1">
-                      <span className="d-block fw-semibold text-truncate">
-                        {row.provider?.name ?? 'Rider'} · {row.partner?.businessName ?? 'no pump'}
-                      </span>
-                      <span className="d-block small text-muted-hm text-truncate">
-                        {shortId(row.id)} · {row.customer?.name} · {formatDateTime(row.completedAt ?? row.createdAt)}
-                      </span>
-                    </span>
-                    <span className="fw-semibold text-nowrap">{formatPKR(row.finalPrice ?? row.priceEstimate)}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <Pagination
-            meta={shown?.meta}
-            page={page}
-            onPage={(next) => update({ page: next, id: selectedId })}
-            disabled={list.loading}
-            noun="receipts"
+      <ListToolbar label="Filter receipts">
+        <ListToolbarRow scroll>
+          <FilterChips
+            label="Receipt result"
+            options={RESULT_CHIPS}
+            value={receipt}
+            onChange={(value) => list.update({ receipt: value })}
+            counts={counts}
           />
-        </div>
+        </ListToolbarRow>
+      </ListToolbar>
 
-        <div className={styles.sticky}>
-          {!selectedId ? (
-            <div className="card">
-              <EmptyState
-                compact
-                icon="bi-hand-index"
-                title="Pick a receipt"
-                message="Its photo, what OCR read and the order it belongs to appear here."
-              />
-            </div>
-          ) : detail.error ? (
-            <div className="card">
-              <EmptyState
-                compact
-                tone="danger"
-                icon="bi-exclamation-triangle"
-                title="Could not load"
-                message={detail.error}
-              />
-            </div>
-          ) : !detail.data ? (
-            <div className="card card-body">
-              <Skeleton height={220} />
-              <div className="mt-3">
-                <SkeletonText lines={4} />
-              </div>
-            </div>
+      <DataTable
+        caption="Fuel receipts"
+        openLabel="Select a row to check the receipt"
+        columns={columns}
+        rows={list.rows}
+        sort={list.sort}
+        order={list.order}
+        onSort={list.setSort}
+        onOpen={(row) => list.openRow(row.id)}
+        selectedId={list.selectedId}
+        loading={list.loading}
+        busy={list.busy}
+        bodyKey={list.bodyKey}
+        skeletonRows={Math.min(list.limit, 10)}
+        empty={
+          list.list.error ? (
+            <EmptyState
+              tone="danger"
+              icon="bi-exclamation-triangle"
+              title="Could not load the receipts"
+              message={list.list.error}
+              action={
+                <button type="button" className="btn btn-outline-primary" onClick={list.list.reload}>
+                  Try again
+                </button>
+              }
+            />
           ) : (
-            // key: a new receipt starts with a fresh form
-            <ReceiptPanel key={detail.data.id} request={detail.data} onDecided={afterDecision} />
-          )}
-        </div>
-      </div>
+            <EmptyState
+              icon={!receipt ? 'bi-check2-all' : 'bi-receipt'}
+              title={!receipt ? 'Nothing to review' : 'No receipts here'}
+              message={
+                !receipt
+                  ? 'Every receipt was read by OCR or already reviewed.'
+                  : 'Fuel receipts with this result appear here.'
+              }
+            />
+          )
+        }
+      />
+
+      <Pagination
+        meta={list.meta}
+        page={list.page}
+        onPage={(page) => list.update({ page })}
+        disabled={list.busy}
+        noun="receipts"
+        pageSize={list.limit}
+        onPageSize={list.setLimit}
+      />
+
+      <ReceiptDrawer id={list.selectedId} onClose={list.closeDrawer} onDecided={afterDecision} />
     </div>
   )
 }
 
-// One receipt: photo (click to zoom), OCR vs the order, notes, OCR text,
-// and for an UNREADABLE one the admin's decision
-function ReceiptPanel({ request, onDecided }) {
+function ResultBadge({ status }) {
+  const badge = RECEIPT_BADGE[status]
+  if (!badge) return <span className="text-muted-hm small">—</span>
+  return (
+    <span
+      className={`badge rounded-pill bg-${badge.tone}-subtle text-${badge.tone}-emphasis border border-${badge.tone}-subtle`}
+    >
+      <i className={`bi ${badge.icon} me-1`} aria-hidden="true" />
+      {badge.label}
+    </span>
+  )
+}
+
+// One receipt in the drawer: photo (click to zoom), OCR vs the order,
+// notes, OCR text, and for an UNREADABLE one the admin's decision.
+// GET /api/admin/requests/:id has the receiptCheck.
+function ReceiptDrawer({ id, onClose, onDecided }) {
   const toast = useToast()
-  const check = request.receiptCheck
+  const [shownId, setShownId] = useState(id)
+  if (id && id !== shownId) setShownId(id)
+  const detail = useKeyedFetch(shownId ? `receipt:${shownId}` : 'none', (signal, options) =>
+    shownId ? adminApi.request(shownId, signal, options) : Promise.resolve(null),
+  )
+  const request = detail.data
+  const check = request?.receiptCheck
+
   const [viewing, setViewing] = useState(false)
   const [decision, setDecision] = useState(null) // 'MATCH' | 'MISMATCH'
   const [form, setForm] = useState({ note: '', litresRead: '', amountRead: '' })
   const [saving, setSaving] = useState(false)
-
-  if (!check) {
-    return (
-      <div className="card">
-        <EmptyState
-          compact
-          icon="bi-receipt"
-          title="No receipt"
-          message="No receipt was uploaded for this request yet."
-        />
-      </div>
-    )
-  }
-
-  const badge = RECEIPT_BADGE[check.status]
-  const canDecide = check.status === 'UNREADABLE'
   const noteOk = form.note.trim().length >= NOTE.min
 
   const closeDecision = () => {
@@ -227,7 +243,8 @@ function ReceiptPanel({ request, onDecided }) {
       if (form.amountRead !== '') body.amountRead = Number(form.amountRead)
       await adminApi.reviewReceipt(request.id, body)
       closeDecision()
-      onDecided(decision)
+      onDecided(decision, request.id)
+      detail.refresh()
     } catch (error) {
       toast.error(getErrorMessage(error), 'Could not save the review')
     } finally {
@@ -235,101 +252,145 @@ function ReceiptPanel({ request, onDecided }) {
     }
   }
 
+  const badge = check && RECEIPT_BADGE[check.status]
+
   return (
-    <section className="card card-body d-flex flex-column gap-3">
-      <div className="d-flex align-items-start justify-content-between gap-2">
-        <div className="min-w-0">
-          <h2 className="h6 mb-1">
-            Receipt of <span className={shared.mono}>{shortId(request.id)}</span>
-          </h2>
-          <div className="small text-muted-hm">
-            {request.provider?.name} · {request.partner?.businessName ?? 'no pump'} · read{' '}
-            {formatDateTime(check.checkedAt)}
-          </div>
-        </div>
-        <span
-          className={`badge rounded-pill bg-${badge.tone}-subtle text-${badge.tone}-emphasis border border-${badge.tone}-subtle`}
-        >
-          <i className={`bi ${badge.icon} me-1`} aria-hidden="true" />
-          {badge.label}
-        </span>
-      </div>
+    <>
+      <Drawer
+        open={Boolean(id)}
+        onClose={onClose}
+        size="lg"
+        title={request ? `Receipt ${shortId(request.id)}` : 'Receipt'}
+        subtitle={
+          request &&
+          `${request.provider?.name ?? 'Rider'} · ${request.partner?.businessName ?? 'no pump'}${check ? ` · read ${formatDateTime(check.checkedAt)}` : ''}`
+        }
+        media={
+          request ? <ServiceIcon code={request.service.code} size={36} /> : <Skeleton circle width={44} height={44} />
+        }
+        badge={badge && <ResultBadge status={check.status} />}
+        footer={
+          request && (
+            <>
+              {check?.status === 'UNREADABLE' && (
+                <>
+                  <button type="button" className="btn btn-success" onClick={() => setDecision('MATCH')}>
+                    <i className="bi bi-check-lg me-1" aria-hidden="true" /> It matches
+                  </button>
+                  <button type="button" className="btn btn-outline-danger" onClick={() => setDecision('MISMATCH')}>
+                    <i className="bi bi-flag-fill me-1" aria-hidden="true" /> It does not match
+                  </button>
+                </>
+              )}
+              <Link
+                to={`/admin/requests?id=${request.id}`}
+                state={{ hmDrawer: true }}
+                className="btn btn-outline-primary"
+              >
+                Open the request
+              </Link>
+            </>
+          )
+        }
+      >
+        {detail.error ? (
+          <EmptyState
+            compact
+            tone="danger"
+            icon="bi-exclamation-triangle"
+            title="Could not load"
+            message={detail.error}
+          />
+        ) : !request ? (
+          <>
+            <Skeleton height={220} radius={12} />
+            <SkeletonText lines={4} />
+          </>
+        ) : !check ? (
+          <EmptyState
+            compact
+            icon="bi-receipt"
+            title="No receipt"
+            message="No receipt was uploaded for this request yet."
+          />
+        ) : (
+          <>
+            <button
+              type="button"
+              className={styles.receiptImage}
+              onClick={() => setViewing(true)}
+              title="Zoom the receipt"
+            >
+              <img src={backendFileUrl(check.imageUrl)} alt={`Fuel receipt of request ${shortId(request.id)}`} />
+            </button>
 
-      <button type="button" className={styles.receiptImage} onClick={() => setViewing(true)} title="Zoom the receipt">
-        <img src={backendFileUrl(check.imageUrl)} alt={`Fuel receipt of request ${shortId(request.id)}`} />
-      </button>
+            <div className={styles.compare}>
+              <div>
+                <span>Litres read</span>
+                <strong>{check.litresRead !== null ? `${check.litresRead} L` : '—'}</strong>
+              </div>
+              <div>
+                <span>Litres ordered</span>
+                <strong>{check.expectedLitres} L</strong>
+              </div>
+              <div>
+                <span>OCR confidence</span>
+                <strong>{check.ocrConfidence !== null ? `${Math.round(check.ocrConfidence)}%` : '—'}</strong>
+              </div>
+              <div>
+                <span>Amount read</span>
+                <strong>{check.amountRead !== null ? formatPKR(check.amountRead) : '—'}</strong>
+              </div>
+              <div>
+                <span>Amount expected</span>
+                <strong>{formatPKR(check.expectedAmount)}</strong>
+              </div>
+              <div>
+                <span>Allowed difference</span>
+                <strong>±{check.tolerancePercent}%</strong>
+              </div>
+            </div>
 
-      <div className={styles.compare}>
-        <div>
-          <span>Litres read</span>
-          <strong>{check.litresRead !== null ? `${check.litresRead} L` : '—'}</strong>
-        </div>
-        <div>
-          <span>Litres ordered</span>
-          <strong>{check.expectedLitres} L</strong>
-        </div>
-        <div>
-          <span>OCR confidence</span>
-          <strong>{check.ocrConfidence !== null ? `${Math.round(check.ocrConfidence)}%` : '—'}</strong>
-        </div>
-        <div>
-          <span>Amount read</span>
-          <strong>{check.amountRead !== null ? formatPKR(check.amountRead) : '—'}</strong>
-        </div>
-        <div>
-          <span>Amount expected</span>
-          <strong>{formatPKR(check.expectedAmount)}</strong>
-        </div>
-        <div>
-          <span>Allowed difference</span>
-          <strong>±{check.tolerancePercent}%</strong>
-        </div>
-      </div>
+            {check.notes?.length > 0 && (
+              <DrawerSection title="OCR notes" icon="bi-info-circle">
+                <ul className="small mb-0 ps-3">
+                  {check.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </DrawerSection>
+            )}
 
-      {check.notes?.length > 0 && (
-        <ul className="small mb-0 ps-3">
-          {check.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
+            <details>
+              <summary className="small fw-semibold">What OCR read</summary>
+              <pre className={`${styles.ocrText} mt-2`}>{check.ocrText || '(no text found)'}</pre>
+            </details>
+
+            {check.review ? (
+              <div className="alert alert-secondary small mb-0">
+                <strong>Reviewed by {check.review.byName}</strong> on {formatDateTime(check.review.at)}:{' '}
+                {check.review.note}
+              </div>
+            ) : (
+              check.status !== 'UNREADABLE' && (
+                <p className="small text-muted-hm mb-0">
+                  Only an unreadable receipt is decided by hand.{' '}
+                  {check.status === 'MISMATCH' && "The pump's owner was told."}
+                </p>
+              )
+            )}
+          </>
+        )}
+      </Drawer>
+
+      {check && (
+        <DocumentViewer
+          show={viewing}
+          url={check.imageUrl}
+          title={`Receipt ${shortId(request.id)}`}
+          onClose={() => setViewing(false)}
+        />
       )}
-
-      <details>
-        <summary className="small fw-semibold">What OCR read</summary>
-        <pre className={`${styles.ocrText} mt-2`}>{check.ocrText || '(no text found)'}</pre>
-      </details>
-
-      {check.review && (
-        <div className="alert alert-secondary small mb-0">
-          <strong>Reviewed by {check.review.byName}</strong> on {formatDateTime(check.review.at)}: {check.review.note}
-        </div>
-      )}
-
-      {canDecide ? (
-        <div className="d-flex flex-wrap gap-2">
-          <button type="button" className="btn btn-success" onClick={() => setDecision('MATCH')}>
-            <i className="bi bi-check-lg me-1" aria-hidden="true" /> Approve: it matches
-          </button>
-          <button type="button" className="btn btn-outline-danger" onClick={() => setDecision('MISMATCH')}>
-            <i className="bi bi-flag-fill me-1" aria-hidden="true" /> Flag: it does not match
-          </button>
-        </div>
-      ) : (
-        <p className="small text-muted-hm mb-0">
-          Only an unreadable receipt is decided by hand. {check.status === 'MISMATCH' && "The pump's owner was told."}
-        </p>
-      )}
-
-      <Link to={`/admin/requests/${request.id}`} className="small">
-        Open the request <i className="bi bi-arrow-right" aria-hidden="true" />
-      </Link>
-
-      <DocumentViewer
-        show={viewing}
-        url={check.imageUrl}
-        title={`Receipt ${shortId(request.id)}`}
-        onClose={() => setViewing(false)}
-      />
 
       <ConfirmModal
         show={Boolean(decision)}
@@ -395,6 +456,6 @@ function ReceiptPanel({ request, onDecided }) {
           </div>
         </div>
       </ConfirmModal>
-    </section>
+    </>
   )
 }

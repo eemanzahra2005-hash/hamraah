@@ -5,6 +5,9 @@ const body = (res) => res.data
 
 // Backend: PartnersController, PartnerRequestsController (Day 4) and
 // EarningsController (Day 5). Day 11: the partner portal.
+// UI round "professional tables": the list functions take a third argument,
+// `options`, spread into the axios config: { silent: true } makes a live
+// refresh (socket event, poll) skip the top progress bar (api/axios.js).
 export const partnersApi = {
   // GET /api/partners?type=PETROL_PUMP|WORKSHOP (public)
   // -> approved businesses: [{ id, businessName, type, area, address, lat, lng, phone }]
@@ -48,7 +51,8 @@ export const partnersApi = {
 
   // GET /api/partners/me/requests?status=&service=&from=&to=&search=&page=&limit=
   // -> { data: [...summaries], meta } (Day 11: service and dates added)
-  requests: (params = {}, signal) => api.get('/partners/me/requests', { params, signal }).then(body),
+  requests: (params = {}, signal, options = {}) =>
+    api.get('/partners/me/requests', { params, signal, ...options }).then(body),
 
   // GET /api/partners/me/earnings?period=today|week|month -> { totals: { jobs, fuelSales,
   //   serviceAmount, commissionAmount, providersEarnings }, providers: [...],

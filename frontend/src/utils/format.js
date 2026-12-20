@@ -12,22 +12,39 @@ export const formatPKR = (amount) => `PKR ${pkr.format(Number(amount) || 0)}`
 // 1234 -> "1,234"
 export const formatNumber = (value) => whole.format(Number(value) || 0)
 
+// UI round "professional tables": the date formatters are built ONCE, like
+// pkr above. Building an Intl.DateTimeFormat loads locale data and is slow
+// (about 0.5 ms each on a phone); every "4 hours ago" cell calls
+// formatDateTime for its hover title, so a 20-row page built 20+ of them on
+// every render (a profile of the list page showed ~200 ms at 4x CPU).
+const dateTime = new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' })
+const timeOnly = new Intl.DateTimeFormat('en-PK', { timeStyle: 'short' })
+
 // ISO date -> "16 Dec 2026, 9:42 pm"
-export const formatDateTime = (iso) =>
-  new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+export const formatDateTime = (iso) => dateTime.format(new Date(iso))
 
 // ISO date -> "9:42 pm"
-export const formatTime = (iso) => new Intl.DateTimeFormat('en-PK', { timeStyle: 'short' }).format(new Date(iso))
+export const formatTime = (iso) => timeOnly.format(new Date(iso))
 
-// "5 min ago", "2 h ago", "3 days ago" (notifications)
+// "5 minutes ago", "2 hours ago", "yesterday" (notifications, tables).
+// UI round "professional tables": + weeks, months and years, so an old
+// request says "3 months ago" instead of "94 days ago".
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+const STEPS = [
+  [60, 1, 'second'], // under a minute: "just now" (below)
+  [3600, 60, 'minute'],
+  [86_400, 3600, 'hour'],
+  [7 * 86_400, 86_400, 'day'],
+  [30 * 86_400, 7 * 86_400, 'week'],
+  [365 * 86_400, 30 * 86_400, 'month'],
+  [Infinity, 365 * 86_400, 'year'],
+]
 export function timeAgo(iso, now = Date.now()) {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
   const abs = Math.abs(seconds)
   if (abs < 60) return 'just now'
-  if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute')
-  if (abs < 86_400) return relative.format(Math.round(seconds / 3600), 'hour')
-  return relative.format(Math.round(seconds / 86_400), 'day')
+  const [, size, unit] = STEPS.find(([limit]) => abs < limit)
+  return relative.format(Math.round(seconds / size), unit)
 }
 
 // Day 9: road distance left: "350 m" under 1 km, "2.4 km" above
@@ -81,3 +98,7 @@ export const pktDayLabel = (date, options = { weekday: 'short', day: 'numeric' }
 
 // Day 11: today's date in Pakistan as "2026-12-18" (for ?from= filters)
 export const pktToday = (now = new Date()) => new Date(now.getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10)
+
+// UI round: the Pakistan date n days before today (date presets "7 days" =
+// pktDaysAgo(6) .. today, seven calendar days including today)
+export const pktDaysAgo = (days, now = new Date()) => pktToday(new Date(now.getTime() - days * 86_400_000))

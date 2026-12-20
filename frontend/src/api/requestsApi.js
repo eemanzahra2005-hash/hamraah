@@ -3,6 +3,9 @@ import api from './axios'
 
 // Backend: RequestsController (backend/src/requests/requests.controller.ts)
 // and InvoicesController. Every function returns the response body.
+// UI round "professional tables": the list functions take a third argument,
+// `options`, spread into the axios config: { silent: true } makes a live
+// refresh (socket event, poll) skip the top progress bar (api/axios.js).
 export const requestsApi = {
   // POST /api/requests/quote { vehicleId, serviceCode, details, lat, lng }
   // -> { service, vehicle, details, quotedAt, radiusKm, providers: [{ providerId,
@@ -17,14 +20,16 @@ export const requestsApi = {
 
   // GET /api/requests/my?status=&search=&page=&limit=
   // -> { data: [...summaries], meta: { total, page, limit, totalPages } }
-  mine: (params = {}, signal) => api.get('/requests/my', { params, signal }).then((res) => res.data),
+  mine: (params = {}, signal, options = {}) =>
+    api.get('/requests/my', { params, signal, ...options }).then((res) => res.data),
 
   // GET /api/requests/:id -> the full request as the customer sees it
   // (otp, shareToken, provider, priceBreakdown, dispatch, receiptCheck...)
-  get: (id, signal) => api.get(`/requests/${id}`, { signal }).then((res) => res.data),
+  get: (id, signal, options = {}) => api.get(`/requests/${id}`, { signal, ...options }).then((res) => res.data),
 
   // GET /api/requests/:id/history -> [{ status, note, at, changedBy }]
-  history: (id, signal) => api.get(`/requests/${id}/history`, { signal }).then((res) => res.data),
+  history: (id, signal, options = {}) =>
+    api.get(`/requests/${id}/history`, { signal, ...options }).then((res) => res.data),
 
   // POST /api/requests/:id/cancel { reason } (3-300 characters, required)
   cancel: (id, reason) => api.post(`/requests/${id}/cancel`, { reason }).then((res) => res.data),

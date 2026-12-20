@@ -1,0 +1,99 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--hm-border);
+  border-radius: var(--bs-border-radius-lg, 0.75rem);
+  background: var(--hm-surface);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 0.75rem;
+
+  > select,
+  > :global(.form-select) {
+    width: auto;
+    min-width: 10rem;
+  }
+}
+
+// The chips row scrolls sideways on a phone instead of wrapping to 3 lines
+.scroll {
+  flex-wrap: nowrap;
+  margin: 0 -1rem;
+  padding: 0.125rem 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.search {
+  position: relative;
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 0.875rem;
+  color: var(--hm-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.searchInput {
+  padding-right: 2.25rem;
+  padding-left: 2.5rem;
+
+  // the browser's own × would sit next to ours
+  &::-webkit-search-cancel-button {
+    display: none;
+  }
+}
+
+.clear {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--hm-muted);
+  transform: translateY(-50%);
+  animation: pop-in 0.2s var(--hm-ease-spring) both;
+
+  &:hover {
+    color: var(--hm-heading);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--hm-primary);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clear {
+    animation: none;
+  }
+}

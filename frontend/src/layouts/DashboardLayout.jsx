@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Outlet, useLocation } from 'react-router-dom'
 import { BottomNav } from '../components/BottomNav/BottomNav'
+import { CommandPaletteHost } from '../components/CommandPalette/CommandPaletteHost'
 import { ErrorBoundary } from '../components/ErrorBoundary/ErrorBoundary'
 import { PageError } from '../components/ErrorBoundary/PageError'
 import { Footer } from '../components/Footer/Footer'
@@ -94,6 +95,8 @@ export function DashboardLayout() {
           <Footer variant="compact" />
         </div>
         <BottomNav role={role} />
+        {/* UI round: Ctrl+K command palette (jump to a page, find a request) */}
+        <CommandPaletteHost role={role} />
       </div>
     </SocketProvider>
   )

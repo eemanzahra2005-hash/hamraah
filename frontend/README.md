@@ -74,6 +74,7 @@ src/
     providerApi.js                                                         (Day 10)
     adminApi.js and partnersApi.js rewritten for the two portals             (Day 11)
     warningLightsApi.js                                                      (Day 12)
+    progress.js          UI round "professional tables": the counter behind the top progress bar
   app/store.js           Redux Toolkit store
   features/              Redux slices: auth, bookings, vehicles, notifications (Day 8)
   context/               ThemeContext / ThemeProvider, ToastContext / ToastProvider, SocketContext / SocketProvider,
@@ -81,7 +82,10 @@ src/
                          PartnerContext / PartnerProvider (Day 11: the business and its approval status)
   hooks/                 useLocalStorage, useDebounce, useOnlineStatus, useGeolocation, useTheme, useToast,
                          useSocket + useSocketEvent, useSpeechRecognition (Day 8), useRequestTracking (Day 9),
-                         useWatchPosition, useLocationSync, useCountdown, useProvider (Day 10), usePartner (Day 11)
+                         useWatchPosition, useLocationSync, useCountdown, useProvider (Day 10), usePartner (Day 11);
+                         professional tables: useListPage (+ useSelectedRow), useKeyedFetch, useUrlFilters +
+                         useSearchBox (moved here from pages/admin/adminHooks.js), useFlipIndicator, useMediaQuery,
+                         useNow
   routes/                AppRoutes, ProtectedRoute, RoleRoute, GuestRoute
   portals/               Day 13: CustomerPortal, ProviderPortal, PartnerPortal, AdminPortal (one lazy chunk each)
   pwa/                   Day 13: installPrompt.js (keeps the browser's install event)
@@ -91,7 +95,10 @@ src/
                          (Day 9: TrackingMap = the Leaflet map, LiveTracking = map + ETA side panel;
                           Day 10: CountdownRing = the 45 s SVG ring, BottomNav = the phone tab bar;
                           Day 11: BarChart + BarList (CSS charts), DocumentViewer (zoom), OverviewMap (many
-                          markers), Pagination)
+                          markers), Pagination;
+                          professional tables: DataTable, Drawer, RequestDrawer, RequestList, ListToolbar,
+                          FilterChips, ActiveFilters, DatePresets, StatusBadge, Avatar, RelativeTime, ServiceIcon,
+                          TopProgress, CommandPalette)
   pages/                 Landing (5 sections), Auth (Login, Register), dashboards (4 roles), NotFound
     customer/            Day 8: booking/ (wizard + 7 steps + voice), request/ (request page cards,
                          Day 9: DemoSimulation), Requests, RequestDetail, Vehicles, Contacts, Wallet, Profile,
@@ -104,14 +111,16 @@ src/
     partner/             Day 11: PartnerShell, PartnerApprovalGate, PartnerStatus, Onboarding (BusinessForm,
                          BusinessDocument), Dashboard, Providers, Jobs, JobDetail, Earnings, Profile
     admin/               Day 11: Dashboard, Approvals, Users, Requests, RequestDetail, Receipts, Pricing, Sos,
-                         Reviews; adminHooks.js (useKeyedFetch, useUrlFilters, useSearchBox), adminConfig.js
+                         Reviews; adminConfig.js (the list hooks moved to src/hooks/ in the tables round)
   config/                roles, sidebar navigation, service icons / landing features,
                          booking (Day 8: limits and options from the DTOs), requestStatus (Day 8),
                          providerDocuments + receipt (Day 10: upload rules that mirror the backend),
-                         warningLights (Day 12: severity colours, icons, detector states, booking link)
+                         warningLights (Day 12: severity colours, icons, detector states, booking link),
+                         listFilters (professional tables: the status chips of the request and job lists)
   utils/                 validators (mirror the backend DTOs), formatting, paymentPreference (Day 8),
                          browserNotify + invoice (Day 10), csv (Day 11: CSV export),
-                         image (Day 12: turn and shrink a phone photo before upload)
+                         image (Day 12: turn and shrink a phone photo before upload),
+                         pagination, dateRange, scrollLock, commandPalette (professional tables)
   styles/                _variables.scss (Bootstrap customisation) + main.scss
 ```
 
@@ -321,7 +330,7 @@ Postman request.
 
 Desktop first (wide tables, a list next to a detail panel), folding to one column on a phone. Every list keeps
 its filters **in the URL** (`useUrlFilters`), so a reload, the Back button or a shared link keeps them.
-`useKeyedFetch` (in `pages/admin/adminHooks.js`) saves each answer **with its key** and aborts the older call, so a
+`useKeyedFetch` (now `hooks/useKeyedFetch.js`) saves each answer **with its key** and aborts the older call, so a
 slow answer never replaces a newer list. The previous rows stay on screen, dimmed, while the next page loads.
 
 * **Overview** (`DashboardPage.jsx`): 8 KPI cards (users, active requests, completed today, open SOS, revenue
@@ -650,6 +659,75 @@ royal blue `#2563EB`, Cancelled slate `#64748B` (no orange).
 * **Demo data:** the seed now spreads ~77 jobs over the last 30 days (see the backend README, *Demo data for the
   viva*), so every day of the week has a different bar.
 
+### Professional tables, drawers, live statuses, command palette
+
+The nine list pages work and look the same way, like a SaaS app: the admin's **Requests**, **Users**, **Approvals**,
+**Reviews**, **Fuel receipts** and **SOS centre**, the customer's **My requests**, the provider's **My jobs** and
+the partner's **Jobs**. Same design system (blue / cyan / navy, green for done, yellow for warnings, no orange), and
+all motion is `transform` / `opacity`.
+
+* **One table** (`components/DataTable/`). The columns are data: `{ key, label, render, sort, align, hideBelow,
+  card, grow }`.
+  * **Sticky header** under the 64 px top bar. Its frame uses `overflow: clip`, not `hidden`, because `hidden` would
+    stop `position: sticky` from working.
+  * **Sortable columns:** a button in the `<th>`, an arrow that turns, `aria-sort`, and the new order is read out.
+  * **Widths:** the first column takes the free width, and long text ends in "…" (`width: 40%; max-width: 0`). So
+    Price and Created always stay visible at 1366 px.
+  * **The row is the target:** a click anywhere that is not a link or button opens the row. The first cell holds a
+    real link, so the keyboard, middle-click and "open in new tab" still work.
+  * **Rows:** hover glow, a left accent bar, and the selected row stays marked.
+  * **Loading:** shimmer skeleton rows with the height of a real row, so nothing jumps. On a page change the old
+    rows stay, dimmed, and the shimmer fades in only after 180 ms, so a quick answer never flickers.
+  * **Empty state:** an icon, a sentence and **Clear filters**.
+  * **Phones (< 768 px):** the same data as cards, with a "Sort by" select and an order button.
+* **A drawer instead of a new page** (`components/Drawer/`). A row opens a panel from the right over a blurred
+  backdrop. It shows the details, the people (initials avatar + call button), the status timeline, a mini map and
+  the actions.
+  * **URL:** the panel's address is `?id=…`. It is **pushed**, so Back closes it, and a shared link opens it
+    straight away.
+  * **Closing:** Esc, × or the backdrop. Esc gives way to a dialog opened on top (the cancel confirm).
+  * **Focus:** it moves into the panel, Tab stays inside, and it returns to the row when the panel closes.
+  * **Scrolling:** the page behind does not scroll. `utils/scrollLock.js` counts the locks, so a modal over the
+    drawer works.
+  * **Request drawer** (`components/RequestDrawer/`), with actions per role: admin (full page, cancel with a
+    reason, invoice, copy link), provider (open job, Google Maps directions, invoice), customer (track live,
+    invoice), partner (open job, invoice).
+  * **The other drawers** are built from `DrawerSection`, `DrawerFacts` and `DrawerPerson`: Users (block /
+    unblock), Approvals (documents, approve / reject), Reviews, Fuel receipts (zoomable receipt, "It matches" /
+    "It does not match") and SOS (map, call, mark resolved).
+* **Live statuses** (`components/StatusBadge/`).
+  * **Badges:** every badge has a status dot. **Searching** sends out a pulse ring and **On the way** has a dot
+    that drives along the badge. A status that changes while you watch pops in with its new colour (`key={status}`
+    remounts it).
+  * **Live updates:** they come from Socket.io (`request:status`, which now also reaches the partner owner's room).
+    The list then refreshes **silently** (`refresh()`: no skeleton, no progress bar, 500 ms debounce).
+  * **New rows:** rows that were not there before slide in at the top with a short blue flash (`data-fresh`).
+* **Filters** (`FilterChips`, `ActiveFilters`, `DatePresets`, `ListToolbar`).
+  * **Status chips** with **live counts** from the server (`counts` in every page of results), and a blue pill
+    that slides to the chosen chip (FLIP, `hooks/useFlipIndicator.js`).
+  * **Active filters** as removable chips, plus **Clear all**.
+  * **Dates:** **Today / 7 days / 30 days** presets (Pakistan dates), and a search box with a clear button.
+  * **Everything is in the URL** (`?status=&q=&from=&to=&page=&limit=&sort=&order=&id=`), so a reload, Back or a
+    shared link keeps it.
+* **Rows:** initials avatars (`components/Avatar/`, colour from the name), 3D service icons
+  (`components/ServiceIcon/`), and relative time such as "4 hours ago", with the exact time in a tooltip and in
+  `<time dateTime>` (`components/RelativeTime/`). One shared 30 s clock (`hooks/useNow.js`) updates them, not one
+  timer per row.
+* **Pagination** (`components/Pagination/`): "Showing 1–20 of 74 requests" (a live region), page numbers with "…",
+  a sliding current-page square, and a page size of 10 / 20 / 50 that is remembered (`localStorage`).
+* **One hook per list page** (`hooks/useListPage.js`): the URL filters, sort, page size, the keyed fetch, the
+  fresh rows and the row shown in the drawer (`useSelectedRow`, which also fetches a deep-linked row that is not on
+  this page). `components/RequestList/` is **one page for four roles**.
+* **Whole app:**
+  * **Top progress bar** (`components/TopProgress/`, `api/progress.js`): a thin bar on route changes and on data
+    loads you asked for, meaning a GET within 2 s of a click, a key press or Back. Polls and socket refreshes never
+    show it.
+  * **Ctrl+K / ⌘K command palette** (`components/CommandPalette/`, also the "Search…" button in the top bar). It
+    finds the pages of your role and the theme switch, and searches requests live (every role) and users (admin).
+    Use the arrow keys and Enter; Esc closes it. It is its own lazy chunk, preloaded after 4 s.
+* **Reduced motion:** no pulse and no driving dot, no row slide or flash (a still tint instead), no sliding pills,
+  and the drawer appears without sliding. No information is lost.
+
 ### Backend routes used on Day 7
 
 | Method | Route | Where |
@@ -766,6 +844,23 @@ the job lists' `?service=&from=&to=` gave 400 (the Day 10 provider jobs filter);
 rules). +56 unit tests, +5 e2e tests, +7 Postman requests. New program: `ml-service/` (Python FastAPI + ONNX
 Runtime, 27 pytest tests) and its Colab training notebook.
 
+### Backend routes used in the professional tables round
+
+Every list sends `sort` + `order` (checked against a whitelist on the server: an unknown column is a **400**) and
+gets `counts` back next to `data` and `meta`. The counts ignore the list's own filter (the chip filter), so the
+chips keep showing every number.
+
+| Method | Route | Used by |
+|---|---|---|
+| GET | `/admin/requests?status=&service=&from=&to=&receipt=&search=&sort=&order=&page=&limit=` | admin Requests and Fuel receipts, the palette's request search (`search` also finds a name or the short `#ID`) |
+| GET | `/requests/my?status=&search=&from=&to=&sort=&order=` | customer My requests, the palette |
+| GET | `/providers/me/jobs?status=&service=&search=&from=&to=&sort=&order=` | provider My jobs, the palette |
+| GET | `/partners/me/requests?status=&service=&search=&from=&to=&sort=&order=` | partner Jobs, the palette |
+| GET | `/users?role=&search=&sort=&order=` (counts per role) | admin Users, the palette's user search |
+| GET | `/users/:id` (**new**, admin) | the user drawer when its row is not on the current page |
+| GET | `/admin/partners`, `/admin/providers` (counts per approval status), `/admin/sos` (open / resolved), `/admin/reviews` (per star) | Approvals, SOS centre, Reviews |
+| Socket | `request:status` (now also to the partner owner's room) | live badges and new rows on every list |
+
 ## Design system
 
 * **Bootstrap 5 customised through Sass**: `styles/_variables.scss` is imported *before* Bootstrap's own
@@ -880,7 +975,7 @@ Runtime, 27 pytest tests) and its Colab training notebook.
 |---|---|
 | Context API (provider + custom hook) | `context/PartnerContext.js`, `context/PartnerProvider.jsx`, `hooks/usePartner.js` |
 | Layout routes / nested routes | `routes/AppRoutes.jsx`: `PartnerShell` → `PartnerApprovalGate` → pages; `/admin/requests/:id` |
-| Custom hooks | `useKeyedFetch`, `useUrlFilters`, `useSearchBox` (`pages/admin/adminHooks.js`); `useDebounce` reused |
+| Custom hooks | `useKeyedFetch`, `useUrlFilters`, `useSearchBox` (`hooks/useKeyedFetch.js`, `hooks/useUrlFilters.js`; they were `pages/admin/adminHooks.js` until the tables round); `useDebounce` reused |
 | URL as state | filters, page and selected item in `useSearchParams` (`?status=SEARCHING&page=2&id=...`); `location.state` keeps the list's filters for the Back link of a request |
 | Effects with cleanup | `AbortController` on every list, `clearTimeout` of the burst debounce, `clearInterval` of the polls, `request:leave` for the dashboard's rooms, `URL.revokeObjectURL` after a CSV / PDF |
 | `useRef` | the newest fetcher in `useKeyedFetch`, the debounce timer, the last pushed search text, the newest `onCancel` in `ConfirmModal` / `Modal` (Day 11 fix below) |
@@ -1054,7 +1149,40 @@ lighter navy in dark mode.
 | Accessible dialog with media | `pages/Landing/sections/DemoVideoModal.jsx` (controls, no autoplay with reduced motion, Escape closes) |
 | Testing: fake `IntersectionObserver`, `matchMedia`, `navigator.connection`, media methods | `VideoBackground.test.jsx` (11), `useTilt.test.jsx` (2) |
 
+## Course outline coverage (professional tables)
+
+| Topic | Where to show it |
+|---|---|
+| Reusable components driven by data (props, render functions, composition) | `components/DataTable/DataTable.jsx` (columns as objects with `render`), `components/RequestList/RequestList.jsx` (one page, four roles), `Drawer` + `DrawerSection` / `DrawerFacts` / `DrawerPerson` |
+| Custom hooks that combine other hooks | `hooks/useListPage.js` (URL filters + sort + page size + keyed fetch + fresh rows + selected row), `useSelectedRow`, `useKeyedFetch` (`refresh()` = a silent reload) |
+| `useSyncExternalStore` (a store outside React) | `api/progress.js` + `TopProgress`, `hooks/useNow.js` (one 30 s clock for every "4 hours ago"), `hooks/useMediaQuery.js` |
+| URL as state, browser history | `hooks/useUrlFilters.js`: every filter, the sort, the page and the open drawer (`?id=`, pushed with `state`, so Back closes it) |
+| Effects with cleanup, `AbortController`, debouncing | the keyed fetch aborts older calls; 500 ms debounce of socket refreshes; 250 ms palette search |
+| Real-time (Socket.io) | `useSocketEvent(REQUEST_STATUS, list.refreshSoon)`, fresh-row ids (`data-fresh`), live badges; the drawer refreshes itself |
+| Accessibility (WAI-ARIA patterns) | dialog (`Drawer`: `aria-modal`, focus in / trap / return, Esc), combobox + listbox (`CommandPalette`: `aria-activedescendant`), sortable table (`aria-sort`, a live sort message), `aria-pressed` chips, `aria-current` page, live "Showing…" line, a visually hidden header for the actions column |
+| Keyboard | Ctrl+K / ⌘K, arrow keys / Home / End / Enter / Esc in the palette, Tab trap in the drawer, the first cell's real link |
+| CSS: `position: sticky`, `overflow: clip`, `:has()`, attribute selectors, custom properties | sticky `<th>`, the `.grow` column (`max-width: 0` + ellipsis), `[data-fresh]`, `[data-selected]`, `[data-state=closing]` |
+| CSS animations on `transform` / `opacity` only, `@media (prefers-reduced-motion)` | `StatusBadge.module.scss` (pulse ring, driving dot, pop on change), row slide-in and flash, drawer slide, shimmer skeleton |
+| Web Animations API, FLIP | `hooks/useFlipIndicator.js` (sliding chip pill and page square), `TopProgress` (trickle + finish) |
+| Browser APIs: `ResizeObserver`, `matchMedia`, `localStorage` | the indicators are measured after layout (see *Performance* below), the phone layout and reduced motion, the remembered page size |
+| Lazy loading / code splitting | `React.lazy` for the palette (own chunk, preloaded after 4 s) and the mini map |
+| Responsive design | cards instead of a table under 768 px (`PHONE_QUERY`), full-width drawer under 576 px, columns hidden by breakpoint (`hideBelow`) |
+| Performance | date formatters built once (`utils/format.js`), indicators measured in a `ResizeObserver` callback instead of during React's commit, one shared clock, progress bar only for user-started loads |
+| Testing (Vitest + React Testing Library) | `DataTable.test.jsx` (6), `Drawer.test.jsx` (5), `FilterChips.test.jsx` (7, with Pagination and ActiveFilters), `CommandPalette.test.jsx` (5, fake timers + `vi.spyOn`), `useKeyedFetch.test.jsx` (2), `api/progress.test.js` (4), `utils/listUtils.test.js` (6) |
+| Backend (NestJS + TypeORM) | `common/list-tools.ts` (whitelisted `ORDER BY`, faceted counts), `GET /users/:id`; see the backend README |
+
 ## Files to read first (viva)
+
+Professional tables:
+
+1. `src/hooks/useListPage.js` – one hook behind every list: URL filters, sort, page size, keyed fetch, fresh rows, the drawer's row
+2. `src/components/DataTable/DataTable.jsx` + `DataTable.module.scss` – sticky sortable table, skeleton, row as target, phone cards
+3. `src/components/Drawer/Drawer.jsx` – the accessible side panel (focus trap, Esc, scroll lock, closing animation)
+4. `src/components/RequestList/RequestList.jsx` and `src/components/RequestDrawer/RequestDrawer.jsx` – one request list for four roles
+5. `src/components/StatusBadge/StatusBadge.jsx` + `.module.scss` – the live badges
+6. `src/components/CommandPalette/CommandPalette.jsx` – Ctrl+K, the combobox pattern, live search
+7. `src/api/progress.js` + `src/components/TopProgress/TopProgress.jsx` – the progress bar that follows the user's intent
+8. Backend: `backend/src/common/list-tools.ts` and `backend/src/requests/requests.service.ts` (`paginate`)
 
 Video backgrounds:
 
@@ -1123,7 +1251,7 @@ Day 12 (warning-light detector):
 
 Day 11 (partner and admin portals):
 
-1. `src/pages/admin/adminHooks.js` – `useKeyedFetch`, `useUrlFilters`, `useSearchBox`: the pattern every admin list uses
+1. `src/hooks/useKeyedFetch.js` and `src/hooks/useUrlFilters.js` – `useKeyedFetch`, `useUrlFilters`, `useSearchBox`: the pattern every list uses (in `pages/admin/adminHooks.js` until the tables round)
 2. `src/pages/admin/DashboardPage.jsx` – KPIs, CSS charts, the live map with sockets, debounce and polling
 3. `src/pages/admin/PricingPage.jsx` – edits kept as overrides, validation, old → new confirm, one transaction
 4. `src/pages/admin/ReceiptsPage.jsx` and `src/components/DocumentViewer/DocumentViewer.jsx` – OCR review and zoom
@@ -1584,6 +1712,64 @@ Day 7 (setup):
   the admin dashboard) although it shows the same picture as the poster: Chrome rounds an image's area to whole
   pixels but not a video's, so the video was a few px² "larger". The video is now inset by 1 px; the
   PerformanceObserver then reports only the poster.
+
+## Professional tables checks
+
+* **What changed:** the nine list pages (admin Requests, Users, Approvals, Reviews, Fuel receipts, SOS centre;
+  customer My requests; provider My jobs; partner Jobs) share one table, one drawer, live badges, status chips with
+  counts, date presets, active-filter chips, relative times, avatars, 3D service icons and pagination with a page
+  size. The whole app got a top progress bar and a Ctrl+K command palette. See *Professional tables, drawers, live
+  statuses, command palette* above.
+* `npm run lint`: 0 warnings. `npm test`: **175 tests in 27 files** (35 new: DataTable 6, Drawer 5, FilterChips +
+  ActiveFilters + Pagination 7, CommandPalette 5, useKeyedFetch 2, progress 4, list utils 6). `npm run build` passes
+  (the palette and the mini map are their own chunks).
+* **In the browser** (headless Edge, production build against the test API on port 4100 with the seeded test
+  database, axe-core 4.14):
+  * **Every list:** the header sticks under the top bar (64 px), the table fits at 1366 px with the last column
+    visible, and sorting by a column sets `?sort=…&order=…` and `aria-sort`.
+  * **Drawer:** a click on a row opens it (`?id=…`, focus inside, page scroll locked). Esc closes it and removes
+    `?id=`, and a deep link opens it again.
+  * **Filters:** a status chip filters while the other counts stay. The 30-day preset shows its active-filter chip,
+    and **Clear all** removes everything. No console errors on any list.
+  * **Live:** a booking made through the API appeared at the top of the admin list with the flash and a
+    **Searching** badge. Cancelling it turned the badge into **Cancelled** without a reload.
+  * **Ctrl+K:** "ayesha" lists her requests, "See all 17 matching requests" and her user account. "sos" + Enter
+    opens the SOS centre.
+  * **Phone (390 × 844):** 20 cards, the "Sort by" select, no sideways scroll, and a full-width drawer.
+  * **Indicators:** the sidebar pill, the chip pill and the current-page square sit exactly on the active item
+    (0 px off) after loading, a chip click (the pill slides), a page change, a sidebar link and a window resize.
+* **axe-core: 0 violations** on every list, every drawer and the palette. Fixed on the way:
+  * the drawer was an `<aside>` with `role="dialog"`, and its `<header>` / `<footer>` became extra page landmarks
+    once portaled to `<body>` (now plain `div`s);
+  * the "Search" button, the palette input, the SOS phone links and the notification bell had a name that did not
+    match what is on screen, or no name;
+  * the actions column of Users had an empty header (now a visually hidden "Actions").
+* **Lighthouse 13** (production build, logged in):
+  * **Desktop**, all nine lists: performance **91-100**, accessibility **100**, best practices **100**. Two
+    exceptions:
+    * **SOS centre accessibility 97:** two map pins of alerts at almost the same place overlap (`target-size`).
+      Every alert is also a full-size table row, which WCAG 2.5.8 accepts as the equivalent control.
+    * **Provider best practices 96:** the provider portal asks for the location when it loads (`geolocation-on-start`),
+      because an online provider shares its position. This was already the case before this round.
+  * **Mobile:** accessibility **100**, best practices 100 (provider 96, for the same reason), performance **73-87**
+    (admin requests 85-87, customer 81-83). Total Blocking Time is what holds it back: the start-up of the whole
+    signed-in app on a 4× slower CPU (React, router, Redux, axios: the main chunk), measured the same way on the
+    dashboards in the last round (82-84). It was **77-80 before the two performance fixes below**.
+* **Bugs found and fixed in the checks:**
+  * **Clipped columns:** at 1366 px the table was wider than its frame, so Price and Created were cut off by
+    `overflow: clip`. Now the first column shrinks, and its text ends in "…".
+  * **Last-column tooltips** ("exact time") went past the right edge. They are now anchored to the right.
+  * **Invisible current page:** the current-page square was never placed on first load, so the white "1" was
+    invisible until another page was chosen. The page numbers mount only when the data arrives, and the hook's ref
+    had already been read. `useFlipIndicator` now keeps a callback ref in state (test added).
+  * **Performance:**
+    * `formatDateTime` built a new `Intl.DateTimeFormat` on every call (~200 ms at 4× CPU for one page of
+      relative times). The formatters are now built once.
+    * Both sliding indicators read the layout during React's commit and wrote between two reads, which forced two
+      full layouts of ~330 ms each (4× CPU). They now read first, then write, inside a `ResizeObserver` callback,
+      after the browser's own layout. Forced layouts went from ~1.7 s to 22 ms.
+  * **Progress bar flashing:** background polls (SOS every 30 s, the dashboard) made it flash. Now only GET calls
+    within 2 s of a click, a key press or Back start it.
 
 ## Credits
 

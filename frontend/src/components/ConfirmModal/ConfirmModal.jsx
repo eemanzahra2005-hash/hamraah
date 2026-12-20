@@ -1,6 +1,7 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { lockScroll } from '../../utils/scrollLock'
 import { LoadingButton } from '../LoadingButton/LoadingButton'
 import styles from './ConfirmModal.module.scss'
 
@@ -45,10 +46,12 @@ export function ConfirmModal({
     cancelRef.current?.focus()
     const onKey = (event) => event.key === 'Escape' && !latest.current.loading && latest.current.onCancel()
     document.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
+    // UI round: a COUNTED lock (utils/scrollLock.js), so closing this box
+    // over the details drawer keeps the page behind the drawer still
+    const unlock = lockScroll()
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
+      unlock()
     }
   }, [show])
 

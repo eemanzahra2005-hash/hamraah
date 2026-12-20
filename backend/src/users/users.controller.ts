@@ -66,6 +66,18 @@ export class UsersController {
     return this.usersService.findAll(query);
   }
 
+  // UI round "professional tables": one user, for the details drawer of a
+  // deep link (/admin/users?id=...) when that user is not on the current
+  // page of the table. Declared AFTER @Get('me'), so "me" is never read as
+  // an id; ParseUUIDPipe answers 400 to anything that is not a UUID.
+  @Roles(Role.ADMIN)
+  @Get(':id')
+  @ApiOperation({ summary: 'ADMIN: one user by id' })
+  @ApiForbiddenResponse({ description: 'Not an ADMIN' })
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.getProfile(id);
+  }
+
   // ParseUUIDPipe: a bad id ("abc") gets 400 before the database is queried
   @Roles(Role.ADMIN)
   @Patch(':id/status')

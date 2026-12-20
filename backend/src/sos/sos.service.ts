@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Paginated } from '../common/dto/pagination-query.dto';
 import { SosStatus } from '../common/enums';
+import { countBy } from '../common/list-tools';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { EmergencyContactsService } from '../emergency-contacts/emergency-contacts.service';
 import {
@@ -146,16 +147,26 @@ export class SosService {
   // newest first inside each group
   async findAll(query: QuerySosDto): Promise<Paginated<SosEvent>> {
     const { page, limit, status } = query;
-    const [rows, total] = await this.sosRepo.findAndCount({
-      where: status ? { status } : {},
-      relations: { user: true, resolvedBy: true },
-      order: { status: 'ASC', createdAt: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    // UI round "professional tables": Open / Resolved counts for the chips,
+    // and the page (both run at the same time)
+    const [counts, [rows, total]] = await Promise.all([
+      countBy(
+        this.sosRepo.createQueryBuilder('sos'),
+        'sos.status',
+        Object.values(SosStatus),
+      ),
+      this.sosRepo.findAndCount({
+        where: status ? { status } : {},
+        relations: { user: true, resolvedBy: true },
+        order: { status: 'ASC', createdAt: 'DESC' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
     return {
       data: rows.map(toSosView),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      counts,
     };
   }
 

@@ -29,7 +29,7 @@ React 19 SPA / PWA  ──REST (axios, JWT)──▶  NestJS API  ──TypeORM�
 
 - **frontend/**: React 19, Vite, Redux Toolkit, React Router 7, Bootstrap 5 + Sass, Leaflet maps, PWA.
 - **backend/**: NestJS 12 (TypeScript), TypeORM, PostgreSQL, Socket.io, JWT, Swagger at `/api/docs`.
-  AppModule + 24 feature modules, 31 controllers, 99 routes, 21 entities.
+  AppModule + 24 feature modules, 31 controllers, 100 routes, 21 entities.
 - **ml-service/**: Python FastAPI that runs the trained YOLOv8n model (`models/warning_lights.onnx`) with
   ONNX Runtime. The backend calls it; the browser never does.
 - **Outside services, each with a fallback:** OSRM roads → straight-line distance; Gemini → keyword rules;
@@ -162,9 +162,9 @@ Order of one request in Nest: **middleware → guards → interceptors (before) 
 
 ## 9. Tests and CI
 
-- Backend: **494 unit tests** (Jest, no database), **69 end-to-end tests** (supertest on the real app and a
-  separate `hamraah_test` database that is wiped first), Postman: 274 requests, 421 assertions.
-- Frontend: **57 tests in 10 files** (Vitest + React Testing Library). ML service: **27 pytest tests**.
+- Backend: **517 unit tests** (Jest, no database), **78 end-to-end tests** (supertest on the real app and a
+  separate `hamraah_test` database that is wiped first), Postman: 285 requests, 445 assertions.
+- Frontend: **175 tests in 27 files** (Vitest + React Testing Library). ML service: **27 pytest tests**.
 - **GitHub Actions** (`.github/workflows/ci.yml`): 3 jobs on every push and pull request to `main`. Backend:
   `npm ci`, lint, build, unit tests, e2e tests on a **PostgreSQL 17 service container**. Frontend: `npm ci`,
   lint, tests, build. ML service: Python 3.12, `pip install`, `pytest`. npm and pip downloads are cached.

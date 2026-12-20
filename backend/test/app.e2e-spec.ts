@@ -1620,4 +1620,242 @@ describe('Hamraah API (e2e)', () => {
       ).toEqual(['BATTERY', 'FUEL', 'MECHANIC', 'TOWING', 'TYRE']);
     });
   });
+
+  // UI round "professional tables": every list sends `counts` (rows per
+  // value of its main filter, for the chips) and the request and user lists
+  // can be sorted by a whitelisted column (?sort=&order=). Runs last, on the
+  // showcase + 30-day history data seeded by block 14.
+  describe('15. Sortable lists and filter counts (UI round)', () => {
+    type Row = {
+      id: string;
+      status: string;
+      createdAt: string;
+      service: { name: string };
+      finalPrice: string | number | null;
+      priceEstimate: string | number;
+      customer?: { name: string };
+    };
+    const STATUS_ORDER = [
+      'REQUESTED',
+      'SEARCHING',
+      'ACCEPTED',
+      'ON_THE_WAY',
+      'ARRIVED',
+      'IN_PROGRESS',
+      'COMPLETED',
+      'CANCELLED',
+    ];
+    const price = (row: Row) => Number(row.finalPrice ?? row.priceEstimate);
+    const sumOf = (counts: Record<string, number>) =>
+      Object.entries(counts)
+        .filter(([key]) => key !== 'all')
+        .reduce((total, [, value]) => total + value, 0);
+    let admin = '';
+    const adminList = async (query: Record<string, string | number>) =>
+      (
+        await api()
+          .get('/api/admin/requests')
+          .query(query)
+          .set(bearer(admin))
+          .expect(200)
+      ).body as {
+        data: Row[];
+        meta: { total: number };
+        counts: Record<string, number>;
+      };
+
+    beforeAll(async () => {
+      admin = await tokenFor('admin@hamraah.pk');
+    });
+
+    it('counts: one number per status, the sum is the total, and the status filter leaves them alone', async () => {
+      const all = await adminList({ limit: 5 });
+      expect(Object.keys(all.counts).sort()).toEqual(
+        [...STATUS_ORDER, 'all'].sort(),
+      );
+      expect(all.counts.all).toBe(all.meta.total);
+      expect(sumOf(all.counts)).toBe(all.meta.total);
+      expect(all.counts.COMPLETED).toBeGreaterThan(0);
+
+      const completed = await adminList({ status: 'COMPLETED', limit: 5 });
+      expect(completed.counts).toEqual(all.counts); // faceted: not filtered by itself
+      expect(completed.meta.total).toBe(all.counts.COMPLETED);
+      expect(completed.data.every((row) => row.status === 'COMPLETED')).toBe(
+        true,
+      );
+
+      // the other filters DO change the numbers (here: one service)
+      const fuel = await adminList({ service: 'FUEL', limit: 5 });
+      expect(fuel.counts.all).toBe(fuel.meta.total);
+      expect(fuel.counts.all).toBeLessThan(all.counts.all);
+    });
+
+    it('sort=price: ascending and descending, and two pages never share a row', async () => {
+      const up = await adminList({ sort: 'price', order: 'asc', limit: 40 });
+      const prices = up.data.map(price);
+      expect(prices).toEqual([...prices].sort((a, b) => a - b));
+
+      const down = await adminList({ sort: 'price', order: 'desc', limit: 40 });
+      const downPrices = down.data.map(price);
+      expect(downPrices).toEqual([...downPrices].sort((a, b) => b - a));
+      expect(downPrices[0]).toBeGreaterThanOrEqual(prices[prices.length - 1]);
+
+      const page1 = await adminList({ sort: 'price', limit: 10, page: 1 });
+      const page2 = await adminList({ sort: 'price', limit: 10, page: 2 });
+      const ids = new Set(page1.data.map((row) => row.id));
+      expect(page2.data.some((row) => ids.has(row.id))).toBe(false);
+    });
+
+    it('sort=status follows the life cycle, sort=service the service name, default = newest first', async () => {
+      const byStatus = await adminList({
+        sort: 'status',
+        order: 'asc',
+        limit: 100,
+      });
+      const steps = byStatus.data.map((row) =>
+        STATUS_ORDER.indexOf(row.status),
+      );
+      expect(steps).toEqual([...steps].sort((a, b) => a - b));
+
+      const byService = await adminList({
+        sort: 'service',
+        order: 'asc',
+        limit: 100,
+      });
+      const names = byService.data.map((row) => row.service.name);
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+
+      const newest = await adminList({ limit: 20 });
+      const times = newest.data.map((row) => new Date(row.createdAt).getTime());
+      expect(times).toEqual([...times].sort((a, b) => b - a));
+    });
+
+    it('an unknown sort column or order is refused with 400 (whitelist)', async () => {
+      const bad = await api()
+        .get('/api/admin/requests?sort=otpCode')
+        .set(bearer(admin))
+        .expect(400);
+      expect(JSON.stringify(bad.body.message)).toContain('sort must be one of');
+      await api()
+        .get('/api/admin/requests?order=up')
+        .set(bearer(admin))
+        .expect(400);
+      await api()
+        .get('/api/users?sort=passwordHash')
+        .set(bearer(admin))
+        .expect(400);
+    });
+
+    it('search finds a request by its short number (#1B9D6BCD) and by the customer name', async () => {
+      const [first] = (await adminList({ limit: 1 })).data;
+      const short = `#${first.id.slice(0, 8).toUpperCase()}`;
+      const byId = await adminList({ search: short, limit: 10 });
+      expect(byId.data.map((row) => row.id)).toContain(first.id);
+
+      const name = first.customer!.name;
+      const byName = await adminList({ search: name, limit: 100 });
+      expect(byName.meta.total).toBeGreaterThanOrEqual(1);
+      expect(
+        byName.data.every(
+          (row) =>
+            row.customer?.name === name ||
+            JSON.stringify(row).toLowerCase().includes(name.toLowerCase()),
+        ),
+      ).toBe(true);
+    });
+
+    it("the customer's own list takes the date presets (?from=&to=) and sends counts", async () => {
+      const ayesha = await tokenFor('ayesha@hamraah.pk');
+      const today = new Date(Date.now() + 5 * 3_600_000)
+        .toISOString()
+        .slice(0, 10);
+      const weekAgo = new Date(Date.now() + 5 * 3_600_000 - 6 * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const res = await api()
+        .get('/api/requests/my')
+        .query({ from: weekAgo, to: today, sort: 'price', order: 'desc' })
+        .set(bearer(ayesha))
+        .expect(200);
+      expect(res.body.counts.all).toBe(res.body.meta.total);
+      const start = new Date(`${weekAgo}T00:00:00+05:00`).getTime();
+      for (const row of res.body.data as Row[]) {
+        expect(new Date(row.createdAt).getTime()).toBeGreaterThanOrEqual(start);
+      }
+    });
+
+    it('users, approvals, reviews and SOS send their own counts', async () => {
+      const users = await api()
+        .get('/api/users?role=PROVIDER&sort=name&order=asc')
+        .set(bearer(admin))
+        .expect(200);
+      expect(users.body.meta.total).toBe(users.body.counts.PROVIDER);
+      expect(users.body.counts.all).toBe(sumOf(users.body.counts));
+      expect(Object.keys(users.body.counts)).toEqual(
+        expect.arrayContaining(['CUSTOMER', 'PROVIDER', 'PARTNER', 'ADMIN']),
+      );
+
+      // GET /users/:id (the drawer of a deep link), admin only
+      const someone = users.body.data[0] as { id: string; name: string };
+      const one = await api()
+        .get(`/api/users/${someone.id}`)
+        .set(bearer(admin))
+        .expect(200);
+      expect(one.body).toMatchObject({ id: someone.id, name: someone.name });
+      expect(one.body.passwordHash).toBeUndefined();
+      await api()
+        .get(`/api/users/${someone.id}`)
+        .set(bearer(await tokenFor('ayesha@hamraah.pk')))
+        .expect(403);
+      await api().get('/api/users/not-a-uuid').set(bearer(admin)).expect(400);
+
+      const partners = await api()
+        .get('/api/admin/partners?status=APPROVED')
+        .set(bearer(admin))
+        .expect(200);
+      expect(partners.body.meta.total).toBe(partners.body.counts.APPROVED);
+
+      // a provider with several services is counted once (COUNT DISTINCT)
+      const providers = await api()
+        .get('/api/admin/providers?limit=100')
+        .set(bearer(admin))
+        .expect(200);
+      expect(providers.body.counts.all).toBe(providers.body.meta.total);
+
+      const reviews = await api()
+        .get('/api/admin/reviews?rating=5')
+        .set(bearer(admin))
+        .expect(200);
+      expect(reviews.body.meta.total).toBe(reviews.body.counts['5']);
+      expect(Object.keys(reviews.body.counts).sort()).toEqual(
+        ['1', '2', '3', '4', '5', 'all'].sort(),
+      );
+
+      const sos = await api()
+        .get('/api/admin/sos?status=OPEN')
+        .set(bearer(admin))
+        .expect(200);
+      expect(sos.body.meta.total).toBe(sos.body.counts.OPEN);
+      expect(sos.body.counts.all).toBe(
+        sos.body.counts.OPEN + sos.body.counts.RESOLVED,
+      );
+    });
+
+    it("the provider's and the partner's job lists sort and count too", async () => {
+      const usman = await tokenFor('usman@hamraah.pk');
+      const jobs = await api()
+        .get('/api/providers/me/jobs?sort=price&order=asc&limit=50')
+        .set(bearer(usman))
+        .expect(200);
+      expect(jobs.body.counts.all).toBe(jobs.body.meta.total);
+      const prices = (jobs.body.data as Row[]).map(price);
+      expect(prices).toEqual([...prices].sort((a, b) => a - b));
+
+      const partner = await api()
+        .get('/api/partners/me/requests?status=COMPLETED')
+        .set(bearer(state.partnerToken))
+        .expect(200);
+      expect(partner.body.meta.total).toBe(partner.body.counts.COMPLETED);
+    });
+  });
 });

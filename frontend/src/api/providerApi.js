@@ -5,6 +5,9 @@ import api from './axios'
 // ProviderWorkController (jobs + stats), EarningsController,
 // LeaderboardController and ReviewsController. Every function returns the
 // response body.
+// UI round "professional tables": the list functions take a third argument,
+// `options`, spread into the axios config: { silent: true } makes a live
+// refresh (socket event, poll) skip the top progress bar (api/axios.js).
 export const providerApi = {
   // GET /api/providers/me -> my profile: { id, verificationStatus, rejectionReason,
   //   services: [{ code, name }], vehicleType, vehicleNumber, vehicleModel,
@@ -51,7 +54,8 @@ export const providerApi = {
 
   // Day 10: GET /api/providers/me/jobs?status=&search=&page=&limit=
   // -> { data: [...summaries], meta: { total, page, limit, totalPages } }
-  jobs: (params = {}, signal) => api.get('/providers/me/jobs', { params, signal }).then((res) => res.data),
+  jobs: (params = {}, signal, options = {}) =>
+    api.get('/providers/me/jobs', { params, signal, ...options }).then((res) => res.data),
 
   // GET /api/providers/me/earnings?period=today|week|month
   // -> { totals: { jobs, serviceAmount, commissionAmount, netEarnings, fuelCollected },

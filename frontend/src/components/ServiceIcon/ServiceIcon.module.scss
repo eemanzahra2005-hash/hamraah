@@ -1,0 +1,31 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// A rounded tile tinted with the service colour (color-mix keeps the
+// tint light in both themes), the 3D icon standing on it.
+
+.tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--tile);
+  height: var(--tile);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  transition: transform var(--hm-duration) var(--hm-ease-spring);
+
+  // the row (or card) under the mouse: the icon leans in a little
+  tr:hover &,
+  li:hover & {
+    transform: rotate(-6deg) scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    transition: none;
+
+    tr:hover &,
+    li:hover & {
+      transform: none;
+    }
+  }
+}

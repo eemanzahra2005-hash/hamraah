@@ -53,7 +53,7 @@ phone numbers and plates in the demo data are made up.
 | 7:30 | Admin (C) | **Pricing & settings** → change the petrol price → **Review & save** → **Save 1 change** | "The next quote uses the new price. Jobs that are already booked keep their old price." |
 | 8:00 | Admin (C) | **SOS centre** → **Zainab Riaz** (open) → **Mark resolved** → note → **Resolve** | "An SOS goes to every admin at once over the `admins` room, with the location, the phone numbers and the tracking link." |
 | 8:30 | Admin (C) | **Fuel receipts** → the **MISMATCH** (Zainab's 4 L order, 3 L on the receipt) | "The partner of the rider, Tariq, was told as well. This is how cheating on fuel is caught." |
-| 9:00 | – | GitHub: the green **CI** badge in the README; then http://localhost:4000/api/docs | "Every push runs lint, 494 unit tests, 69 end-to-end tests on a PostgreSQL container, the frontend tests and build, and 27 Python tests. Swagger lists all 99 routes." |
+| 9:00 | – | GitHub: the green **CI** badge in the README; then http://localhost:4000/api/docs | "Every push runs lint, 517 unit tests, 78 end-to-end tests on a PostgreSQL container, the frontend tests and build, and 27 Python tests. Swagger lists all 100 routes." |
 | 9:30 | – | Questions | |
 
 **If there is time left**, log in as **Tariq** (`tariq@hamraah.pk`, partner) in Window C: his pump's riders,

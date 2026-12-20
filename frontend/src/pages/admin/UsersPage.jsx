@@ -1,31 +1,38 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
+import { Link } from 'react-router-dom'
 import { adminApi } from '../../api/adminApi'
 import { getErrorMessage } from '../../api/errors'
+import { ActiveFilters } from '../../components/ActiveFilters/ActiveFilters'
+import { Avatar } from '../../components/Avatar/Avatar'
 import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal'
+import { DataTable, RowLink } from '../../components/DataTable/DataTable'
+import { Drawer, DrawerFacts, DrawerSection } from '../../components/Drawer/Drawer'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
+import { FilterChips } from '../../components/FilterChips/FilterChips'
+import { ListToolbar, ListToolbarRow, SearchBox } from '../../components/ListToolbar/ListToolbar'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
-import { Modal } from '../../components/Modal/Modal'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { Pagination } from '../../components/Pagination/Pagination'
-import { Skeleton } from '../../components/Skeleton/Skeleton'
+import { RelativeTime } from '../../components/RelativeTime/RelativeTime'
+import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { ROLE_INFO } from '../../config/roles'
 import { selectCurrentUser } from '../../features/auth/authSlice'
+import { useListPage, useSelectedRow } from '../../hooks/useListPage'
 import { useToast } from '../../hooks/useToast'
 import { csvFileName, downloadCsv, fetchAllPages, toCsv } from '../../utils/csv'
-import { formatDateTime, initials } from '../../utils/format'
-import shared from '../customer/Customer.module.scss'
+import { formatDateTime } from '../../utils/format'
 import styles from './Admin.module.scss'
-import { useKeyedFetch, useSearchBox, useUrlFilters } from './adminHooks'
 
-const PAGE_SIZE = 15
-const ROLE_FILTERS = [
+// Role chips; the counts come from GET /api/users (counts by role, with the
+// search applied: "Providers 3" = 3 providers match the search)
+const ROLE_CHIPS = [
   { value: '', label: 'All' },
-  { value: 'CUSTOMER', label: 'Customers' },
-  { value: 'PROVIDER', label: 'Providers' },
-  { value: 'PARTNER', label: 'Partners' },
-  { value: 'ADMIN', label: 'Admins' },
+  { value: 'CUSTOMER', label: 'Customers', icon: ROLE_INFO.CUSTOMER.icon },
+  { value: 'PROVIDER', label: 'Providers', icon: ROLE_INFO.PROVIDER.icon },
+  { value: 'PARTNER', label: 'Partners', icon: ROLE_INFO.PARTNER.icon },
+  { value: 'ADMIN', label: 'Admins', icon: ROLE_INFO.ADMIN.icon },
 ]
 
 // The columns of the CSV file (client-side export)
@@ -39,37 +46,36 @@ const CSV_COLUMNS = [
   { label: 'Joined', value: (user) => user.createdAt },
 ]
 
-// Day 11: /admin/users. GET /api/users?role=&search=&page=&limit= (Day 2)
+// Day 11: /admin/users. GET /api/users?role=&search=&sort=&order=&page=&limit=
 // and PATCH /api/users/:id/status { isActive } to block or unblock.
 // Blocking also logs the user out (the backend clears their refresh token,
 // and JwtAuthGuard refuses the old access token on the next call).
+// UI round "professional tables": role chips with counts, sortable columns
+// (name, email, role, joined), and a click opens the user in a side drawer
+// (?id=). A link to a user who is not on this page (Ctrl+K palette) loads
+// them with the new GET /api/users/:id.
 export default function UsersPage() {
   const toast = useToast()
   const me = useSelector(selectCurrentUser)
-  const { get, update, page } = useUrlFilters()
-  const role = get('role')
-  const search = useSearchBox(get, update)
-  const query = search.query
-  const [details, setDetails] = useState(null)
+  const list = useListPage({
+    filters: ['role'],
+    sorts: ['createdAt', 'name', 'email', 'role'],
+    fetch: adminApi.users,
+  })
+  const selected = useSelectedRow(list, adminApi.user)
   const [toggle, setToggle] = useState(null) // the user to block / unblock
   const [saving, setSaving] = useState(false)
   const [exporting, setExporting] = useState(false)
-
-  const params = { ...(role && { role }), ...(query && { search: query }) }
-  const list = useKeyedFetch(`${role}|${query}|${page}`, (signal) =>
-    adminApi.users({ ...params, page, limit: PAGE_SIZE }, signal),
-  )
-  const shown = list.data ?? list.previous
-  const rows = shown?.data ?? []
+  const { values, search } = list
 
   const confirmToggle = async () => {
     setSaving(true)
     try {
       const saved = await adminApi.setUserStatus(toggle.id, !toggle.isActive)
       toast.success(`${saved.name} is ${saved.isActive ? 'active again' : 'blocked and logged out'}.`)
-      if (details?.id === saved.id) setDetails(saved)
       setToggle(null)
-      list.reload()
+      list.list.refresh()
+      selected.refresh()
     } catch (error) {
       toast.error(getErrorMessage(error))
     } finally {
@@ -81,8 +87,11 @@ export default function UsersPage() {
   const exportCsv = async () => {
     setExporting(true)
     try {
-      const all = await fetchAllPages((paging) => adminApi.users({ ...params, ...paging }))
-      downloadCsv(csvFileName(role ? `${role.toLowerCase()}s` : 'users'), toCsv(all, CSV_COLUMNS))
+      const filters = { ...list.query }
+      delete filters.page
+      delete filters.limit
+      const all = await fetchAllPages((paging) => adminApi.users({ ...filters, ...paging }))
+      downloadCsv(csvFileName(values.role ? `${values.role.toLowerCase()}s` : 'users'), toCsv(all, CSV_COLUMNS))
       toast.success(`Exported ${all.length} users.`)
     } catch (error) {
       toast.error(getErrorMessage(error))
@@ -91,182 +100,240 @@ export default function UsersPage() {
     }
   }
 
+  const blockButton = (user, size = 'sm') => (
+    <button
+      type="button"
+      className={`btn ${size === 'sm' ? 'btn-sm' : ''} ${user.isActive ? 'btn-outline-danger' : 'btn-outline-success'}`}
+      onClick={() => setToggle(user)}
+      disabled={user.id === me?.id}
+      title={user.id === me?.id ? 'You cannot block your own account' : undefined}
+      aria-label={`${user.isActive ? 'Block' : 'Unblock'} ${user.name}`}
+    >
+      {user.isActive ? 'Block' : 'Unblock'}
+    </button>
+  )
+
+  const columns = [
+    {
+      key: 'user',
+      label: 'User',
+      sort: 'name',
+      skeleton: 'media',
+      card: 'title',
+      render: (user) => (
+        <div className="d-flex align-items-center gap-2 min-w-0">
+          <Avatar name={user.name} />
+          <div className="min-w-0">
+            <RowLink to={list.hrefFor(user.id)} className="d-block text-truncate">
+              {user.name}
+            </RowLink>
+            <div className="small text-muted-hm text-truncate">{user.email}</div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'role',
+      label: 'Role',
+      sort: 'role',
+      render: (user) => (
+        <span className="text-nowrap">
+          <i className={`bi ${ROLE_INFO[user.role]?.icon} me-1 text-primary`} aria-hidden="true" />
+          {ROLE_INFO[user.role]?.label ?? user.role}
+        </span>
+      ),
+    },
+    { key: 'phone', label: 'Phone', hideBelow: 'lg', render: (user) => user.phone },
+    {
+      key: 'joined',
+      label: 'Joined',
+      sort: 'createdAt',
+      sortFirst: 'desc',
+      hideBelow: 'md',
+      render: (user) => <RelativeTime iso={user.createdAt} />,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      skeleton: 'badge',
+      card: 'aside',
+      render: (user) => <ActiveBadge active={user.isActive} />,
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      hideLabel: true,
+      align: 'end',
+      card: false,
+      render: (user) => blockButton(user),
+    },
+  ]
+
+  const activeFilters = [
+    values.role && {
+      key: 'role',
+      label: `Role: ${ROLE_CHIPS.find((chip) => chip.value === values.role)?.label ?? values.role}`,
+      onRemove: () => list.update({ role: '' }),
+    },
+    search.query && {
+      key: 'q',
+      label: `“${search.query}”`,
+      onRemove: () => {
+        search.clear()
+        list.update({ q: '' })
+      },
+    },
+  ].filter(Boolean)
+
+  const user = selected.row
+
   return (
-    <div className={shared.page}>
+    <div className={styles.listPage}>
       <PageHeader
         title="Users"
         subtitle="Every account on Hamraah. Block an account to log it out and stop it from signing in."
         actions={
-          <LoadingButton
-            variant="outline-primary"
-            loading={exporting}
-            onClick={exportCsv}
-            disabled={!shown?.meta?.total}
-          >
+          <LoadingButton variant="outline-primary" loading={exporting} onClick={exportCsv} disabled={!list.meta?.total}>
             <i className="bi bi-download me-1" aria-hidden="true" /> Export CSV
           </LoadingButton>
         }
       />
 
-      <div className={shared.toolbar}>
-        <div className={shared.search}>
-          <i className="bi bi-search" aria-hidden="true" />
-          <label htmlFor="user-search" className="visually-hidden">
-            Search users
-          </label>
-          <input
+      <ListToolbar label="Filter users">
+        <ListToolbarRow>
+          <SearchBox
             id="user-search"
-            type="search"
-            className="form-control"
-            placeholder="Name, email or phone"
+            label="Search users"
             value={search.text}
-            onChange={(event) => search.setText(event.target.value)}
-            maxLength={100}
+            onChange={search.setText}
+            placeholder="Name, email or phone"
           />
-        </div>
-      </div>
-      <div className={shared.pills} role="group" aria-label="Filter by role">
-        {ROLE_FILTERS.map((filter) => (
-          <button
-            key={filter.value || 'all'}
-            type="button"
-            className={`${shared.pill} ${role === filter.value ? shared.pillActive : ''}`}
-            aria-pressed={role === filter.value}
-            onClick={() => update({ role: filter.value })}
-          >
-            {filter.label}
-          </button>
-        ))}
-      </div>
+        </ListToolbarRow>
+        <ListToolbarRow scroll>
+          <FilterChips
+            label="Filter by role"
+            options={ROLE_CHIPS}
+            value={values.role}
+            onChange={(role) => list.update({ role })}
+            counts={list.counts}
+          />
+        </ListToolbarRow>
+        <ActiveFilters items={activeFilters} onClearAll={list.clearAll} />
+      </ListToolbar>
 
-      <div className="card overflow-hidden" aria-busy={list.loading}>
-        {list.error ? (
-          <EmptyState
-            tone="danger"
-            icon="bi-wifi-off"
-            title="Could not load the users"
-            message={list.error}
-            action={
-              <button type="button" className="btn btn-outline-primary" onClick={list.reload}>
-                Try again
-              </button>
-            }
-          />
-        ) : !shown ? (
-          <TableSkeleton />
-        ) : rows.length === 0 ? (
-          <EmptyState
-            icon="bi-search"
-            title="No users match"
-            message="Try another name or role."
-            action={
-              <button
-                type="button"
-                className="btn btn-outline-primary"
-                onClick={() => {
-                  search.clear()
-                  update({ role: '', q: '' })
-                }}
-              >
-                Clear filters
-              </button>
-            }
-          />
-        ) : (
-          <div className="table-responsive" style={{ opacity: list.loading ? 0.6 : 1, transition: 'opacity 0.2s' }}>
-            <table className={`table table-hover ${styles.table}`}>
-              <thead>
-                <tr>
-                  <th scope="col">User</th>
-                  <th scope="col">Role</th>
-                  <th scope="col" className="d-none d-lg-table-cell">
-                    Phone
-                  </th>
-                  <th scope="col" className="d-none d-md-table-cell">
-                    Joined
-                  </th>
-                  <th scope="col">Status</th>
-                  <th scope="col" className="text-end">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((user) => (
-                  <tr key={user.id}>
-                    <td>
-                      <div className="d-flex align-items-center gap-2 min-w-0">
-                        <span className={styles.avatar} aria-hidden="true">
-                          {initials(user.name)}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="fw-semibold text-truncate">{user.name}</div>
-                          <div className="small text-muted-hm text-truncate">{user.email}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <i className={`bi ${ROLE_INFO[user.role]?.icon} me-1 text-primary`} aria-hidden="true" />
-                      {ROLE_INFO[user.role]?.label ?? user.role}
-                    </td>
-                    <td className="d-none d-lg-table-cell">{user.phone}</td>
-                    <td className="d-none d-md-table-cell small">{formatDateTime(user.createdAt)}</td>
-                    <td>
-                      <ActiveBadge active={user.isActive} />
-                    </td>
-                    <td className="text-end text-nowrap">
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-secondary me-1"
-                        onClick={() => setDetails(user)}
-                      >
-                        Details
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${user.isActive ? 'btn-outline-danger' : 'btn-outline-success'}`}
-                        onClick={() => setToggle(user)}
-                        disabled={user.id === me?.id}
-                        title={user.id === me?.id ? 'You cannot block your own account' : undefined}
-                      >
-                        {user.isActive ? 'Block' : 'Unblock'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <Pagination
-        meta={shown?.meta}
-        page={page}
-        onPage={(next) => update({ page: next })}
-        disabled={list.loading}
-        noun="users"
+      <DataTable
+        caption="Users"
+        openLabel="Select a row to see the account"
+        columns={columns}
+        rows={list.rows}
+        sort={list.sort}
+        order={list.order}
+        onSort={list.setSort}
+        onOpen={(row) => list.openRow(row.id)}
+        selectedId={list.selectedId}
+        loading={list.loading}
+        busy={list.busy}
+        bodyKey={list.bodyKey}
+        skeletonRows={Math.min(list.limit, 10)}
+        empty={
+          list.list.error ? (
+            <EmptyState
+              tone="danger"
+              icon="bi-wifi-off"
+              title="Could not load the users"
+              message={list.list.error}
+              action={
+                <button type="button" className="btn btn-outline-primary" onClick={list.list.reload}>
+                  Try again
+                </button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon="bi-search"
+              title="No users match"
+              message="Try another name or role."
+              action={
+                <button type="button" className="btn btn-outline-primary" onClick={list.clearAll}>
+                  Clear all filters
+                </button>
+              }
+            />
+          )
+        }
       />
 
-      <Modal
-        show={Boolean(details)}
-        title={details?.name ?? ''}
-        icon="bi-person-vcard"
-        onClose={() => setDetails(null)}
+      <Pagination
+        meta={list.meta}
+        page={list.page}
+        onPage={(page) => list.update({ page })}
+        disabled={list.busy}
+        noun="users"
+        pageSize={list.limit}
+        onPageSize={list.setLimit}
+      />
+
+      <Drawer
+        open={selected.open}
+        onClose={list.closeDrawer}
+        title={user?.name ?? 'User'}
+        subtitle={user?.email}
+        media={user ? <Avatar name={user.name} size="lg" /> : <Skeleton circle width={48} height={48} />}
+        badge={user && <ActiveBadge active={user.isActive} />}
+        footer={
+          user && (
+            <>
+              {user.role !== 'ADMIN' && (
+                <Link to={`/admin/requests?q=${encodeURIComponent(user.name)}`} className="btn btn-primary">
+                  <i className="bi bi-clock-history me-1" aria-hidden="true" /> Their requests
+                </Link>
+              )}
+              {blockButton(user, 'md')}
+            </>
+          )
+        }
       >
-        {details && (
-          <dl className={styles.facts}>
-            <Fact label="Role" value={ROLE_INFO[details.role]?.label ?? details.role} />
-            <Fact label="Status" value={<ActiveBadge active={details.isActive} />} />
-            <Fact label="Email" value={details.email} wide />
-            <Fact label="Phone" value={details.phone} />
-            <Fact label="City" value={details.city} />
-            <Fact label="Joined" value={formatDateTime(details.createdAt)} />
-            <Fact label="Last change" value={formatDateTime(details.updatedAt)} />
-            <Fact label="User id" value={<span className={shared.mono}>{details.id}</span>} wide />
-          </dl>
+        {selected.error ? (
+          <EmptyState
+            compact
+            tone="danger"
+            icon="bi-person-x"
+            title="Could not load this user"
+            message={selected.error}
+          />
+        ) : !user ? (
+          <SkeletonText lines={6} />
+        ) : (
+          <>
+            <DrawerFacts
+              items={[
+                {
+                  label: 'Role',
+                  value: (
+                    <>
+                      <i className={`bi ${ROLE_INFO[user.role]?.icon} me-1 text-primary`} aria-hidden="true" />
+                      {ROLE_INFO[user.role]?.label ?? user.role}
+                    </>
+                  ),
+                },
+                { label: 'City', value: user.city },
+                { label: 'Email', value: <a href={`mailto:${user.email}`}>{user.email}</a>, wide: true },
+                { label: 'Phone', value: user.phone && <a href={`tel:${user.phone}`}>{user.phone}</a> },
+                { label: 'Joined', value: <RelativeTime iso={user.createdAt} focusable /> },
+                { label: 'Last change', value: formatDateTime(user.updatedAt) },
+                { label: 'User id', value: <span className="font-monospace small">{user.id}</span>, wide: true },
+              ]}
+            />
+            <DrawerSection title="Access" icon="bi-shield-lock">
+              <p className="small text-muted-hm mb-0">
+                {user.isActive
+                  ? 'Blocking logs them out at once and stops them from signing in. A partner’s business disappears from the customer map.'
+                  : 'This account is blocked. Unblock it to let them sign in again.'}
+              </p>
+            </DrawerSection>
+          </>
         )}
-      </Modal>
+      </Drawer>
 
       <ConfirmModal
         show={Boolean(toggle)}
@@ -296,29 +363,5 @@ function ActiveBadge({ active }) {
     <span className="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle">
       Blocked
     </span>
-  )
-}
-
-function Fact({ label, value, wide = false }) {
-  return (
-    <div className={wide ? styles.factWide : undefined}>
-      <dt>{label}</dt>
-      <dd>{value || '—'}</dd>
-    </div>
-  )
-}
-
-function TableSkeleton() {
-  return (
-    <div className="p-3 d-flex flex-column gap-3" aria-hidden="true">
-      {Array.from({ length: 6 }, (_, index) => (
-        <div key={index} className="d-flex align-items-center gap-3">
-          <Skeleton circle width={40} height={40} />
-          <Skeleton width="30%" height={14} />
-          <Skeleton width="15%" height={14} />
-          <Skeleton width="20%" height={14} className="ms-auto" />
-        </div>
-      ))}
-    </div>
   )
 }

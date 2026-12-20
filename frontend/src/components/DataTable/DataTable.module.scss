@@ -1,0 +1,470 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// UI round "professional tables": the shared list table.
+// Everything that moves uses transform or opacity only (the GPU can do
+// those without laying the page out again), and everything stops with
+// prefers-reduced-motion (bottom of the file).
+
+.frame {
+  position: relative;
+  border: 1px solid var(--hm-border);
+  border-radius: var(--bs-border-radius-lg, 0.75rem);
+  background: var(--hm-surface);
+  box-shadow: var(--hm-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.06));
+  // clip, NOT hidden: the rounded corners cut the content, but the frame
+  // does not become a scroll box, so the sticky header still sticks to
+  // the window (under the topbar)
+  overflow: clip;
+}
+
+.table {
+  width: 100%;
+  margin: 0;
+  border-collapse: separate; // sticky <th> keep their bottom border
+  border-spacing: 0;
+  color: var(--bs-body-color);
+  font-size: 0.9375rem;
+
+  th,
+  td {
+    padding: 0.625rem 1rem;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--hm-border);
+  }
+
+  th {
+    position: sticky;
+    top: var(--hm-topbar-height);
+    z-index: 2;
+    height: 2.75rem;
+    background: var(--hm-surface); // opaque: the rows slide UNDER it
+    color: var(--hm-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    // a faint line under the header that stays visible while it sticks
+    box-shadow: 0 1px 0 var(--hm-border);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+// ---------- Rows ----------
+.row {
+  td {
+    position: relative; // for the accent bar, the flash and the shimmer ghost
+    height: 4.25rem; // real rows and skeleton rows are the same height
+    transition: background-color var(--hm-duration-fast) ease;
+  }
+
+  // The accent bar on the left: hidden (scaleY 0), grows on hover
+  td:first-child::before {
+    content: '';
+    position: absolute;
+    top: 0.5rem;
+    bottom: 0.5rem;
+    left: 0;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: linear-gradient(180deg, var(--hm-primary), #0ea5e9);
+    box-shadow: 0 0 12px rgba(37, 99, 235, 0.55); // the "glow"
+    transform: scaleY(0);
+    transition: transform var(--hm-duration) var(--hm-ease-spring);
+  }
+
+  // A new page or filter: the rows fade and rise in, one after another
+  tbody > & {
+    animation: row-in 0.34s var(--hm-ease-out) backwards;
+    animation-delay: calc(var(--i, 0) * 24ms);
+  }
+}
+
+.clickable {
+  cursor: pointer;
+
+  &:hover td,
+  &:focus-within td {
+    background-color: rgba(37, 99, 235, 0.045);
+  }
+
+  &:hover td:first-child::before,
+  &:focus-within td:first-child::before {
+    transform: scaleY(1);
+  }
+}
+
+// The row whose drawer is open
+.row[data-selected] td {
+  background-color: rgba(37, 99, 235, 0.07);
+
+  &:first-child::before {
+    transform: scaleY(1);
+  }
+}
+
+// A row that arrived live (socket event): slides in from the top and
+// flashes blue once (the ::after layer fades out: opacity only)
+.row[data-fresh] {
+  animation: row-fresh 0.5s var(--hm-ease-out) backwards;
+
+  td::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(14, 165, 233, 0.16);
+    pointer-events: none;
+    animation: flash 2.2s ease-out 0.2s both;
+  }
+}
+
+.cell {
+  min-width: 0;
+}
+
+// The main column (usually the first) takes the free width, and its long
+// text (an address, a message) is cut with "…" instead of pushing the
+// other columns out of the frame. max-width: 0 is the classic trick that
+// lets a table cell shrink below its content; the width is then shared
+// by the table layout (this column gets what the others leave).
+.grow {
+  width: 40%;
+  max-width: 0;
+
+  .cell {
+    overflow: hidden;
+  }
+
+  // the title link and the line under it: one line each, "…" at the end
+  .rowLink {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+// The link in the first cell: looks like a title, the row is the target
+.rowLink {
+  color: var(--hm-heading);
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--hm-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--hm-primary);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+  }
+}
+
+// The "exact time" tooltip of <RelativeTime> (data-tip) in the LAST column
+// opens towards the left: centred, it would stick out of the frame and be
+// cut by overflow: clip
+.table td:last-child [data-tip]::after {
+  left: auto;
+  right: 0;
+  transform: translate(0, 4px);
+}
+
+.table td:last-child [data-tip]:hover::after,
+.table td:last-child [data-tip]:focus-visible::after {
+  transform: none;
+}
+
+// ---------- Loading the next page ----------
+// The old cells stay; if the answer takes longer than 180 ms they fade out
+// and the shimmer "ghosts" laid over them fade in (animation-delay). A
+// quick answer never shows the shimmer, so nothing flickers.
+tbody[data-busy] .cell {
+  animation: fade-out 0.2s ease 0.18s both;
+}
+
+.ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 1rem;
+  animation: fade-in 0.2s ease 0.18s both;
+  pointer-events: none;
+
+  :global(.text-end) > & {
+    justify-content: flex-end;
+  }
+}
+
+.skelMedia {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.skelLines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+// ---------- Sortable headers ----------
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: -0.25rem -0.4rem;
+  padding: 0.25rem 0.4rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  transition: color var(--hm-duration-fast) ease;
+
+  &:hover,
+  &[data-active] {
+    color: var(--hm-heading);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--hm-primary);
+    outline-offset: 1px;
+  }
+}
+
+// The arrow: invisible until hovered, turns over for "descending"
+.arrow {
+  display: inline-block;
+  font-size: 0.75rem;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity var(--hm-duration-fast) ease,
+    transform var(--hm-duration) var(--hm-ease-spring);
+
+  .sortButton:hover & {
+    opacity: 0.45;
+    transform: none;
+  }
+
+  [data-active] > &,
+  .sortButton[data-active]:hover & {
+    color: var(--hm-primary);
+    opacity: 1;
+    transform: none;
+  }
+
+  [data-order='desc'] > & {
+    transform: rotate(180deg);
+  }
+
+  .sortButton[data-order='desc']:hover & {
+    transform: rotate(180deg);
+  }
+}
+
+// ---------- Empty ----------
+.empty {
+  padding: 1rem 0;
+  animation: fade-in 0.3s ease both;
+}
+
+// ---------- Phones: cards ----------
+.cardSort {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-bottom: 1px solid var(--hm-border);
+
+  select {
+    flex: 1;
+    max-width: 14rem;
+  }
+}
+
+.cardSortLabel {
+  color: var(--hm-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.orderButton {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+
+  .arrow {
+    opacity: 1;
+    transform: none;
+  }
+
+  &[data-order='desc'] .arrow {
+    transform: rotate(180deg);
+  }
+}
+
+.cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity var(--hm-duration) ease;
+
+  &[data-busy] {
+    opacity: 0.5;
+  }
+}
+
+.card {
+  position: relative;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--hm-border);
+  animation: row-in 0.34s var(--hm-ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 30ms);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  // same accent bar as the table rows
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    left: 0;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: linear-gradient(180deg, var(--hm-primary), #0ea5e9);
+    transform: scaleY(0);
+    transition: transform var(--hm-duration) var(--hm-ease-spring);
+  }
+
+  &:active,
+  &[data-selected] {
+    background-color: rgba(37, 99, 235, 0.06);
+
+    &::before {
+      transform: scaleY(1);
+    }
+  }
+
+  &[data-fresh] {
+    animation: row-fresh 0.5s var(--hm-ease-out) backwards;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(14, 165, 233, 0.16);
+      pointer-events: none;
+      animation: flash 2.2s ease-out 0.2s both;
+    }
+  }
+}
+
+.cardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.cardTitle {
+  flex: 1;
+  min-width: 0;
+}
+
+.cardAside {
+  flex: none;
+}
+
+.cardMeta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+
+  dt {
+    color: var(--hm-muted);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+// ---------- Keyframes ----------
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes row-fresh {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes flash {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .card,
+  .row[data-fresh],
+  .card[data-fresh],
+  .empty,
+  .ghost,
+  tbody[data-busy] .cell {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+  }
+
+  // the flash stays as a calm, static tint that disappears without fading
+  .row[data-fresh] td::after,
+  .card[data-fresh]::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  .row td:first-child::before,
+  .card::before,
+  .arrow {
+    transition: none;
+  }
+}

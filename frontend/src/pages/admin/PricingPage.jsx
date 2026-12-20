@@ -7,11 +7,11 @@ import { EmptyState } from '../../components/EmptyState/EmptyState'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { SkeletonText } from '../../components/Skeleton/Skeleton'
 import { serviceStyle } from '../../config/services'
+import { useKeyedFetch } from '../../hooks/useKeyedFetch'
 import { useToast } from '../../hooks/useToast'
 import { formatDateTime, plural } from '../../utils/format'
 import shared from '../customer/Customer.module.scss'
 import styles from './Admin.module.scss'
-import { useKeyedFetch } from './adminHooks'
 
 const GROUPS = [
   {

@@ -32,7 +32,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { Role } from '../common/enums';
 import { CreateRequestDto } from './dto/create-request.dto';
-import { QueryRequestsDto } from './dto/query-requests.dto';
+import { QueryJobsDto } from './dto/query-requests.dto';
 import { QuoteRequestDto } from './dto/quote-request.dto';
 import {
   CancelRequestDto,
@@ -115,11 +115,13 @@ export class RequestsController {
 
   @Roles(Role.CUSTOMER)
   @Get('my')
-  @ApiOperation({ summary: 'CUSTOMER: my requests, newest first (paginated)' })
-  findMine(
-    @CurrentUser('id') userId: string,
-    @Query() query: QueryRequestsDto,
-  ) {
+  // UI round: + ?service=&from=&to= (date presets), ?sort=&order=, and
+  // `counts` per status in the answer (the filter chips)
+  @ApiOperation({
+    summary:
+      'CUSTOMER: my requests, newest first (paginated, sortable, counts per status)',
+  })
+  findMine(@CurrentUser('id') userId: string, @Query() query: QueryJobsDto) {
     return this.requestsService.findMine(userId, query);
   }
 

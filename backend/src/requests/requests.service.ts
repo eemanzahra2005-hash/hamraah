@@ -25,6 +25,7 @@ import {
   ServiceCode,
   SettingKey,
 } from '../common/enums';
+import { countBy, sortSpec } from '../common/list-tools';
 import { formatPkr } from '../common/money';
 import { GeoPoint } from '../geo/geo.service';
 import { LiveUpdatesService } from '../notifications/live-updates.service';
@@ -93,6 +94,26 @@ function parseDate(value: string, endOfDay = false): Date {
   const start = new Date(`${value}T00:00:00+05:00`);
   return endOfDay ? new Date(start.getTime() + 24 * 60 * 60 * 1000) : start;
 }
+
+// UI round "professional tables": ?sort= name -> the SQL it orders by.
+// price = the final price once known, else the estimate (COALESCE takes the
+// first value that is not NULL), so a finished and a running job compare
+// by what the customer actually pays.
+const REQUEST_SORT_SQL: Record<string, string> = {
+  createdAt: 'request.createdAt',
+  status: 'request.status', // PostgreSQL sorts an enum in its declared order = the flow order
+  price: 'COALESCE(request.finalPrice, request.priceEstimate)',
+  service: 'serviceType.name',
+  customer: 'customer.name',
+  provider: 'providerUser.name',
+};
+
+// The values the status chips count (every RequestStatus; 0 when none)
+const ALL_STATUSES = Object.values(RequestStatus);
+
+// "#1B9D6BCD" or "1b9d6bcd-4f..." = the start of a request id (searched as
+// a prefix of the UUID's text)
+const ID_PREFIX = /^#?([0-9a-f]{4,8}(?:-[0-9a-f-]{0,27})?)$/i;
 
 // PostgreSQL error 23505 = a unique index refused the row
 function isUniqueViolation(error: unknown) {
@@ -294,10 +315,13 @@ export class RequestsService {
   // ---------- Reading ----------
 
   // GET /api/requests/my (CUSTOMER), newest first
-  findMine(customerId: string, query: QueryRequestsDto) {
+  // UI round: also ?service=&from=&to= (QueryJobsDto), for the date presets
+  // (Today / 7 days / 30 days) of the customer's list
+  findMine(customerId: string, query: QueryJobsDto) {
     const qb = this.listQuery().andWhere('request.customerId = :customerId', {
       customerId,
     });
+    this.applyJobFilters(qb, query);
     return this.paginate(qb, query, 'CUSTOMER');
   }
 
@@ -699,13 +723,16 @@ export class RequestsService {
     query: QueryRequestsDto,
     viewer: RequestViewer,
   ): Promise<Paginated<ReturnType<typeof toRequestSummary>>> {
-    const { page, limit, status, search } = query;
-    if (status) qb.andWhere('request.status = :status', { status });
-    // Day 8: one search box over five columns. ILIKE = case-insensitive
+    const { page, limit, status, search, sort, order } = query;
+    // Day 8: one search box over several columns. ILIKE = case-insensitive
     // LIKE in PostgreSQL; the % and _ the user types are escaped, so
     // "50%" is searched as text and not as a wildcard.
+    // UI round: + the customer's and the provider's name, and the short
+    // request number ("#1B9D6BCD"): the id is a UUID, so its TEXT form is
+    // compared with LIKE 'prefix%' (CAST(... AS TEXT)).
     if (search) {
       const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+      const idPrefix = ID_PREFIX.exec(search)?.[1]?.toLowerCase();
       qb.andWhere(
         new Brackets((where) => {
           where
@@ -713,17 +740,49 @@ export class RequestsService {
             .orWhere('request.address ILIKE :pattern')
             .orWhere('vehicle.plateNumber ILIKE :pattern')
             .orWhere('spec.make ILIKE :pattern')
-            .orWhere('spec.model ILIKE :pattern');
+            .orWhere('spec.model ILIKE :pattern')
+            .orWhere('customer.name ILIKE :pattern')
+            .orWhere('providerUser.name ILIKE :pattern');
+          if (idPrefix) {
+            where.orWhere('CAST(request.id AS TEXT) LIKE :idPrefix', {
+              idPrefix: `${idPrefix}%`,
+            });
+          }
         }),
       );
     }
+
+    // UI round: rows per status for the chips, with every filter EXCEPT
+    // the status itself (so the other chips keep their numbers)
+    const counts = await countBy(qb, 'request.status', ALL_STATUSES);
+    if (status) qb.andWhere('request.status = :status', { status });
+
+    // UI round: the column the user clicked, then newest first, then the
+    // id: equal prices (or names) would otherwise come back in a random
+    // order, and a row could appear on two pages.
+    const { expression, direction, isDefault } = sortSpec(
+      REQUEST_SORT_SQL,
+      sort,
+      order,
+      'request.createdAt',
+    );
+    qb.orderBy(expression, direction, 'NULLS LAST');
+    if (!isDefault) qb.addOrderBy('request.createdAt', 'DESC');
+    qb.addOrderBy('request.id', 'ASC');
+
+    // offset/limit instead of skip/take: listQuery() only joins MANY-TO-ONE
+    // relations (one service, one vehicle, one customer...), so one SQL row
+    // is one request and LIMIT is exact. skip/take would wrap the query in
+    // a "SELECT DISTINCT id" sub-query (made for one-to-many joins) that
+    // cannot ORDER BY an expression such as COALESCE(...).
     const [rows, total] = await qb
-      .skip((page - 1) * limit)
-      .take(limit)
+      .offset((page - 1) * limit)
+      .limit(limit)
       .getManyAndCount();
     return {
       data: rows.map((row) => toRequestSummary(row, viewer)),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      counts,
     };
   }
 }

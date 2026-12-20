@@ -9,10 +9,20 @@ import * as bcrypt from 'bcryptjs';
 import { DeepPartial, Repository } from 'typeorm';
 import { BCRYPT_ROUNDS } from '../auth/auth.constants';
 import { Paginated } from '../common/dto/pagination-query.dto';
+import { Role } from '../common/enums';
+import { countBy, sortSpec } from '../common/list-tools';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { QueryUsersDto } from './dto/query-users.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { User } from './entities/user.entity';
+
+// UI round "professional tables": ?sort= name -> column (whitelist in QueryUsersDto)
+const USER_SORT_SQL: Record<string, string> = {
+  createdAt: 'user.createdAt',
+  name: 'user.name',
+  email: 'user.email',
+  role: 'user.role',
+};
 
 @Injectable()
 export class UsersService {
@@ -116,17 +126,9 @@ export class UsersService {
 
   // GET /api/users?role=&search=&page=&limit=
   async findAll(query: QueryUsersDto): Promise<Paginated<User>> {
-    const { page, limit, role, search } = query;
+    const { page, limit, role, search, sort, order } = query;
 
-    const qb = this.usersRepo
-      .createQueryBuilder('user')
-      .orderBy('user.createdAt', 'DESC')
-      .skip((page - 1) * limit) // rows of the earlier pages
-      .take(limit);
-
-    if (role) {
-      qb.andWhere('user.role = :role', { role });
-    }
+    const qb = this.usersRepo.createQueryBuilder('user');
     if (search) {
       // :search is a bound parameter, so the text is never pasted into the
       // SQL itself (no SQL injection). ILIKE = case-insensitive LIKE.
@@ -136,11 +138,32 @@ export class UsersService {
       );
     }
 
+    // UI round "professional tables": users per role for the role chips,
+    // with the search box applied but not the role filter itself
+    const counts = await countBy(qb, 'user.role', Object.values(Role));
+    if (role) {
+      qb.andWhere('user.role = :role', { role });
+    }
+
+    // UI round: the column header the admin clicked (whitelisted by the
+    // DTO), then the id so equal names keep one stable order
+    const { expression, direction } = sortSpec(
+      USER_SORT_SQL,
+      sort,
+      order,
+      'user.createdAt',
+    );
+    qb.orderBy(expression, direction)
+      .addOrderBy('user.id', 'ASC')
+      .skip((page - 1) * limit) // rows of the earlier pages
+      .take(limit);
+
     // One call returns this page's rows AND the total number of matches
     const [data, total] = await qb.getManyAndCount();
     return {
       data,
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      counts,
     };
   }
 

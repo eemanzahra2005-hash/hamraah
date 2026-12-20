@@ -2,31 +2,45 @@
 import { useState } from 'react'
 import { adminApi } from '../../api/adminApi'
 import { getErrorMessage } from '../../api/errors'
+import { Avatar } from '../../components/Avatar/Avatar'
 import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal'
+import { DataTable, RowLink } from '../../components/DataTable/DataTable'
 import { DocumentThumb, DocumentViewer } from '../../components/DocumentViewer/DocumentViewer'
+import { Drawer, DrawerFacts, DrawerSection } from '../../components/Drawer/Drawer'
 import { EmptyState } from '../../components/EmptyState/EmptyState'
+import { FilterChips } from '../../components/FilterChips/FilterChips'
+import { ListToolbar, ListToolbarRow } from '../../components/ListToolbar/ListToolbar'
 import { PageHeader } from '../../components/PageHeader/PageHeader'
 import { Pagination } from '../../components/Pagination/Pagination'
+import { RelativeTime } from '../../components/RelativeTime/RelativeTime'
 import { Skeleton, SkeletonText } from '../../components/Skeleton/Skeleton'
 import { APPROVAL_INFO, DOCUMENT_SLOTS } from '../../config/providerDocuments'
+import { useKeyedFetch } from '../../hooks/useKeyedFetch'
+import { useListPage, useSelectedRow } from '../../hooks/useListPage'
 import { useToast } from '../../hooks/useToast'
-import { formatDateTime, humanize, initials, timeAgo } from '../../utils/format'
-import shared from '../customer/Customer.module.scss'
+import { formatDateTime, humanize } from '../../utils/format'
 import styles from './Admin.module.scss'
-import { useKeyedFetch, useUrlFilters } from './adminHooks'
 
-const PAGE_SIZE = 10
 const TABS = [
   { value: 'partners', label: 'Businesses', icon: 'bi-shop' },
   { value: 'providers', label: 'Providers', icon: 'bi-person-badge' },
 ]
-const STATUS_FILTERS = [
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'REJECTED', label: 'Rejected' },
-  { value: 'APPROVED', label: 'Approved' },
-  { value: 'ALL', label: 'All' },
+// ?status= is empty for the default (Pending); "ALL" sends no status.
+// The counts come from the API (by verificationStatus).
+const STATUS_CHIPS = [
+  { value: '', label: 'Pending', countKey: 'PENDING', dot: 'warning' },
+  { value: 'REJECTED', label: 'Rejected', dot: 'danger' },
+  { value: 'APPROVED', label: 'Approved', dot: 'success' },
+  { value: 'ALL', label: 'All', countKey: 'all' },
 ]
 const REASON_MAX = 500 // backend VerifyDto @MaxLength(500)
+
+// tab + status are page filters; the API gets the right list and status
+function fetchQueue({ tab, status, ...params }, signal, options) {
+  const verification = status === 'ALL' ? undefined : status || 'PENDING'
+  const query = { ...params, ...(verification && { status: verification }) }
+  return tab === 'providers' ? adminApi.providers(query, signal, options) : adminApi.partners(query, signal, options)
+}
 
 // Pending = yellow (#CA8A04, Bootstrap "warning" in our theme), never orange
 function ApprovalBadge({ status }) {
@@ -42,29 +56,24 @@ function ApprovalBadge({ status }) {
 // Day 11: /admin/approvals, the approval queue.
 //   GET /api/admin/partners?status=   GET /api/admin/providers?status=
 //   PATCH /api/admin/{partners|providers}/:id/verify { status, reason? }
-// The list is on the left, the selected application on the right with its
-// documents (click to zoom). Rejecting NEEDS a reason (the backend answers
-// 400 without one): the applicant sees it and can re-submit.
+// Rejecting NEEDS a reason (the backend answers 400 without one): the
+// applicant sees it and can re-submit.
+// UI round "professional tables": the queue is a table with status chips
+// (counts from the API), and a click opens the application in the side
+// drawer (?id=): facts, documents (click to zoom) and Approve / Reject.
 export default function ApprovalsPage() {
   const toast = useToast()
-  const { get, update, page } = useUrlFilters()
-  const tab = get('tab') === 'providers' ? 'providers' : 'partners'
-  const status = STATUS_FILTERS.some((filter) => filter.value === get('status')) ? get('status') : 'PENDING'
-  const [selectedId, setSelectedId] = useState(null)
+  const list = useListPage({ filters: ['tab', 'status'], fetch: fetchQueue })
+  const tab = list.values.tab === 'providers' ? 'providers' : 'partners'
+  const status = list.values.status
+  const selected = useSelectedRow(list)
   const [viewer, setViewer] = useState(null) // { url, title }
   const [decision, setDecision] = useState(null) // { item, status: APPROVED | REJECTED }
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const list = useKeyedFetch(`${tab}|${status}|${page}`, (signal) => {
-    const params = { page, limit: PAGE_SIZE, ...(status !== 'ALL' && { status }) }
-    return tab === 'partners' ? adminApi.partners(params, signal) : adminApi.providers(params, signal)
-  })
-  const stats = useKeyedFetch('stats', (signal) => adminApi.stats(signal))
+  const stats = useKeyedFetch('stats', (signal, options) => adminApi.stats(signal, options))
   const pending = (stats.data ?? stats.previous)?.pendingApprovals
-
-  const rows = list.data?.data ?? []
-  const selected = rows.find((row) => row.id === selectedId) ?? rows[0] ?? null
 
   const decide = async () => {
     if (!decision) return
@@ -76,9 +85,9 @@ export default function ApprovalsPage() {
       toast.success(`${nameOf(tab, decision.item)} ${decision.status === 'APPROVED' ? 'approved' : 'rejected'}.`)
       setDecision(null)
       setReason('')
-      setSelectedId(null)
-      list.reload()
-      stats.reload()
+      list.closeDrawer()
+      list.list.refresh()
+      stats.refresh()
     } catch (error) {
       // e.g. 400 "...petrol pump ... is not approved yet" for a fuel rider
       toast.error(getErrorMessage(error))
@@ -87,8 +96,96 @@ export default function ApprovalsPage() {
     }
   }
 
+  const columns =
+    tab === 'partners'
+      ? [
+          {
+            key: 'business',
+            label: 'Business',
+            skeleton: 'media',
+            card: 'title',
+            render: (row) => (
+              <div className="d-flex align-items-center gap-2 min-w-0">
+                <Avatar name={row.businessName} icon={row.type === 'WORKSHOP' ? 'bi-tools' : 'bi-fuel-pump-fill'} />
+                <div className="min-w-0">
+                  <RowLink to={list.hrefFor(row.id)} className="d-block text-truncate">
+                    {row.businessName}
+                  </RowLink>
+                  <div className="small text-muted-hm text-truncate">
+                    {humanize(row.type)} · {row.area}
+                  </div>
+                </div>
+              </div>
+            ),
+          },
+          {
+            key: 'owner',
+            label: 'Owner',
+            hideBelow: 'lg',
+            render: (row) => <PersonCell name={row.owner?.name} />,
+          },
+          {
+            key: 'docs',
+            label: 'Documents',
+            hideBelow: 'xl',
+            render: (row) => <DocsCount missing={row.documentUrl ? 0 : 1} />,
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            skeleton: 'badge',
+            card: 'aside',
+            render: (row) => <ApprovalBadge status={row.verificationStatus} />,
+          },
+          { key: 'applied', label: 'Applied', hideBelow: 'md', render: (row) => <RelativeTime iso={row.createdAt} /> },
+        ]
+      : [
+          {
+            key: 'provider',
+            label: 'Provider',
+            skeleton: 'media',
+            card: 'title',
+            render: (row) => (
+              <div className="d-flex align-items-center gap-2 min-w-0">
+                <Avatar name={row.user?.name} />
+                <div className="min-w-0">
+                  <RowLink to={list.hrefFor(row.id)} className="d-block text-truncate">
+                    {row.user?.name ?? 'Provider'}
+                  </RowLink>
+                  <div className="small text-muted-hm text-truncate">
+                    {row.services.map((service) => service.name).join(', ')}
+                  </div>
+                </div>
+              </div>
+            ),
+          },
+          {
+            key: 'works',
+            label: 'Works for',
+            hideBelow: 'lg',
+            render: (row) => row.partner?.businessName ?? <span className="text-muted-hm">Independent</span>,
+          },
+          {
+            key: 'docs',
+            label: 'Documents',
+            hideBelow: 'xl',
+            render: (row) => <DocsCount missing={providerDocuments(row).filter((doc) => !doc.url).length} />,
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            skeleton: 'badge',
+            card: 'aside',
+            render: (row) => <ApprovalBadge status={row.verificationStatus} />,
+          },
+          { key: 'applied', label: 'Applied', hideBelow: 'md', render: (row) => <RelativeTime iso={row.createdAt} /> },
+        ]
+
+  const item = selected.row
+  const noun = tab === 'partners' ? 'businesses' : 'providers'
+
   return (
-    <div className={shared.page}>
+    <div className={styles.listPage}>
       <PageHeader
         title="Approvals"
         subtitle="Check each petrol pump, workshop and provider before they can work. Rejected applicants see your reason."
@@ -100,141 +197,155 @@ export default function ApprovalsPage() {
         className="hm-tabs align-self-start"
         role="tablist"
         aria-label="Kind of application"
-        style={{ '--hm-tab-index': TABS.findIndex((item) => item.value === tab), '--hm-tab-count': TABS.length }}
+        style={{ '--hm-tab-index': TABS.findIndex((entry) => entry.value === tab), '--hm-tab-count': TABS.length }}
       >
-        {TABS.map((item) => {
-          const count = item.value === 'partners' ? pending?.partners : pending?.providers
+        {TABS.map((entry) => {
+          const count = entry.value === 'partners' ? pending?.partners : pending?.providers
           return (
             <button
-              key={item.value}
+              key={entry.value}
               type="button"
               role="tab"
-              aria-selected={tab === item.value}
+              aria-selected={tab === entry.value}
               className="hm-tab"
-              onClick={() => {
-                setSelectedId(null)
-                update({ tab: item.value === 'partners' ? '' : item.value })
-              }}
+              onClick={() => list.update({ tab: entry.value === 'partners' ? '' : entry.value, id: '', page: '' })}
             >
-              <i className={`bi ${item.icon}`} aria-hidden="true" />
-              {item.label}
+              <i className={`bi ${entry.icon}`} aria-hidden="true" />
+              {entry.label}
               {count > 0 && <span className="badge text-bg-warning ms-1">{count}</span>}
             </button>
           )
         })}
       </div>
 
-      <div className={shared.pills} role="group" aria-label="Filter by status">
-        {STATUS_FILTERS.map((filter) => (
-          <button
-            key={filter.value}
-            type="button"
-            className={`${shared.pill} ${status === filter.value ? shared.pillActive : ''}`}
-            aria-pressed={status === filter.value}
-            onClick={() => {
-              setSelectedId(null)
-              update({ status: filter.value === 'PENDING' ? '' : filter.value })
-            }}
-          >
-            {filter.label}
-          </button>
-        ))}
-      </div>
+      <ListToolbar label="Filter applications">
+        <ListToolbarRow scroll>
+          <FilterChips
+            label="Filter by status"
+            options={STATUS_CHIPS}
+            value={status}
+            onChange={(value) => list.update({ status: value })}
+            counts={list.counts}
+          />
+        </ListToolbarRow>
+      </ListToolbar>
 
-      <div className={styles.split}>
-        {/* ---------- The queue ---------- */}
-        <div className="d-flex flex-column gap-3">
-          <div className="card overflow-hidden" aria-busy={list.loading}>
-            {list.error ? (
-              <EmptyState
-                tone="danger"
-                icon="bi-wifi-off"
-                title="Could not load the queue"
-                message={list.error}
-                action={
-                  <button type="button" className="btn btn-outline-primary" onClick={list.reload}>
-                    Try again
-                  </button>
-                }
-              />
-            ) : list.loading && rows.length === 0 ? (
-              <ListSkeleton />
-            ) : rows.length === 0 ? (
-              <EmptyState
-                icon="bi-patch-check"
-                title={status === 'PENDING' ? 'Nothing waiting' : 'No applications here'}
-                message={
-                  status === 'PENDING'
-                    ? 'Every application has been decided. New ones appear here.'
-                    : 'Try another status filter.'
-                }
+      <DataTable
+        caption={tab === 'partners' ? 'Business applications' : 'Provider applications'}
+        openLabel="Select a row to check the application"
+        columns={columns}
+        rows={list.rows}
+        onOpen={(row) => list.openRow(row.id)}
+        selectedId={list.selectedId}
+        loading={list.loading}
+        busy={list.busy}
+        bodyKey={list.bodyKey}
+        skeletonRows={Math.min(list.limit, 10)}
+        empty={
+          list.list.error ? (
+            <EmptyState
+              tone="danger"
+              icon="bi-wifi-off"
+              title="Could not load the queue"
+              message={list.list.error}
+              action={
+                <button type="button" className="btn btn-outline-primary" onClick={list.list.reload}>
+                  Try again
+                </button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon="bi-patch-check"
+              title={!status ? 'Nothing waiting' : 'No applications here'}
+              message={!status ? 'Every application has been decided. New ones appear here.' : 'Try another status.'}
+            />
+          )
+        }
+      />
+
+      <Pagination
+        meta={list.meta}
+        page={list.page}
+        onPage={(page) => list.update({ page })}
+        disabled={list.busy}
+        noun={noun}
+        pageSize={list.limit}
+        onPageSize={list.setLimit}
+      />
+
+      <Drawer
+        open={selected.open}
+        onClose={list.closeDrawer}
+        size="lg"
+        title={item ? nameOf(tab, item) : 'Application'}
+        subtitle={
+          item &&
+          (tab === 'partners'
+            ? `${humanize(item.type)} · ${item.area}`
+            : item.services.map((service) => service.name).join(', '))
+        }
+        media={
+          item ? (
+            tab === 'partners' ? (
+              <Avatar
+                name={item.businessName}
+                size="lg"
+                icon={item.type === 'WORKSHOP' ? 'bi-tools' : 'bi-fuel-pump-fill'}
               />
             ) : (
-              rows.map((row) => (
+              <Avatar name={item.user?.name} size="lg" />
+            )
+          ) : (
+            <Skeleton circle width={48} height={48} />
+          )
+        }
+        badge={item && <ApprovalBadge status={item.verificationStatus} />}
+        footer={
+          item && (
+            <>
+              {item.verificationStatus !== 'APPROVED' && (
                 <button
-                  key={row.id}
                   type="button"
-                  className={`hm-card-hover hm-card-row ${styles.listButton} ${selected?.id === row.id ? styles.listButtonActive : ''}`}
-                  onClick={() => setSelectedId(row.id)}
-                  aria-pressed={selected?.id === row.id}
+                  className="btn btn-success"
+                  onClick={() => {
+                    setReason('')
+                    setDecision({ item, status: 'APPROVED' })
+                  }}
                 >
-                  <span className={styles.avatar} aria-hidden="true">
-                    {tab === 'partners' ? (
-                      <i
-                        className={`bi ${row.type === 'WORKSHOP' ? 'bi-tools' : 'bi-fuel-pump-fill'}`}
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      initials(row.user?.name)
-                    )}
-                  </span>
-                  <span className="flex-grow-1 min-w-0">
-                    <span className="d-block fw-semibold text-truncate">{nameOf(tab, row)}</span>
-                    <span className="d-block small text-muted-hm text-truncate">
-                      {tab === 'partners'
-                        ? `${humanize(row.type)} · ${row.area} · ${row.owner?.name}`
-                        : `${row.services.map((service) => service.name).join(', ')} · ${row.partner?.businessName ?? 'Independent'}`}
-                    </span>
-                  </span>
-                  <span className="d-flex flex-column align-items-end gap-1 small text-muted-hm">
-                    <ApprovalBadge status={row.verificationStatus} />
-                    {timeAgo(row.createdAt)}
-                  </span>
+                  <i className="bi bi-check-lg me-1" aria-hidden="true" /> Approve
                 </button>
-              ))
-            )}
-          </div>
-          <Pagination
-            meta={list.data?.meta}
-            page={page}
-            onPage={(next) => update({ page: next })}
-            disabled={list.loading}
-            noun={tab === 'partners' ? 'businesses' : 'providers'}
+              )}
+              {item.verificationStatus !== 'REJECTED' && (
+                <button
+                  type="button"
+                  className="btn btn-outline-danger"
+                  onClick={() => {
+                    setReason('')
+                    setDecision({ item, status: 'REJECTED' })
+                  }}
+                >
+                  <i className="bi bi-x-lg me-1" aria-hidden="true" />
+                  {item.verificationStatus === 'APPROVED' ? 'Revoke approval' : 'Reject'}
+                </button>
+              )}
+            </>
+          )
+        }
+      >
+        {selected.missing ? (
+          <EmptyState
+            compact
+            icon="bi-search"
+            title="Not in this list"
+            message="This application is not on this page or under this status. Pick another status or page."
           />
-        </div>
-
-        {/* ---------- The selected application ---------- */}
-        <div className={styles.sticky}>
-          {list.loading && !selected ? (
-            <div className="card p-4">
-              <Skeleton width="50%" height={22} />
-              <div className="mt-3">
-                <SkeletonText lines={6} />
-              </div>
-            </div>
-          ) : selected ? (
-            <Application
-              tab={tab}
-              item={selected}
-              onView={(url, title) => setViewer({ url, title })}
-              onDecide={(decisionStatus) => {
-                setReason('')
-                setDecision({ item: selected, status: decisionStatus })
-              }}
-            />
-          ) : null}
-        </div>
-      </div>
+        ) : !item ? (
+          <SkeletonText lines={8} />
+        ) : (
+          <Application tab={tab} item={item} onView={(url, title) => setViewer({ url, title })} />
+        )}
+      </Drawer>
 
       <DocumentViewer
         show={Boolean(viewer)}
@@ -292,16 +403,41 @@ export default function ApprovalsPage() {
 
 const nameOf = (tab, item) => (tab === 'partners' ? item.businessName : (item.user?.name ?? 'Provider'))
 
-// The right-hand panel: who they are, their documents, the decision buttons
-function Application({ tab, item, onView, onDecide }) {
+function providerDocuments(item) {
+  return [
+    ...DOCUMENT_SLOTS.map((slot) => ({ key: slot.type, label: slot.label, url: item.documents?.[slot.type] })),
+    // Day 3 single document (older accounts), if any
+    ...(item.documentUrl ? [{ key: 'legacy', label: 'Document', url: item.documentUrl }] : []),
+  ]
+}
+
+function PersonCell({ name }) {
+  if (!name) return <span className="text-muted-hm">—</span>
+  return (
+    <span className="d-inline-flex align-items-center gap-2 min-w-0">
+      <Avatar name={name} size="sm" />
+      <span className="text-truncate">{name}</span>
+    </span>
+  )
+}
+
+function DocsCount({ missing }) {
+  return missing > 0 ? (
+    <span className="badge text-bg-warning">{missing} missing</span>
+  ) : (
+    <span className="text-success small">
+      <i className="bi bi-check-circle-fill me-1" aria-hidden="true" />
+      Complete
+    </span>
+  )
+}
+
+// The drawer's content: who they are and their documents
+function Application({ tab, item, onView }) {
   const isPartner = tab === 'partners'
   const documents = isPartner
     ? [{ key: 'doc', label: 'Business licence', url: item.documentUrl }]
-    : [
-        ...DOCUMENT_SLOTS.map((slot) => ({ key: slot.type, label: slot.label, url: item.documents?.[slot.type] })),
-        // Day 3 single document (older accounts), if any
-        ...(item.documentUrl ? [{ key: 'legacy', label: 'Document', url: item.documentUrl }] : []),
-      ]
+    : providerDocuments(item)
   const missing = documents.filter((doc) => !doc.url).length
   const pumpNotApproved =
     !isPartner &&
@@ -309,127 +445,87 @@ function Application({ tab, item, onView, onDecide }) {
     item.partner?.verificationStatus !== 'APPROVED'
 
   return (
-    <section className={`card ${shared.section}`} aria-label="Application">
-      <div className={shared.sectionHeader}>
-        <h3 className="text-truncate">{nameOf(tab, item)}</h3>
-        <ApprovalBadge status={item.verificationStatus} />
-      </div>
-      <div className={`${shared.sectionBody} d-flex flex-column gap-4`}>
-        {item.verificationStatus === 'REJECTED' && item.rejectionReason && (
-          <div className="alert alert-danger mb-0 small">
-            <strong>Rejected:</strong> {item.rejectionReason}
-          </div>
-        )}
+    <>
+      {item.verificationStatus === 'REJECTED' && item.rejectionReason && (
+        <div className="alert alert-danger mb-0 small">
+          <strong>Rejected:</strong> {item.rejectionReason}
+        </div>
+      )}
 
-        <dl className={styles.facts}>
-          {isPartner ? (
-            <>
-              <Fact label="Type" value={humanize(item.type)} />
-              <Fact label="Area" value={item.area} />
-              <Fact label="Address" value={item.address} wide />
-              <Fact label="Business phone" value={item.phone} />
-              <Fact label="Riders / mechanics" value={item.providerIds?.length ?? 0} />
-              <Fact
-                label="Services offered"
-                value={item.services?.length ? item.services.map((service) => service.name).join(', ') : 'Not set'}
-                wide
-              />
-              <Fact label="Owner" value={item.owner?.name} />
-              <Fact label="Owner contact" value={`${item.owner?.phone ?? ''} · ${item.owner?.email ?? ''}`} />
-              <Fact label="Location" value={`${item.lat.toFixed(4)}, ${item.lng.toFixed(4)}`} />
-            </>
-          ) : (
-            <>
-              <Fact label="CNIC" value={item.cnicNumber} />
-              <Fact label="Phone" value={item.user?.phone} />
-              <Fact label="Email" value={item.user?.email} wide />
-              <Fact label="Services" value={item.services.map((service) => service.name).join(', ')} wide />
-              <Fact
-                label="Vehicle"
-                value={`${humanize(item.vehicleType)}${item.vehicleNumber ? ` · ${item.vehicleNumber}` : ''}${item.vehicleModel ? ` · ${item.vehicleModel}` : ''}`}
-              />
-              <Fact label="City" value={item.user?.city} />
-              <Fact
-                label="Works for"
-                value={
-                  item.partner
+      <DrawerFacts
+        items={
+          isPartner
+            ? [
+                { label: 'Type', value: humanize(item.type) },
+                { label: 'Area', value: item.area },
+                { label: 'Address', value: item.address, wide: true },
+                { label: 'Business phone', value: item.phone },
+                { label: 'Riders / mechanics', value: String(item.providerIds?.length ?? 0) },
+                {
+                  label: 'Services offered',
+                  value: item.services?.length ? item.services.map((service) => service.name).join(', ') : 'Not set',
+                  wide: true,
+                },
+                { label: 'Owner', value: item.owner?.name },
+                { label: 'Owner contact', value: [item.owner?.phone, item.owner?.email].filter(Boolean).join(' · ') },
+                { label: 'Location', value: `${item.lat.toFixed(4)}, ${item.lng.toFixed(4)}` },
+                { label: 'Applied', value: formatDateTime(item.createdAt) },
+                item.verifiedAt && {
+                  label: 'Decided',
+                  value: `${formatDateTime(item.verifiedAt)} by ${item.verifiedBy?.name ?? 'an admin'}`,
+                  wide: true,
+                },
+              ]
+            : [
+                { label: 'CNIC', value: item.cnicNumber },
+                { label: 'Phone', value: item.user?.phone },
+                { label: 'Email', value: item.user?.email, wide: true },
+                { label: 'Services', value: item.services.map((service) => service.name).join(', '), wide: true },
+                {
+                  label: 'Vehicle',
+                  value: `${humanize(item.vehicleType)}${item.vehicleNumber ? ` · ${item.vehicleNumber}` : ''}${item.vehicleModel ? ` · ${item.vehicleModel}` : ''}`,
+                },
+                { label: 'City', value: item.user?.city },
+                {
+                  label: 'Works for',
+                  value: item.partner
                     ? `${item.partner.businessName} (${humanize(item.partner.verificationStatus)})`
-                    : 'Independent'
-                }
-                wide
-              />
-            </>
-          )}
-          <Fact label="Applied" value={formatDateTime(item.createdAt)} />
-          {item.verifiedAt && (
-            <Fact
-              label="Decided"
-              value={`${formatDateTime(item.verifiedAt)} by ${item.verifiedBy?.name ?? 'an admin'}`}
+                    : 'Independent',
+                  wide: true,
+                },
+                { label: 'Applied', value: formatDateTime(item.createdAt) },
+                item.verifiedAt && {
+                  label: 'Decided',
+                  value: `${formatDateTime(item.verifiedAt)} by ${item.verifiedBy?.name ?? 'an admin'}`,
+                  wide: true,
+                },
+              ]
+        }
+      />
+
+      <DrawerSection
+        title="Documents"
+        icon="bi-file-earmark-check"
+        actions={missing > 0 && <span className="badge text-bg-warning">{missing} missing</span>}
+      >
+        <div className={styles.docs}>
+          {documents.map((doc) => (
+            <DocumentThumb
+              key={doc.key}
+              url={doc.url}
+              label={doc.label}
+              onOpen={() => onView(doc.url, `${nameOf(tab, item)}: ${doc.label}`)}
             />
-          )}
-        </dl>
-
-        <div>
-          <h4 className="h6 mb-2">
-            Documents {missing > 0 && <span className="badge text-bg-warning ms-1">{missing} missing</span>}
-          </h4>
-          <div className={styles.docs}>
-            {documents.map((doc) => (
-              <DocumentThumb
-                key={doc.key}
-                url={doc.url}
-                label={doc.label}
-                onOpen={() => onView(doc.url, `${nameOf(tab, item)}: ${doc.label}`)}
-              />
-            ))}
-          </div>
+          ))}
         </div>
+      </DrawerSection>
 
-        {pumpNotApproved && (
-          <div className="alert alert-warning small mb-0">
-            <i className="bi bi-info-circle me-1" aria-hidden="true" />
-            This fuel rider&apos;s petrol pump is not approved yet. Approve the pump first (the server refuses
-            otherwise).
-          </div>
-        )}
-
-        {/* Approve what is not approved; reject (or take back an approval) */}
-        <div className="d-flex flex-wrap gap-2">
-          {item.verificationStatus !== 'APPROVED' && (
-            <button type="button" className="btn btn-success" onClick={() => onDecide('APPROVED')}>
-              <i className="bi bi-check-lg me-1" aria-hidden="true" /> Approve
-            </button>
-          )}
-          {item.verificationStatus !== 'REJECTED' && (
-            <button type="button" className="btn btn-outline-danger" onClick={() => onDecide('REJECTED')}>
-              <i className="bi bi-x-lg me-1" aria-hidden="true" />
-              {item.verificationStatus === 'APPROVED' ? 'Revoke approval' : 'Reject'}
-            </button>
-          )}
+      {pumpNotApproved && (
+        <div className="alert alert-warning small mb-0">
+          <i className="bi bi-info-circle me-1" aria-hidden="true" />
+          This fuel rider&apos;s petrol pump is not approved yet. Approve the pump first (the server refuses otherwise).
         </div>
-      </div>
-    </section>
+      )}
+    </>
   )
-}
-
-function Fact({ label, value, wide = false }) {
-  return (
-    <div className={wide ? styles.factWide : undefined}>
-      <dt>{label}</dt>
-      <dd>{value || '—'}</dd>
-    </div>
-  )
-}
-
-function ListSkeleton() {
-  return Array.from({ length: 4 }, (_, index) => (
-    <div key={index} className={styles.listButton}>
-      <Skeleton circle width={40} height={40} />
-      <div className="flex-grow-1">
-        <Skeleton width="45%" height={14} className="mb-2" />
-        <Skeleton width="75%" height={12} />
-      </div>
-      <Skeleton width={80} height={20} />
-    </div>
-  ))
 }

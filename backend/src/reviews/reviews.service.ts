@@ -13,6 +13,7 @@ import {
   PaginationQueryDto,
 } from '../common/dto/pagination-query.dto';
 import { NotificationType, RequestStatus } from '../common/enums';
+import { countBy } from '../common/list-tools';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
 import { ProviderProfile } from '../providers/entities/provider-profile.entity';
@@ -243,10 +244,13 @@ export class ReviewsService {
       .orderBy('review.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
-    if (rating) qb.andWhere('review.rating = :rating', { rating });
     if (flagged !== undefined) {
       qb.andWhere('provider.isFlagged = :flagged', { flagged });
     }
+    // UI round "professional tables": reviews per star (1-5) for the star
+    // chips, with the "flagged only" switch applied but not the stars
+    const counts = await countBy(qb, 'review.rating', [1, 2, 3, 4, 5]);
+    if (rating) qb.andWhere('review.rating = :rating', { rating });
     const [rows, total] = await qb.getManyAndCount();
     return {
       data: rows.map((review) => ({
@@ -273,6 +277,7 @@ export class ReviewsService {
         },
       })),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      counts,
     };
   }
 }

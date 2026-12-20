@@ -1,0 +1,134 @@
+// Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+// UI round "professional tables": the live status badge. Only transform and
+// opacity move (the compositor animates them without repainting the row).
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+// The status dot: currentColor = the badge's own text colour (its tone)
+.dot {
+  position: relative;
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+// SEARCHING: a ring grows out of the dot and fades, forever
+.pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse-ring 1.6s var(--hm-ease-out) infinite;
+}
+
+// ON_THE_WAY: a short road (dashed by its background) and the dot drives
+// from its left end to its right end, fading in and out at the ends
+.road {
+  position: relative;
+  flex: none;
+  width: 1rem;
+  height: 0.4375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, currentColor 22%, transparent) 30% 70%,
+    transparent
+  );
+}
+
+.mover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: drive 1.5s var(--hm-ease-in-out) infinite;
+}
+
+// A status that changed while the page was open pops in once, with a ring
+.changed {
+  position: relative;
+  animation: swap 0.5s var(--hm-ease-spring) backwards;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    box-shadow: 0 0 0 2px currentColor;
+    opacity: 0;
+    animation: swap-ring 0.9s var(--hm-ease-out);
+    pointer-events: none;
+  }
+}
+
+@keyframes pulse-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+@keyframes drive {
+  0% {
+    transform: translateX(-0.4375rem);
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(1rem);
+    opacity: 0;
+  }
+}
+
+@keyframes swap {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+}
+
+@keyframes swap-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.35, 1.6);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse::after,
+  .changed,
+  .changed::after {
+    animation: none;
+  }
+
+  // a still dot in the middle of the road
+  .mover {
+    animation: none;
+    transform: translateX(0.28rem);
+  }
+}

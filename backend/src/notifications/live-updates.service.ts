@@ -105,10 +105,18 @@ export class LiveUpdatesService {
     try {
       const request = await this.requestsRepo.findOne({
         where: { id: requestId },
-        relations: { serviceType: true, provider: { user: true } },
+        relations: {
+          serviceType: true,
+          provider: { user: true },
+          partner: { owner: true },
+        },
       });
       if (!request) return;
       const providerUserId = request.provider?.user.id;
+      // UI round "professional tables": the owner of the pump / workshop
+      // whose rider or mechanic does the job, so the partner's Jobs table
+      // updates live too (before, partners only polled every 30 s)
+      const partnerOwnerId = request.partner?.owner?.id;
       const at = new Date();
 
       this.gateway.emit(
@@ -116,6 +124,7 @@ export class LiveUpdatesService {
           requestRoom(request.id),
           userRoom(request.customerId),
           ...(providerUserId ? [userRoom(providerUserId)] : []),
+          ...(partnerOwnerId ? [userRoom(partnerOwnerId)] : []),
           // Day 11: every admin online, so the admin dashboard's live map
           // and counters update on a new booking or a status change
           ADMINS_ROOM,

@@ -118,7 +118,9 @@ export function NotificationBell() {
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="true"
         aria-expanded={open}
-        aria-label={`Notifications, ${unreadCount} unread`}
+        // the name must contain what is drawn on screen ("9+"), so voice
+        // control users can say "click Notifications 9+" (WCAG 2.5.3)
+        aria-label={`Notifications, ${badge} unread`}
       >
         <i
           key={rings}

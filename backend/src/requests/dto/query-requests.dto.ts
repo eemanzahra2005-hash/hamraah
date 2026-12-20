@@ -4,11 +4,12 @@ import { Transform } from 'class-transformer';
 import {
   IsDateString,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
-import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import { SortedPaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import {
   ReceiptCheckStatus,
   RequestStatus,
@@ -16,9 +17,22 @@ import {
 } from '../../common/enums';
 import { toUpperCase, trim } from '../../common/validation';
 
+// UI round "professional tables": the columns a request list can be sorted
+// by (?sort=price&order=asc). RequestsService maps each name to its SQL.
+export const REQUEST_SORTS = [
+  'createdAt',
+  'status',
+  'price',
+  'service',
+  'customer',
+  'provider',
+] as const;
+export type RequestSort = (typeof REQUEST_SORTS)[number];
+
 // GET /api/requests/my?status=&search=&page=&limit= (also /partners/me/requests).
-// page and limit come from PaginationQueryDto (inheritance).
-export class QueryRequestsDto extends PaginationQueryDto {
+// page and limit come from PaginationQueryDto, order from
+// SortedPaginationQueryDto (inheritance).
+export class QueryRequestsDto extends SortedPaginationQueryDto {
   @ApiPropertyOptional({ enum: RequestStatus })
   @IsOptional()
   @Transform(toUpperCase)
@@ -30,16 +44,27 @@ export class QueryRequestsDto extends PaginationQueryDto {
   // Day 8: the search box of the customer's request history. Matches the
   // service name, the address, the plate number, the make or the model.
   // Sent as a query PARAMETER (:search), never glued into the SQL.
+  // UI round: also the customer's or provider's name, and the short
+  // request number shown everywhere ("#1B9D6BCD" or "1b9d6bcd")
   @ApiPropertyOptional({
     example: 'Blue Area',
     maxLength: 60,
-    description: 'Part of the service, address, plate, make or model',
+    description:
+      'Part of the service, address, plate, make, model, customer or provider name, or the start of the request id (#1B9D6BCD)',
   })
   @IsOptional()
   @Transform(trim)
   @IsString()
   @MaxLength(60)
   search?: string;
+
+  // UI round: which column the list is sorted by (newest first by default)
+  @ApiPropertyOptional({ enum: REQUEST_SORTS, default: 'createdAt' })
+  @IsOptional()
+  @IsIn(REQUEST_SORTS, {
+    message: `sort must be one of: ${REQUEST_SORTS.join(', ')}`,
+  })
+  sort?: RequestSort;
 }
 
 // Day 11: the filters of a JOB list: the service and a date range.

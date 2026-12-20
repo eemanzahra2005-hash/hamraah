@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { Paginated } from '../common/dto/pagination-query.dto';
 import { ReceiptCheckStatus, Role, VerificationStatus } from '../common/enums';
+import { countBy } from '../common/list-tools';
 import { applyVerificationDecision } from '../common/verification';
 import { Partner } from '../partners/entities/partner.entity';
 import { EarningsService } from '../payments/earnings.service';
@@ -17,6 +18,9 @@ import {
   QueryAdminProvidersDto,
 } from './dto/query-admin.dto';
 import { VerifyDto } from './dto/verify.dto';
+
+// The values the approval chips count (Pending, Approved, Rejected)
+const VERIFICATION_STATUSES = Object.values(VerificationStatus);
 
 // Response of GET /api/admin/stats
 export interface AdminStats {
@@ -72,6 +76,13 @@ export class AdminService {
       .orderBy('partner.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
+    // UI round "professional tables": businesses per status for the chips
+    // (Pending 2 · Approved 9 ...), counted before the status filter
+    const counts = await countBy(
+      qb,
+      'partner.verificationStatus',
+      VERIFICATION_STATUSES,
+    );
     if (status) {
       qb.andWhere('partner.verificationStatus = :status', { status });
     }
@@ -80,6 +91,7 @@ export class AdminService {
     return {
       data,
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      counts,
     };
   }
 
@@ -113,9 +125,6 @@ export class AdminService {
       .orderBy('provider.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
-    if (status) {
-      qb.andWhere('provider.verificationStatus = :status', { status });
-    }
     if (flagged !== undefined) {
       // Day 5: ?flagged=true -> low-rated providers, worst rating first
       qb.andWhere('provider.isFlagged = :flagged', { flagged });
@@ -127,11 +136,23 @@ export class AdminService {
         service,
       });
     }
+    // UI round: providers per status with the service / flag filters, but
+    // not the status filter itself (COUNT DISTINCT: the services join
+    // repeats a provider once per service)
+    const counts = await countBy(
+      qb,
+      'provider.verificationStatus',
+      VERIFICATION_STATUSES,
+    );
+    if (status) {
+      qb.andWhere('provider.verificationStatus = :status', { status });
+    }
 
     const [data, total] = await qb.getManyAndCount();
     return {
       data,
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      counts,
     };
   }
 

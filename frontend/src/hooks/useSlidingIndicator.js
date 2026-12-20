@@ -46,27 +46,47 @@ export function useSlidingIndicator(activeKey, selector = '[aria-current="page"]
     const container = ref.current
     if (!container) return undefined
 
+    // UI round "professional tables" (performance): read first, then write.
+    // The old order set --hm-indicator-opacity on the <nav> and THEN read
+    // offsetTop: a custom property is inherited, so the write made the
+    // browser recompute the styles of the whole sidebar before answering.
     const place = () => {
       const active = container.querySelector(selector)
+      const y = active ? offsetWithin(active, container) : 0
+      const height = active ? active.offsetHeight : 0
       container.style.setProperty('--hm-indicator-opacity', active ? '1' : '0')
       if (!active) return
-      container.style.setProperty('--hm-indicator-y', `${offsetWithin(active, container)}px`)
-      container.style.setProperty('--hm-indicator-h', `${active.offsetHeight}px`)
+      container.style.setProperty('--hm-indicator-y', `${y}px`)
+      container.style.setProperty('--hm-indicator-h', `${height}px`)
     }
-    place()
+    // The first placement must not slide in from the top: the transition is
+    // switched on (data-indicator-ready) only in the frame AFTER the first
+    // placement was painted.
+    let frame = 0
+    const measure = () => {
+      place()
+      if (!frame) frame = requestAnimationFrame(() => container.setAttribute('data-indicator-ready', ''))
+    }
 
     if (container.hasAttribute('data-indicator-ready')) {
       moves.current += 1
       container.setAttribute('data-indicator-move', moves.current % 2 ? 'a' : 'b')
     }
 
-    // The first placement must not slide in from the top: the transition is
-    // switched on (data-indicator-ready) only after the first frame
-    const frame = requestAnimationFrame(() => container.setAttribute('data-indicator-ready', ''))
-
-    // Sizes can change later (web font loaded, window resized): measure again
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
-    observer?.observe(container)
+    // WHEN to measure: in a ResizeObserver callback, which runs AFTER the
+    // browser's own layout and before paint, so the reads cost nothing and
+    // the pill is still right in the first painted frame. Measuring here,
+    // inside React's commit, forced the first layout of the whole dashboard
+    // early, in the middle of a long task (~330 ms at 4x CPU in a trace).
+    // A new observer reports once at the start (the placement), then again
+    // whenever sizes change (web font loaded, window resized).
+    // Without ResizeObserver (old browsers, jsdom): measure now, as before.
+    let observer = null
+    if (typeof ResizeObserver === 'undefined') measure()
+    else {
+      observer = new ResizeObserver(measure)
+      observer.observe(container)
+    }
 
     return () => {
       cancelAnimationFrame(frame)

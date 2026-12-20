@@ -25,11 +25,11 @@ import {
 import { BusinessPlaceholder, PartnerBadge, PartnerStatusCard } from './PartnerStatus'
 
 const STEPS = [
-  { label: 'Business details' },
-  { label: 'Location' },
-  { label: 'Services' },
-  { label: 'Document' },
-  { label: 'Approval' },
+  { label: 'Business details', icon: 'store' },
+  { label: 'Location', icon: 'pin' },
+  { label: 'Services', icon: 'tools' },
+  { label: 'Document', icon: 'document' },
+  { label: 'Approval', icon: 'check' },
 ]
 const DOCUMENT_STEP = 3
 const STATUS_STEP = 4

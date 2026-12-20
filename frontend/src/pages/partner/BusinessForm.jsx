@@ -2,6 +2,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { serviceTypesApi } from '../../api/serviceTypesApi'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
+import { Icon3D } from '../../components/Icon3D/Icon3D'
 import { serviceStyle } from '../../config/services'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useToast } from '../../hooks/useToast'
@@ -196,7 +197,7 @@ export function ServicesField({ type, value, onChange, error }) {
                 disabled={locked || (service.off && !checked)}
                 onChange={() => toggle(service.code)}
               />
-              <i className={`bi ${style.icon} me-1`} style={{ color: style.color }} aria-hidden="true" />
+              <Icon3D name={style.icon3d} size={26} float={false} className="me-2" />
               <span>
                 <span className={shared.choiceTitle}>{service.name}</span>
                 {locked && <span className={shared.choiceHint}>Always on for a petrol pump</span>}

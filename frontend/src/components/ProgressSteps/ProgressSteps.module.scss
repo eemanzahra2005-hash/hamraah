@@ -86,6 +86,59 @@
   color: #fff;
 }
 
+// ---------- 3D icons: a step with an icon ----------
+// The icon sits in a ring that replaces the number bubble (the bubble is the
+// li's ::before, so it is simply not shown)
+.step.withIcon::before {
+  display: none;
+}
+
+.stepIcon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  border: 2px solid var(--hm-border);
+  background: var(--hm-surface);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+// a step still to come: faded and grey, so the current one stands out
+.withIcon:not(.current, .done) .stepIcon img {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+}
+
+.current .stepIcon {
+  border-color: var(--bs-primary);
+  box-shadow: 0 0 0 4px var(--hm-ring);
+}
+
+.done .stepIcon {
+  border-color: var(--bs-primary);
+
+  // small check badge in the corner = finished
+  &::before {
+    content: '✓';
+    position: absolute;
+    right: -0.25rem;
+    bottom: -0.25rem;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 50%;
+    background: var(--bs-primary);
+    color: #fff;
+    font-size: 0.625rem;
+  }
+}
+
 .stepButton {
   padding: 0;
   border: 0;

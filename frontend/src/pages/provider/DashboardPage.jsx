@@ -141,7 +141,7 @@ export default function DashboardPage() {
       <Reveal className="row g-3" stagger>
         <div className="col-6 col-xl-3">
           <StatCard
-            icon="bi-check2-circle"
+            icon="check"
             label="Jobs today"
             value={stats ? stats.today.completedJobs : '—'}
             hint="Completed since midnight"
@@ -150,7 +150,7 @@ export default function DashboardPage() {
         </div>
         <div className="col-6 col-xl-3">
           <StatCard
-            icon="bi-cash-stack"
+            icon="banknote"
             tone="success"
             label="Earned today"
             value={today ? formatPKR(today.totals.netEarnings) : '—'}
@@ -160,7 +160,7 @@ export default function DashboardPage() {
         </div>
         <div className="col-6 col-xl-3">
           <StatCard
-            icon="bi-star-fill"
+            icon="star"
             tone="warning"
             label="Rating"
             value={stats ? (stats.ratingCount ? stats.ratingAvg.toFixed(1) : 'New') : '—'}
@@ -170,7 +170,7 @@ export default function DashboardPage() {
         </div>
         <div className="col-6 col-xl-3">
           <StatCard
-            icon="bi-hand-thumbs-up-fill"
+            icon="thumbs-up"
             tone="accent"
             label="Acceptance rate"
             value={offers?.acceptanceRate === null || !offers ? '—' : `${offers.acceptanceRate}%`}

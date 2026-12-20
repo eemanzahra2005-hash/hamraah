@@ -29,11 +29,11 @@ import styles from './Provider.module.scss'
 import { ServicesPicker, VehicleFields } from './WorkDetails'
 
 const STEPS = [
-  { label: 'Personal details', fields: ['name', 'phone', 'city'] },
-  { label: 'Services', fields: ['services'] },
-  { label: 'Vehicle', fields: ['vehicleType', 'vehicleNumber', 'vehicleModel'] },
-  { label: 'Documents', fields: [] },
-  { label: 'Review & submit', fields: [] },
+  { label: 'Personal details', icon: 'id-card', fields: ['name', 'phone', 'city'] },
+  { label: 'Services', icon: 'tools', fields: ['services'] },
+  { label: 'Vehicle', icon: 'scooter', fields: ['vehicleType', 'vehicleNumber', 'vehicleModel'] },
+  { label: 'Documents', icon: 'document', fields: [] },
+  { label: 'Review & submit', icon: 'check', fields: [] },
 ]
 
 // Only the errors of ONE step's fields (the others are checked later)

@@ -85,7 +85,8 @@ const pwa = VitePWA({
     ],
   },
   workbox: {
-    globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+    // webp = the 3D icons (src/assets/icons3d, ~3 KB each), so they show offline too
+    globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'],
     // index.html is handled by the network-first rule below (never a stale
     // app after a deploy); og-image.png is only for link previews
     globIgnores: ['index.html', 'og-image.png'],

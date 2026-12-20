@@ -63,43 +63,96 @@
       JavaScript has loaded. If loading takes longer than 1 s (slow phone
       network), the Hamraah mark fades in and draws itself (SVG stroke
       animation, .hm-logo-draw and #hm-boot in src/styles/_motion.scss; the
-      same SVG as src/components/BrandLogo/LogoDraw.jsx) and a dashed road
+      same 3D SVG as src/components/BrandLogo/LogoMark.jsx) and a dashed road
       line moves. On a fast load the app is ready first and no loader flashes.
       App.jsx calls hideBootScreen() after React's first paint: the screen
       fades out and the app is already underneath. width/height keep the logo
       small even before the stylesheet arrives (dev server).
     -->
     <div id="hm-boot" role="status">
-      <svg class="hm-logo-draw" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true">
+      <svg class="hm-logo-draw" width="72" height="72" aria-hidden="true" viewBox="0 0 64 64">
         <defs>
-          <linearGradient id="hm-boot-gradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#2563EB" />
-            <stop offset="1" stop-color="#0EA5E9" />
+          <linearGradient id="hm-boot-side" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#0A1A33" />
+            <stop offset="1" stop-color="#040B18" />
+          </linearGradient>
+          <radialGradient id="hm-boot-face" cx="0.3" cy="0.2" r="0.9">
+            <stop offset="0" stop-color="#1D4A9E" />
+            <stop offset="0.55" stop-color="#11305F" />
+            <stop offset="1" stop-color="#0B1F3A" />
+          </radialGradient>
+          <linearGradient id="hm-boot-rim" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#7DD3FC" />
+            <stop offset="0.45" stop-color="#2563EB" stop-opacity="0.75" />
+            <stop offset="1" stop-color="#0EA5E9" stop-opacity="0.3" />
+          </linearGradient>
+          <linearGradient id="hm-boot-h" gradientUnits="userSpaceOnUse" x1="20" y1="14" x2="44" y2="46">
+            <stop offset="0" stop-color="#38BDF8" />
+            <stop offset="0.5" stop-color="#0EA5E9" />
+            <stop offset="1" stop-color="#2563EB" />
+          </linearGradient>
+          <linearGradient id="hm-boot-shine" gradientUnits="userSpaceOnUse" x1="0" y1="13" x2="0" y2="34">
+            <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.75" />
+            <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" />
+          </linearGradient>
+          <radialGradient id="hm-boot-dot" cx="0.35" cy="0.3" r="0.8">
+            <stop offset="0" stop-color="#FFFFFF" />
+            <stop offset="1" stop-color="#BFDBFE" />
+          </radialGradient>
+          <linearGradient id="hm-boot-sheen" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22" />
+            <stop offset="0.7" stop-color="#FFFFFF" stop-opacity="0" />
           </linearGradient>
         </defs>
-        <rect class="hm-draw-fill" x="2" y="2" width="60" height="60" rx="15" fill="#0B1F3A" />
+        <g class="hm-draw-fill">
+          <rect y="4" width="64" height="60" rx="16" fill="url(#hm-boot-side)" />
+          <rect width="64" height="60" rx="16" fill="url(#hm-boot-face)" />
+        </g>
+        <path
+          class="hm-draw-shade"
+          d="M17 1.5h30A15.5 15.5 0 0 1 62.5 17v3.5C44 15 20 15 1.5 20.5V17A15.5 15.5 0 0 1 17 1.5z"
+          fill="url(#hm-boot-sheen)"
+        />
         <rect
           class="hm-draw-frame"
-          x="2"
-          y="2"
-          width="60"
-          height="60"
-          rx="15"
+          x="1.25"
+          y="1.25"
+          width="61.5"
+          height="57.5"
+          rx="14.75"
           pathLength="1"
           fill="none"
-          stroke="url(#hm-boot-gradient)"
+          stroke="url(#hm-boot-rim)"
           stroke-width="2.5"
         />
         <path
+          class="hm-draw-shade"
+          d="M20 17.5v30M44 17.5v30M20 32.5h24"
+          fill="none"
+          stroke="#071A45"
+          stroke-opacity="0.85"
+          stroke-width="7.5"
+          stroke-linecap="round"
+        />
+        <path
           class="hm-draw-h"
-          d="M20 16v32M44 16v32M20 32h24"
+          d="M20 15v30M44 15v30M20 30h24"
           pathLength="1"
           fill="none"
-          stroke="url(#hm-boot-gradient)"
+          stroke="url(#hm-boot-h)"
           stroke-width="7"
           stroke-linecap="round"
         />
-        <circle class="hm-draw-dot" cx="32" cy="32" r="3.5" fill="#fff" />
+        <path
+          class="hm-draw-shade"
+          d="M19 14.5v13M43 14.5v13"
+          fill="none"
+          stroke="url(#hm-boot-shine)"
+          stroke-width="2.6"
+          stroke-linecap="round"
+        />
+        <circle class="hm-draw-shade" cx="32" cy="31.4" r="3.7" fill="#071A45" fill-opacity="0.6" />
+        <circle class="hm-draw-dot" cx="32" cy="30" r="3.5" fill="url(#hm-boot-dot)" />
       </svg>
       <span class="hm-road" aria-hidden="true"></span>
       <span class="visually-hidden">Loading Hamraah…</span>

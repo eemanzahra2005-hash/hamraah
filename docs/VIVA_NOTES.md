@@ -307,3 +307,38 @@ it from where it was (`translateX(184px)` → 0), so it glides along. Only `tran
 the `translate` property, and a separate `scale` stretches the accent bar while it travels. The bell icon's React
 `key` is a counter that goes up when a live notification arrives: a new key makes React mount a new icon, and a
 new element plays its CSS animation again.
+
+**Where do the 3D icons come from, and may we use them?**
+Microsoft's Fluent Emoji, the "3D" style, under the MIT licence: free to use, also commercially, as long as the
+copyright and licence text travel with them (`frontend/src/assets/icons3d/README.md` and the README credits).
+Only the 51 icons we need were downloaded and made into 128 × 128 WebP files of about 3 KB each, so the whole set
+is smaller than one photo. Orange-heavy ones were left out to keep the navy / royal blue / sky theme. Tiny UI
+icons (close, arrows, chevrons, input icons) stay Bootstrap Icons: a 3D picture at 16 px would just be a blur.
+
+**How does a picture icon not make the page jump while it loads?**
+`<Icon3D>` gives the `<img>` real `width` and `height` attributes (= `size`), so the browser keeps the box free
+before the file arrives; Lighthouse measured layout shift 0. The icons are `loading="lazy"` (fetched only near
+the screen), `alt=""` + `aria-hidden` because the text next to them already says what they mean, and Vite's
+`import.meta.glob` finds the files and gives them hashed names so they can be cached for a year.
+
+**How is the 3D effect made — the shadow, the float and the tilt?**
+The picture is already shaded in 3D; CSS adds the rest. A `::after` ellipse with a `radial-gradient` is the soft
+shadow; the image floats up and down with the `translate` property while the shadow gets smaller and lighter.
+When the card is hovered, a Sass mixin sets a CSS variable to `perspective(240px) rotateX(12deg) rotateY(-18deg)
+scale(1.14)` and the image's `transform` uses it. `translate` and `transform` are separate properties, so the
+float and the tilt work at the same time. Icons only float while they are on screen: one shared
+IntersectionObserver marks them, because 19 icons floating far below the fold made the page load measurably
+slower.
+
+**How is the logo 3D, and why is it still sharp on a phone's home screen?**
+It is one SVG made of layers, like a badge: a darker copy 4 units lower is the side (the depth), the face has a
+radial gradient as if lit from the top left, then a sheen, a light bevel rim, the H with its own shadow, a navy →
+royal blue → sky gradient and a highlight, and a pearl dot. SVG is vector, so it is sharp at any size; the PNG
+and ICO app icons were generated from the same `logo.svg` with `npm run generate-pwa-assets`. The drawing
+animation still works because the rim and the H keep `pathLength="1"`.
+
+**What did Lighthouse find in this round?**
+The logo dot from the last round had two animations on the same property (`transform`), so Chrome could not run
+the bounce on the GPU and restyled the whole page 60 times a second. The bounce now uses `translate`, a separate
+property. The old and new builds were measured one after the other: landing median 99, `/login` 93, desktop 99;
+accessibility, best practices and SEO 100.

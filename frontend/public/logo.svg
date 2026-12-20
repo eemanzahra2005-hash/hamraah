@@ -1,15 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
   <!-- Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C -->
-  <!-- Day 13: the Hamraah logo, source of every app icon (pwa-assets.config.js).
-       The favicon drawn 8 times bigger: a road that forms an "H" in a navy tile.
+  <!-- Day 13: the Hamraah logo, source of every app icon (pwa-assets.config.js:
+       npm run generate-pwa-assets).
+       3D icons + 3D logo: the layered 3D "H" badge (same drawing as
+       src/components/BrandLogo/LogoMark.jsx): a darker copy 4 units lower is
+       the badge's depth, the face is lit from the top-left, a sky rim is the
+       bevel, the H has its own shadow and a white highlight, the dot is a pearl.
        Brand colours only: navy #0B1F3A, royal blue #2563EB, sky #0EA5E9. -->
   <defs>
-    <linearGradient id="road" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2563EB"/>
-      <stop offset="1" stop-color="#0EA5E9"/>
-    </linearGradient>
+    <linearGradient id="g-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A1A33" /><stop offset="1" stop-color="#040B18" /></linearGradient>
+    <radialGradient id="g-face" cx="0.3" cy="0.2" r="0.9"><stop offset="0" stop-color="#1D4A9E" /><stop offset="0.55" stop-color="#11305F" /><stop offset="1" stop-color="#0B1F3A" /></radialGradient>
+    <linearGradient id="g-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7DD3FC" /><stop offset="0.45" stop-color="#2563EB" stop-opacity="0.75" /><stop offset="1" stop-color="#0EA5E9" stop-opacity="0.3" /></linearGradient>
+    <linearGradient id="g-h" gradientUnits="userSpaceOnUse" x1="20" y1="14" x2="44" y2="46"><stop offset="0" stop-color="#38BDF8" /><stop offset="0.5" stop-color="#0EA5E9" /><stop offset="1" stop-color="#2563EB" /></linearGradient>
+    <linearGradient id="g-shine" gradientUnits="userSpaceOnUse" x1="0" y1="13" x2="0" y2="34"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.75" /><stop offset="1" stop-color="#FFFFFF" stop-opacity="0" /></linearGradient>
+    <radialGradient id="g-dot" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#FFFFFF" /><stop offset="1" stop-color="#BFDBFE" /></radialGradient>
+    <linearGradient id="g-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22" /><stop offset="0.7" stop-color="#FFFFFF" stop-opacity="0" /></linearGradient>
   </defs>
-  <rect width="512" height="512" rx="128" fill="#0B1F3A"/>
-  <path d="M160 128v256M352 128v256M160 256h192" stroke="url(#road)" stroke-width="56" stroke-linecap="round" fill="none"/>
-  <circle cx="256" cy="256" r="28" fill="#FFFFFF"/>
+  <g>
+    <rect y="4" width="64" height="60" rx="16" fill="url(#g-side)" />
+    <rect width="64" height="60" rx="16" fill="url(#g-face)" />
+  </g>
+  <path d="M17 1.5h30A15.5 15.5 0 0 1 62.5 17v3.5C44 15 20 15 1.5 20.5V17A15.5 15.5 0 0 1 17 1.5z" fill="url(#g-sheen)" />
+  <rect x="1.25" y="1.25" width="61.5" height="57.5" rx="14.75" fill="none" stroke="url(#g-rim)" stroke-width="2.5" />
+  <path d="M20 17.5v30M44 17.5v30M20 32.5h24" fill="none" stroke="#071A45" stroke-opacity="0.85" stroke-width="7.5" stroke-linecap="round" />
+  <path d="M20 15v30M44 15v30M20 30h24" fill="none" stroke="url(#g-h)" stroke-width="7" stroke-linecap="round" />
+  <path d="M19 14.5v13M43 14.5v13" fill="none" stroke="url(#g-shine)" stroke-width="2.6" stroke-linecap="round" />
+  <circle cx="32" cy="31.4" r="3.7" fill="#071A45" fill-opacity="0.6" />
+  <circle cx="32" cy="30" r="3.5" fill="url(#g-dot)" />
 </svg>

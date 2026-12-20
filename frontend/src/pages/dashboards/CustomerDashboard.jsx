@@ -13,6 +13,7 @@ import { StatCard } from '../../components/StatCard/StatCard'
 import { StatusBadge } from '../../components/StatusBadge/StatusBadge'
 import { WeatherAlerts } from '../../components/WeatherAlerts/WeatherAlerts'
 import { STATUS_INFO } from '../../config/requestStatus'
+import { Icon3D } from '../../components/Icon3D/Icon3D'
 import { SERVICE_STYLE, serviceStyle } from '../../config/services'
 import { selectCurrentUser } from '../../features/auth/authSlice'
 import {
@@ -112,17 +113,17 @@ export default function CustomerDashboard() {
               to={`/customer/book?service=${service.code}`}
               className={`hm-card-hover ${styles.quick}`}
             >
-              <i className={`bi hm-card-icon ${SERVICE_STYLE[service.code].icon}`} aria-hidden="true" />
+              <Icon3D name={SERVICE_STYLE[service.code].icon3d} size={28} float={false} />
               {service.label}
             </Link>
           ))}
           <Link to="/customer/book?voice=1" className={`hm-card-hover ${styles.quick} ${styles.quickVoice}`}>
-            <i className="bi bi-mic-fill hm-card-icon" aria-hidden="true" />
+            <Icon3D name="microphone" size={28} float={false} />
             By voice
           </Link>
           {/* Day 12: photo of the dashboard -> what the warning light means */}
           <Link to="/customer/warning-lights" className={`hm-card-hover ${styles.quick} ${styles.quickVoice}`}>
-            <i className="bi bi-exclamation-octagon-fill hm-card-icon" aria-hidden="true" />
+            <Icon3D name="traffic-light" size={28} float={false} />
             Warning light
           </Link>
         </nav>
@@ -133,7 +134,7 @@ export default function CustomerDashboard() {
       <Reveal className="row g-3" stagger>
         <div className="col-sm-6 col-xl-3">
           <StatCard
-            icon="bi-wallet2"
+            icon="card"
             label="Wallet"
             tone="success"
             value={wallet.balance === null ? '—' : formatPKR(wallet.balance)}
@@ -143,7 +144,7 @@ export default function CustomerDashboard() {
         </div>
         <div className="col-sm-6 col-xl-3">
           <StatCard
-            icon="bi-clock-history"
+            icon="notepad"
             label="Requests"
             tone="accent"
             value={bookings.meta.total}
@@ -153,7 +154,7 @@ export default function CustomerDashboard() {
         </div>
         <div className="col-sm-6 col-xl-3">
           <StatCard
-            icon="bi-car-front-fill"
+            icon="car"
             label="My vehicles"
             value={vehicles.items.length}
             hint={vehicles.error ?? 'Cars and bikes on your account'}
@@ -162,7 +163,7 @@ export default function CustomerDashboard() {
         </div>
         <div className="col-sm-6 col-xl-3">
           <StatCard
-            icon="bi-telephone-fill"
+            icon="phone"
             label="SOS contacts"
             tone="danger"
             value={contacts.count === null ? '—' : `${contacts.count}/${MAX_CONTACTS}`}

@@ -1,26 +1,27 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { Icon3D } from '../../../components/Icon3D/Icon3D'
 import { Reveal } from '../../../components/Reveal/Reveal'
 import styles from './HowItWorks.module.scss'
 
 // The booking flow of the backend, in 4 steps a customer understands
 const STEPS = [
   {
-    icon: 'bi-mic-fill',
+    icon: 'microphone',
     title: 'Tell us what happened',
     text: 'Tap a service or just say it — “tyre puncture ho gaya” — in Urdu, Roman Urdu or English. Your location is picked up automatically.',
   },
   {
-    icon: 'bi-receipt',
+    icon: 'receipt',
     title: 'See the price first',
     text: 'You get an upfront quote: call-out fee, distance and fuel litres. Nothing is booked until you confirm.',
   },
   {
-    icon: 'bi-broadcast',
+    icon: 'live',
     title: 'The nearest verified provider accepts',
     text: 'Your job is offered to the best-rated provider nearby. If they do not answer within 45 seconds, the next one is asked.',
   },
   {
-    icon: 'bi-geo-alt-fill',
+    icon: 'pin',
     title: 'Track live, verify, pay',
     text: 'Watch them arrive on the map, share the trip with family, read out your OTP before work starts, then pay by cash, card, JazzCash, Easypaisa or wallet.',
   },
@@ -65,9 +66,7 @@ export function HowItWorks() {
               {STEPS.map((step) => (
                 <li key={step.title} className={styles.step}>
                   <div className={`card hm-card-hover ${styles.card}`}>
-                    <span className="icon-tile">
-                      <i className={`bi ${step.icon}`} aria-hidden="true" />
-                    </span>
+                    <Icon3D name={step.icon} size={44} />
                     <div>
                       <h3 className={styles.stepTitle}>{step.title}</h3>
                       <p className={styles.stepText}>{step.text}</p>

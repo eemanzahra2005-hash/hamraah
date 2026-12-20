@@ -19,6 +19,25 @@ import { useLayoutEffect, useRef } from 'react'
 // sets data-indicator-move="a" / "b", taking turns. The CSS gives each value
 // its own (identical) keyframes, so the new name RESTARTS the animation: the
 // sidebar's accent bar stretches like a drop each time the pill slides.
+// The item's distance from the top of the container. offsetTop is measured
+// from the item's "offset parent", which is normally the container. But
+// while a menu item plays its slide-in animation it has a transform, and a
+// transformed element becomes the offset parent of what is inside it: the
+// link then reports offsetTop 0 (measured from its own <li>). Adding up the
+// offsets of every parent until the container gives the right number in
+// both cases (found when a portal page was opened directly: the pill sat on
+// "Overview" because the first measurement happened during the animation).
+// offsetTop ignores transforms, so the slide-in itself does not change it.
+function offsetWithin(element, container) {
+  let top = 0
+  let node = element
+  while (node && node !== container) {
+    top += node.offsetTop
+    node = node.offsetParent
+  }
+  return top
+}
+
 export function useSlidingIndicator(activeKey, selector = '[aria-current="page"]') {
   const ref = useRef(null)
   const moves = useRef(0)
@@ -31,7 +50,7 @@ export function useSlidingIndicator(activeKey, selector = '[aria-current="page"]
       const active = container.querySelector(selector)
       container.style.setProperty('--hm-indicator-opacity', active ? '1' : '0')
       if (!active) return
-      container.style.setProperty('--hm-indicator-y', `${active.offsetTop}px`)
+      container.style.setProperty('--hm-indicator-y', `${offsetWithin(active, container)}px`)
       container.style.setProperty('--hm-indicator-h', `${active.offsetHeight}px`)
     }
     place()

@@ -560,6 +560,54 @@ motion* switches it all off.
   (`textContent`) instead of a `setState` on every frame, and after a refresh it counts from the old value to
   the new one.
 
+### 3D icons + 3D logo
+
+The flat icons that carry meaning are now **3D icons**; the "H" mark is a **3D badge**. Theme colours stay (navy,
+royal blue, sky), no orange-heavy icons.
+
+* **Where the icons come from:** [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji), the
+  "3D" style, **MIT licence** (credit + licence text in `src/assets/icons3d/README.md`). Only the 51 icons we use
+  were downloaded and turned into **128 × 128 WebP** (≈ 3 KB each, 156 KB together). Orange-heavy or hard-to-see
+  ones (bolt, gold lock, money bag, clipboard, warning triangle, black silhouettes, delivery truck) were left out.
+* **`<Icon3D name size alt float eager />`** (`components/Icon3D/Icon3D.jsx`):
+  * the `<img>` has `width` / `height` = `size`, so the space is kept before the file arrives: **no layout
+    shift**;
+  * `alt=""` + `aria-hidden` by default (decorative: the text next to it says what it is); `loading="lazy"`
+    except in the sidebar (`eager`);
+  * `icons3d.js` finds the files with Vite's `import.meta.glob(…, { eager: true, query: '?no-inline' })`
+    (`?no-inline`: small files would otherwise become base64 text inside the JavaScript);
+  * `FROM_BOOTSTRAP` maps old Bootstrap names (`bi-people-fill` → `users`), so `EmptyState` and the sidebar menu
+    work with their existing data; `<Icon3DOrBootstrap>` falls back to the Bootstrap icon when there is no 3D one.
+  * **Tiny UI icons stay Bootstrap Icons:** close, arrows, chevrons, input icons, buttons.
+* **Used in:** the KPI cards of all four portals (users, active requests, completed, SOS, revenue, commission,
+  pending approvals, providers online, earnings, rating …), the five services (fuel pump, wheel, battery, wrench,
+  tow truck) on the landing page, in the booking wizard, the customer dashboard, the partner form and the
+  register page; the sidebar menu (all portals); empty states; the landing features (warning-light detector,
+  voice booking, weather alerts, and the new **Live tracking** and **Top providers** cards) and "How it works";
+  notifications (one icon per type); the step icons of the booking wizard, provider onboarding and partner
+  onboarding (`ProgressSteps`: done steps get a ✓ badge, future steps are grey, only the current one floats).
+* **The 3D look is CSS** (`.hm-icon3d` in `styles/_motion.scss`):
+  * a **soft shadow** under the icon (`::after`, an ellipse with a `radial-gradient`);
+  * a **gentle float** (3.6 s up and down with the `translate` property; the shadow gets smaller and lighter when
+    the icon is up). Every icon starts at a different point of the cycle (a negative `animation-delay` from its
+    name), so a row of cards does not bob in step. The float only runs **while the icon is on screen**: one
+    shared IntersectionObserver sets `data-hm-in-view` (see the checks for why);
+  * **tilt + scale when the card is hovered**: the `hm-lifted` mixin sets `--hm-icon3d-tilt` to
+    `perspective(240px) rotateX(12deg) rotateY(-18deg) scale(1.14)`. The float uses `translate` and the tilt uses
+    `transform`, two different properties, so both work at the same time;
+  * dark theme: a darker shadow. *Reduce motion*: no float, no tilt.
+* **3D logo** (`components/BrandLogo/LogoMark.jsx`, one SVG used by `BrandLogo` and `LogoDraw`): layered like a
+  badge — a darker **side** 4 units lower (the depth), the **face** with a radial light from the top left, a
+  **sheen**, a sky **bevel rim**, the **H** with its own shadow, gradient (navy → royal blue → sky) and highlight,
+  and a pearl **dot**. All in vector, so it is sharp at 16 px and at 512 px. The gradient ids come from `useId()`,
+  so many logos on one page do not clash. The animations of the last round stay: the start-up screen and
+  `LogoDraw` still draw the rim and the H (`hm-draw-frame`, `hm-draw-h`), the side and face fade in
+  (`hm-draw-fill`), the shadows come last (`hm-draw-shade`, new) and the dot pops.
+* **Favicon + PWA icons** from the new logo: `public/favicon.svg` and `public/logo.svg` are the same 3D mark, and
+  `npm run generate-pwa-assets` made `favicon.ico`, `pwa-64/192/512`, `maskable-icon-512x512.png` and
+  `apple-touch-icon-180x180.png` from `logo.svg`. The service worker now also precaches `.webp` files, so the
+  icons work offline.
+
 ### Backend routes used on Day 7
 
 | Method | Route | Where |
@@ -888,7 +936,38 @@ lighter navy in dark mode.
 | Accessibility | letters `aria-hidden` + the link's `aria-label`, `aria-expanded` / `aria-controls` on Collapse, `aria-busy` on Refresh, `role="status"` on the start-up screen, tooltips when collapsed, reduced motion |
 | Testing | `BrandLogo.test.jsx` (logo + `hideBootScreen`), `Sidebar.test.jsx`, `useCountUp.test.jsx`, `parseCountable.test.js` |
 
+## Course outline coverage (3D icons + 3D logo)
+
+| Topic | Where to show it |
+|---|---|
+| HTML images: `width` / `height`, `alt`, `loading="lazy"`, `decoding="async"` | `components/Icon3D/Icon3D.jsx` |
+| Image formats: WebP for pictures, SVG for the logo, PNG / ICO for app icons | `src/assets/icons3d/`, `public/logo.svg`, `public/favicon.svg`, `pwa-assets.config.js` |
+| SVG: `linearGradient`, `radialGradient`, `gradientUnits`, layers, `pathLength` | `components/BrandLogo/LogoMark.jsx`, `#hm-boot` in `index.html` |
+| CSS 3D transforms + the separate `translate` property | `.hm-icon3d` in `_motion.scss` (`perspective`, `rotateX/Y`, `scale` on hover, `translate` for the float) |
+| Pseudo-elements and gradients | the shadow under each icon (`::after` + `radial-gradient`), the ✓ badge of a done step (`ProgressSteps.module.scss`) |
+| CSS custom properties | `--hm-icon3d-size`, `--hm-icon3d-delay`, `--hm-icon3d-tilt`, `--hm-icon3d-shadow-scale` |
+| Sass mixins | `hm-lifted` sets the tilt for every card that lifts |
+| Grid with Bootstrap row-cols | the 10 feature cards (`row-cols-sm-2 row-cols-lg-3 row-cols-xl-5`) |
+| Vite: `import.meta.glob`, `?no-inline`, asset hashing | `components/Icon3D/icons3d.js` |
+| React: `useRef`, `useEffect` cleanup, `useId`, composition | `Icon3D.jsx` (shared IntersectionObserver), `LogoMark.jsx`, `Icon3DOrBootstrap` |
+| DOM: `offsetTop` / `offsetParent` | `hooks/useSlidingIndicator.js` (`offsetWithin`, the sidebar pill fix) |
+| PWA: manifest icons, maskable icon, precache | `vite.config.js`, `public/` |
+| Performance | fixed icon sizes (no layout shift), lazy images, float only on screen, the logo-dot fix (see the checks) |
+| Accessibility | decorative icons `alt=""` + `aria-hidden`; the text next to an icon carries the meaning; reduced motion |
+| Licences | MIT credit for Fluent Emoji in `src/assets/icons3d/README.md` and below |
+| Testing | `Icon3D.test.jsx` (fake IntersectionObserver), `useSlidingIndicator.test.jsx` (fake `offsetParent` chain) |
+
 ## Files to read first (viva)
+
+3D icons + 3D logo:
+
+1. `src/components/Icon3D/Icon3D.jsx` and `icons3d.js` – the component, the glob, the Bootstrap map, the
+   on-screen float
+2. `.hm-icon3d` (section 16) and the `hm-lifted` mixin in `src/styles/_motion.scss` – shadow, float, hover tilt
+3. `src/components/BrandLogo/LogoMark.jsx` – the layered 3D logo (also `public/logo.svg` and `index.html`)
+4. `src/components/StatCard/StatCard.jsx` and `src/components/ProgressSteps/ProgressSteps.jsx` – where the icons
+   go into cards and steps
+5. `src/hooks/useSlidingIndicator.js` – `offsetWithin()`, the sidebar pill fix
 
 Logo + sidebar animations:
 
@@ -1229,3 +1308,54 @@ Day 7 (setup):
   `--throttling.cpuSlowdownMultiplier=1`. The desktop preset cannot be calibrated this way (it already uses 1×), so
   the desktop number above is the last run at full CPU speed. Final mobile: first and largest paint 1.07-1.10 s,
   blocking time 38-154 ms, layout shift 0.
+
+## 3D icons + 3D logo checks
+
+* `npm run lint`: 0 warnings. `npx prettier --check`: clean. `npm test`: **68 tests in 12 files** pass (new:
+  `components/Icon3D/Icon3D.test.jsx` – every mapped name exists, fixed size, decorative by default, the
+  on-screen float with a fake IntersectionObserver, the StatCard slot, the step icons; and
+  `hooks/useSlidingIndicator.test.jsx`). `npm run build`: passes; the 51 WebP files are separate hashed files
+  (none inlined into the JavaScript), the service worker precaches them. No orange in the built CSS / JS.
+* **In the browser** (headless Edge, production build against the test backend on port 4100): **14 checks**
+  pass, no console errors: 19 icons on the landing page, all with a fixed size and none broken; 10 feature cards
+  (with Live tracking and Top providers); off screen an icon stands still, on screen it floats with its shadow;
+  a hovered card tilts its icon (`matrix3d`); the logo has 9 layers and 7 gradients; the favicon is the 3D mark;
+  admin: 18 icons, 10 of 10 sidebar links with a 3D icon, the icon column still at x = 40; the notifications
+  show a 3D icon per type; the booking wizard has 7 step icons, provider onboarding 5; no sideways scroll on a
+  phone. The last round's 47 logo + sidebar checks still pass.
+* **Fixed while checking:**
+  * **Sidebar pill on a direct load** (from the last round): opening e.g. `/admin/receipts` straight from the
+    address bar left the pill on "Overview". While the menu items slide in they are transformed, and a
+    transformed element becomes the `offsetParent` of its link, so `link.offsetTop` read 0. `offsetWithin()` now
+    adds up `offsetTop` along the `offsetParent` chain up to the menu (test: `useSlidingIndicator.test.jsx`).
+  * **The logo dot restyled the whole page 60 times a second** (also from the last round, found with
+    Lighthouse's *non-composited animations* audit). The dot had two animations on the same property
+    (`dot-in` and `dot-bounce` both on `transform`), so Chrome could not give the bounce to the GPU and ran it on
+    the main thread forever: 181 style recalculations in 3 idle seconds. The bounce now moves `translate`
+    instead: 55 recalculations in 3 s, and adding 19 floating icons costs no extra style time.
+  * **Floating icons slowed the page load:** with all 19 landing icons floating from the first second (most of
+    them far below the fold), the blocking time on a 2× slowed CPU went from 60-430 ms to 550-750 ms (the extra
+    GPU layers). Now the float only runs while the icon is on screen: 140-180 ms, the same as before the icons.
+    The float keyframe also uses a plain `-8%` instead of `var()`, so the browser can run it on the GPU.
+* **Lighthouse** (production build, headless Edge, the build before this round vs this round, run one after the
+  other):
+
+  | Run | Before (last commit) | This round |
+  |---|---|---|
+  | Landing, mobile, 5 runs each (calibrated) | 87-100 (median 99) | 71-100 (median **99**) |
+  | `/login`, mobile (calibrated), 2 runs each | 93, 93 | **93, 93** |
+  | Landing, desktop preset, 2 runs each | 100, 78 | **99, 99** |
+  | Landing, all categories (calibrated) | | Performance **100**, Accessibility **100**, Best practices **100**, SEO **100** |
+
+  Layout shift 0 on mobile, 0.002 on desktop (the same as before), so the fixed icon sizes work. The laptop was
+  again slowed (Lighthouse CPU benchmark 430-930 instead of 1,000-1,500, other apps busy), so the mobile runs
+  use `--throttling.cpuSlowdownMultiplier=1.2` and the old and new builds were measured in turn under the same
+  conditions; the single 71 was a run where the benchmark dropped to 433.
+
+## Credits
+
+* **3D icons:** [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji), Copyright (c) Microsoft
+  Corporation, **MIT licence**. 51 icons, converted to 128 px WebP. The full licence text and the list of icons
+  are in `src/assets/icons3d/README.md`.
+* **Small UI icons:** [Bootstrap Icons](https://icons.getbootstrap.com/) (MIT).
+* **Map tiles:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

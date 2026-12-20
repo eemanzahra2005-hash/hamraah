@@ -214,7 +214,7 @@ export default function DashboardPage() {
       <Reveal className="row g-3" stagger>
         <Kpi to="/admin/users">
           <StatCard
-            icon="bi-people-fill"
+            icon="users"
             label="Users"
             value={formatNumber(statsData?.totalUsers)}
             hint={`${plural(statsData?.usersByRole?.CUSTOMER, 'customer', 'customers')} · ${plural(statsData?.usersByRole?.PROVIDER, 'provider', 'providers')}`}
@@ -223,7 +223,7 @@ export default function DashboardPage() {
         </Kpi>
         <Kpi to="/admin/requests?status=SEARCHING">
           <StatCard
-            icon="bi-broadcast"
+            icon="live"
             label="Active requests"
             tone="accent"
             value={formatNumber(requests?.active)}
@@ -239,7 +239,7 @@ export default function DashboardPage() {
         </Kpi>
         <Kpi to="/admin/requests?status=COMPLETED">
           <StatCard
-            icon="bi-check2-circle"
+            icon="check"
             label="Completed today"
             tone="success"
             value={formatNumber(requests?.completedToday)}
@@ -249,7 +249,7 @@ export default function DashboardPage() {
         </Kpi>
         <Kpi to="/admin/sos">
           <StatCard
-            icon="bi-sign-stop-fill"
+            icon="sos"
             label="Open SOS"
             tone={dashData?.openSos > 0 ? 'danger' : 'navy'}
             value={formatNumber(dashData?.openSos)}
@@ -259,7 +259,7 @@ export default function DashboardPage() {
         </Kpi>
         <Kpi>
           <StatCard
-            icon="bi-graph-up-arrow"
+            icon="chart-up"
             label="Revenue (30 days)"
             tone="primary"
             value={formatPKR(revenue?.last30Days?.grossVolume)}
@@ -269,7 +269,7 @@ export default function DashboardPage() {
         </Kpi>
         <Kpi to="/admin/pricing">
           <StatCard
-            icon="bi-percent"
+            icon="money-wings"
             label="Commission (30 days)"
             tone="success"
             value={formatPKR(revenue?.last30Days?.platformRevenue)}
@@ -279,7 +279,7 @@ export default function DashboardPage() {
         </Kpi>
         <Kpi to="/admin/approvals">
           <StatCard
-            icon="bi-patch-check-fill"
+            icon="id-card"
             label="Pending approvals"
             tone="warning"
             value={formatNumber(statsData?.pendingApprovals?.total)}
@@ -289,7 +289,7 @@ export default function DashboardPage() {
         </Kpi>
         <Kpi to="/admin/users?role=PROVIDER">
           <StatCard
-            icon="bi-person-check-fill"
+            icon="mechanic"
             label="Providers online"
             tone="navy"
             value={formatNumber(statsData?.providersOnline)}

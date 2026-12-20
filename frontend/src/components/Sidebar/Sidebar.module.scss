@@ -239,6 +239,12 @@
     text-align: center;
   }
 
+  // A 22px 3D icon in the 20px (1.25rem) icon slot: -1px each side, so the
+  // labels and the collapsed sidebar's icon column stay exactly in place
+  :global(.hm-icon3d) {
+    margin-inline: -0.0625rem;
+  }
+
   &:hover {
     color: #fff;
     text-decoration: none;
@@ -264,7 +270,8 @@
       transition: transform 0.65s var(--hm-ease-out);
     }
 
-    i {
+    i,
+    :global(.hm-icon3d) {
       animation: icon-wiggle 0.6s var(--hm-ease-spring);
     }
   }

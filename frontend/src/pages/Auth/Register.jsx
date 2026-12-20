@@ -7,6 +7,7 @@ import { serviceTypesApi } from '../../api/serviceTypesApi'
 import { LoadingButton } from '../../components/LoadingButton/LoadingButton'
 import { PasswordInput } from '../../components/PasswordInput/PasswordInput'
 import { Skeleton } from '../../components/Skeleton/Skeleton'
+import { Icon3D } from '../../components/Icon3D/Icon3D'
 import { serviceStyle } from '../../config/services'
 import { clearAuthError, register, selectAuth } from '../../features/auth/authSlice'
 import { useGeolocation } from '../../hooks/useGeolocation'
@@ -411,7 +412,7 @@ export default function Register() {
                           aria-invalid={Boolean(fieldError('services')) || undefined}
                           disabled={loading}
                         />
-                        <i className={`bi ${serviceStyle(service.code).icon}`} aria-hidden="true" />
+                        <Icon3D name={serviceStyle(service.code).icon3d} size={20} float={false} />
                         {service.name}
                       </label>
                     ))

@@ -5,6 +5,7 @@ import { NAVIGATION } from '../../config/navigation'
 import { ROLE_INFO } from '../../config/roles'
 import { useSlidingIndicator } from '../../hooks/useSlidingIndicator'
 import { BrandLogo } from '../BrandLogo/BrandLogo'
+import { Icon3DOrBootstrap } from '../Icon3D/Icon3D'
 import styles from './Sidebar.module.scss'
 
 // Navy sidebar of the dashboards. The links depend on the role
@@ -17,6 +18,9 @@ import styles from './Sidebar.module.scss'
 // Logo + sidebar animations (Sidebar.module.scss):
 // - computers: the sidebar slides in when the dashboard opens, then the
 //   links fade + slide in one by one (a stagger)
+// - 3D icons + 3D logo: the menu icons are 3D (Icon3DOrBootstrap turns the
+//   Bootstrap names of config/navigation.js into 3D icons). They do not
+//   float: a column of moving icons would be hard to read.
 // - hover: the link moves 4px right, its icon wiggles, a soft glow fades in
 //   and a light shine sweeps across
 // - collapse / expand (computers): `collapsed` and `onToggleCollapse` come
@@ -91,7 +95,7 @@ export function Sidebar({ role, open, onClose, collapsed = false, onToggleCollap
                       aria-disabled="true"
                       title={collapsed ? `${item.label} (coming in the next build)` : 'Coming in the next build'}
                     >
-                      <i className={`bi ${item.icon}`} aria-hidden="true" />
+                      <Icon3DOrBootstrap icon={item.icon} size={22} float={false} eager />
                       <span className={styles.label}>{item.label}</span>
                       <span className={styles.soon}>Soon</span>
                     </span>
@@ -106,7 +110,7 @@ export function Sidebar({ role, open, onClose, collapsed = false, onToggleCollap
                       title={collapsed ? item.label : undefined}
                       className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
                     >
-                      <i className={`bi ${item.icon}`} aria-hidden="true" />
+                      <Icon3DOrBootstrap icon={item.icon} size={22} float={false} eager />
                       <span className={styles.label}>{item.label}</span>
                     </NavLink>
                   </li>

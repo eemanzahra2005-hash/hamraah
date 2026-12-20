@@ -1,4 +1,5 @@
 // Hamraah | Syeda Eeman Zahra | 242762 | BSCS-V-C
+import { Icon3D } from '../../../components/Icon3D/Icon3D'
 import { Reveal } from '../../../components/Reveal/Reveal'
 import { FEATURES } from '../../../config/services'
 import styles from './FeaturesSection.module.scss'
@@ -23,14 +24,14 @@ export function FeaturesSection() {
           </p>
         </Reveal>
 
-        <Reveal className="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3" stagger>
+        <Reveal className="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-5 g-3" stagger>
           {FEATURES.map((feature) => (
             <div className="col" key={feature.title}>
               <article
                 className={`card h-100 hm-card-hover ${styles.card} ${feature.tone === 'warning' ? styles.warning : ''}`}
               >
-                <span className={`hm-card-icon ${styles.icon}`}>
-                  <i className={`bi ${feature.icon}`} aria-hidden="true" />
+                <span className={styles.icon}>
+                  <Icon3D name={feature.icon} size={48} />
                 </span>
                 <h3 className={styles.name}>{feature.title}</h3>
                 <p className={styles.text}>{feature.text}</p>

@@ -19,13 +19,14 @@ import { isInServiceArea } from '../../../utils/validators'
 // ============================================================================
 
 export const STEPS = [
-  { key: 'vehicle', label: 'Vehicle' },
-  { key: 'service', label: 'Service' },
-  { key: 'details', label: 'Details' },
-  { key: 'location', label: 'Location' },
-  { key: 'providers', label: 'Providers' },
-  { key: 'payment', label: 'Payment' },
-  { key: 'confirm', label: 'Confirm' },
+  // icon = 3D icon of the step (ProgressSteps)
+  { key: 'vehicle', label: 'Vehicle', icon: 'car' },
+  { key: 'service', label: 'Service', icon: 'tools' },
+  { key: 'details', label: 'Details', icon: 'notepad' },
+  { key: 'location', label: 'Location', icon: 'pin' },
+  { key: 'providers', label: 'Providers', icon: 'users' },
+  { key: 'payment', label: 'Payment', icon: 'card' },
+  { key: 'confirm', label: 'Confirm', icon: 'check' },
 ]
 export const STEP = Object.fromEntries(STEPS.map((step, index) => [step.key, index]))
 

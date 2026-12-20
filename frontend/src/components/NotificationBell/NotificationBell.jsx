@@ -15,20 +15,21 @@ import {
 import { useSocket, useSocketEvent } from '../../hooks/useSocket'
 import { useToast } from '../../hooks/useToast'
 import { timeAgo } from '../../utils/format'
+import { Icon3D } from '../Icon3D/Icon3D'
 import { Skeleton } from '../Skeleton/Skeleton'
 import styles from './NotificationBell.module.scss'
 
-// NotificationType (backend enum) -> icon
+// NotificationType (backend enum) -> 3D icon (components/Icon3D)
 const TYPE_ICON = {
-  REQUEST_STATUS: 'bi-signpost-split-fill',
-  NEW_OFFER: 'bi-broadcast',
-  PAYMENT: 'bi-credit-card-fill',
-  WALLET: 'bi-wallet2',
-  REVIEW: 'bi-star-fill',
-  RECEIPT_MISMATCH: 'bi-receipt',
-  RECEIPT_UNREADABLE: 'bi-receipt-cutoff',
-  PROVIDER_FLAGGED: 'bi-flag-fill',
-  SOS: 'bi-exclamation-octagon-fill',
+  REQUEST_STATUS: 'road',
+  NEW_OFFER: 'live',
+  PAYMENT: 'card',
+  WALLET: 'banknote',
+  REVIEW: 'star',
+  RECEIPT_MISMATCH: 'receipt',
+  RECEIPT_UNREADABLE: 'receipt',
+  PROVIDER_FLAGGED: 'flag',
+  SOS: 'sos',
 }
 
 const POLL_MS = 30_000
@@ -162,7 +163,7 @@ export function NotificationBell() {
                     onClick={() => openNotification(notification)}
                   >
                     <span className={`${styles.icon} ${notification.type === 'SOS' ? styles.sos : ''}`}>
-                      <i className={`bi ${TYPE_ICON[notification.type] ?? 'bi-bell'}`} aria-hidden="true" />
+                      <Icon3D name={TYPE_ICON[notification.type] ?? 'info'} size={26} float={false} />
                     </span>
                     <span className="min-w-0">
                       <span className={styles.title}>{notification.title}</span>

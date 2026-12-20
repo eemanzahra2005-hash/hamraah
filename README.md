@@ -194,7 +194,7 @@ All demo people, businesses, phone numbers and plates are made up.
 | Backend unit tests | `cd backend && npm test` | 494 tests in 49 files |
 | Backend end-to-end tests | `cd backend && npm run test:e2e` | 69 tests on the real app and the `hamraah_test` database |
 | Backend API tests | Postman / Newman, `backend/postman/` | 274 requests, 421 assertions |
-| Frontend tests | `cd frontend && npm test` | 57 tests in 10 files (Vitest + React Testing Library), 36 on Day 15 + 8 for the UI animations + 13 for the logo + sidebar animations |
+| Frontend tests | `cd frontend && npm test` | 68 tests in 12 files (Vitest + React Testing Library), 36 on Day 15 + 8 for the UI animations + 13 for the logo + sidebar animations + 11 for the 3D icons + 3D logo |
 | ML service tests | `cd ml-service && pytest` | 27 tests |
 | Lint | `npm run lint` in `backend/` and `frontend/` | 0 warnings |
 | Accessibility | axe-core on 39 pages, light and dark, at 360 / 768 / 1280 px | 0 violations, no sideways scroll |
@@ -212,6 +212,7 @@ day with the exact files.
 | CSS3: Flexbox, Grid, variables, pseudo-elements, filters, animation | `frontend/src/styles/main.scss` (`--hm-*` theme variables), `HowItWorks.module.scss` (`::before` / `::after`, counters), `Hero.module.scss` (filters), `StatusTimeline.module.scss`, `@keyframes` with `prefers-reduced-motion` | 7-13 |
 | CSS3 transitions and animations (UI update) | `frontend/src/styles/_motion.scss`: card hover lift with an animated `conic-gradient` border (`::before` + `mask` + `@property`), scroll reveal with a Sass `@for` stagger, `:hover` / `:active` / `:focus-visible` / `:has()`, `prefers-reduced-motion`; route fade, count-up, sliding sidebar and tabs, pulses (see the frontend README, *UI animations*) | after 15 |
 | SVG and CSS animation (logo + sidebar update) | `frontend/src/components/BrandLogo` (glowing ring, shine sweep, 3D hover tilt, letter-by-letter wordmark, bouncing dot, moving road line), the start-up screen in `frontend/index.html` (the logo draws itself with `stroke-dasharray` / `pathLength`), `frontend/src/components/Sidebar/Sidebar.module.scss` (slide-in, stagger, sliding pill with `translate` + `scale`, collapse with transforms + FLIP, blurred phone backdrop); bell wiggle, menu scale-fade, theme icon rotation, KPI count-up (see the frontend README, *Logo + sidebar animations*) | after 15 |
+| 3D icons + 3D logo (UI update) | `frontend/src/components/Icon3D` (Microsoft Fluent Emoji 3D icons as 128 px WebP, `import.meta.glob`, fixed `width` / `height`, lazy loading, a shared IntersectionObserver so icons only float on screen), `.hm-icon3d` in `frontend/src/styles/_motion.scss` (soft `radial-gradient` shadow, float with `translate`, 3D tilt with `perspective` + `rotateX/Y` on card hover), `frontend/src/components/BrandLogo/LogoMark.jsx` (layered SVG badge: depth side, radial-lit face, bevel rim, gradient H, highlight); favicon and PWA icons regenerated from `public/logo.svg` (see the frontend README, *3D icons + 3D logo*) | after 15 |
 | Sass, Bootstrap 5, CSS Modules | `frontend/src/styles/_variables.scss` (custom Bootstrap build), every `*.module.scss` | 7-13 |
 | Responsive design and dark mode | Bootstrap grid + media queries, sidebar drawer and bottom tab bar on phones; light / dark theme from `ThemeProvider` (checked at 360, 768, 1280 px) | 7-13 |
 | JavaScript ES6+ | modules, async / await, destructuring, `AbortController`, `FormData`, Canvas, Geolocation, Web Speech API | 7-12 |
@@ -255,3 +256,7 @@ mAP@50 0.59, mAP@50-95 0.39). See [ml-service/README.md](ml-service/README.md) a
 [ml-service/training/](ml-service/training).
 
 Map tiles © OpenStreetMap contributors. Weather from Open-Meteo. Road routes from the OSRM demo server.
+
+3D icons: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (3D style), Copyright (c)
+Microsoft Corporation, **MIT licence**; 51 icons converted to 128 px WebP, licence text in
+[frontend/src/assets/icons3d/README.md](frontend/src/assets/icons3d/README.md). Small UI icons: Bootstrap Icons (MIT).

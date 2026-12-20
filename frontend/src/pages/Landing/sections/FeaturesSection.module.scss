@@ -32,11 +32,6 @@
 .card {
   --tone: var(--bs-primary);
   padding: var(--hm-space-3);
-
-  &:hover .icon {
-    background: var(--tone);
-    color: #fff;
-  }
 }
 
 // The warning-light detector uses the yellow warning tone
@@ -44,19 +39,14 @@
   --tone: var(--bs-warning);
 }
 
+// 3D icons + 3D logo: a 48 x 48 box for the 3D icon (it brings its own
+// colours and shadow, so no tinted tile behind it any more)
 .icon {
   display: grid;
   place-items: center;
   width: 3rem;
   height: 3rem;
   margin-bottom: var(--hm-space-2);
-  border-radius: 0.75rem;
-  color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 12%, transparent);
-  font-size: 1.375rem;
-  transition:
-    background-color var(--hm-duration) ease,
-    color var(--hm-duration) ease;
 }
 
 .name {

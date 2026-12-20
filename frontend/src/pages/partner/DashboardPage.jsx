@@ -149,7 +149,7 @@ export default function DashboardPage() {
       <Reveal className="row g-3" stagger>
         <div className="col-6 col-xl-3">
           <StatCard
-            icon="bi-people-fill"
+            icon="users"
             label="Active providers"
             value={team ? `${team.online} / ${team.total}` : '—'}
             hint="Approved and online / in your team"
@@ -158,7 +158,7 @@ export default function DashboardPage() {
         </div>
         <div className="col-6 col-xl-3">
           <StatCard
-            icon="bi-clipboard-check"
+            icon="check"
             label="Jobs today"
             value={today.jobs ?? '—'}
             hint="Booked today (Pakistan time)"
@@ -168,7 +168,7 @@ export default function DashboardPage() {
         </div>
         <div className="col-6 col-xl-3">
           <StatCard
-            icon="bi-cash-stack"
+            icon="banknote"
             label="Team earnings today"
             value={totals ? formatPKR(totals.providersEarnings) : '—'}
             hint={
@@ -184,7 +184,7 @@ export default function DashboardPage() {
         </div>
         <div className="col-6 col-xl-3">
           <StatCard
-            icon="bi-star-fill"
+            icon="star"
             label="Team rating"
             value={team?.rating ? team.rating.toFixed(1) : '—'}
             hint={

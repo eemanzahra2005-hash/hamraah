@@ -94,7 +94,7 @@ export default function EarningsPage() {
           <Reveal className="row g-3" stagger>
             <div className="col-6 col-xl-3">
               <StatCard
-                icon="bi-wallet2"
+                icon="banknote"
                 label="You earned"
                 value={data ? formatPKR(data.totals.netEarnings) : '—'}
                 hint={PERIODS.find((option) => option.value === period).label}
@@ -104,7 +104,7 @@ export default function EarningsPage() {
             </div>
             <div className="col-6 col-xl-3">
               <StatCard
-                icon="bi-check2-circle"
+                icon="check"
                 label="Paid jobs"
                 value={data ? data.totals.jobs : '—'}
                 hint="Counted once the customer paid"
@@ -113,7 +113,7 @@ export default function EarningsPage() {
             </div>
             <div className="col-6 col-xl-3">
               <StatCard
-                icon="bi-percent"
+                icon="money-wings"
                 label="Commission"
                 value={data ? formatPKR(data.totals.commissionAmount) : '—'}
                 hint="Hamraah's share"
@@ -123,7 +123,7 @@ export default function EarningsPage() {
             </div>
             <div className="col-6 col-xl-3">
               <StatCard
-                icon="bi-fuel-pump"
+                icon="fuel"
                 label="Fuel collected"
                 value={data ? formatPKR(data.totals.fuelCollected) : '—'}
                 hint="Belongs to the pump"

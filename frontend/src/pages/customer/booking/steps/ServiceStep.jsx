@@ -2,6 +2,7 @@
 import { EmptyState } from '../../../../components/EmptyState/EmptyState'
 import { Reveal } from '../../../../components/Reveal/Reveal'
 import { Skeleton } from '../../../../components/Skeleton/Skeleton'
+import { Icon3D } from '../../../../components/Icon3D/Icon3D'
 import { serviceStyle } from '../../../../config/services'
 import { formatPKR } from '../../../../utils/format'
 import shared from '../../Customer.module.scss'
@@ -58,8 +59,8 @@ export function ServiceStep({ state, dispatch, services, onRetry }) {
                   checked={state.serviceCode === service.code}
                   onChange={() => dispatch({ type: 'SET_SERVICE', serviceCode: service.code })}
                 />
-                <span className={`hm-card-icon ${styles.serviceIcon}`} style={{ background: look.color }}>
-                  <i className={`bi ${look.icon}`} aria-hidden="true" />
+                <span className={styles.serviceIcon} style={{ '--tone': look.color }}>
+                  <Icon3D name={look.icon3d} size={40} />
                 </span>
                 <span className="min-w-0">
                   <span className={shared.choiceTitle}>{service.name}</span>

@@ -55,7 +55,11 @@
   display: block;
   overflow: hidden;
   border-radius: 0.625rem;
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+  // 3D logo: a soft shadow under the badge, a little offset down, so it seems
+  // to stand above the page (plus the blue glow it had)
+  box-shadow:
+    0 6px 12px -3px rgba(4, 11, 24, 0.45),
+    0 3px 10px rgba(37, 99, 235, 0.3);
 }
 
 .mark {
@@ -101,7 +105,12 @@
   animation-delay: calc(0.15s + var(--i) * 45ms);
 }
 
-// The blue dot drops in after the last letter, then bounces every 2.8 s
+// The blue dot drops in after the last letter, then bounces every 2.8 s.
+// The drop-in moves `transform`, the bounce moves `translate`: two different
+// properties. When both animated `transform`, Chrome could not hand the
+// bounce to the GPU (two animations fighting over one property), so the
+// whole page was restyled 60 times a second, forever. Lighthouse's
+// "non-composited animations" audit showed it.
 .dot {
   display: inline-block;
   color: var(--hm-accent);
@@ -154,16 +163,16 @@
   0%,
   62%,
   100% {
-    transform: translateY(0);
+    translate: 0 0;
   }
   72% {
-    transform: translateY(-0.3em);
+    translate: 0 -0.3em;
   }
   82% {
-    transform: translateY(0);
+    translate: 0 0;
   }
   89% {
-    transform: translateY(-0.1em);
+    translate: 0 -0.1em;
   }
 }
 

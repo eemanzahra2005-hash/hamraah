@@ -97,7 +97,7 @@ export default function EarningsPage() {
           <Reveal className="row g-3" stagger>
             <div className="col-6 col-xl-3">
               <StatCard
-                icon="bi-check2-circle"
+                icon="check"
                 label="Paid jobs"
                 value={totals ? totals.jobs : '—'}
                 hint={periodLabel}
@@ -106,7 +106,7 @@ export default function EarningsPage() {
             </div>
             <div className="col-6 col-xl-3">
               <StatCard
-                icon="bi-fuel-pump"
+                icon="fuel"
                 label="Fuel sales"
                 value={totals ? formatPKR(totals.fuelSales) : '—'}
                 hint={isPump ? 'Goes to your pump' : 'Workshops sell no fuel'}
@@ -116,7 +116,7 @@ export default function EarningsPage() {
             </div>
             <div className="col-6 col-xl-3">
               <StatCard
-                icon="bi-wallet2"
+                icon="banknote"
                 label="Team earnings"
                 value={totals ? formatPKR(totals.providersEarnings) : '—'}
                 hint="Riders' share after commission"
@@ -126,7 +126,7 @@ export default function EarningsPage() {
             </div>
             <div className="col-6 col-xl-3">
               <StatCard
-                icon="bi-percent"
+                icon="money-wings"
                 label="Hamraah commission"
                 value={totals ? formatPKR(totals.commissionAmount) : '—'}
                 hint="On the service part only"

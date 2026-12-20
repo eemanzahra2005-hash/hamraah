@@ -28,6 +28,8 @@
 //   .hm-spin        an icon that turns while something loads (Refresh)
 //   .hm-road        a dashed "road line" that moves (logo, loaders)
 //   .hm-logo-draw   the logo drawing itself (loading screens)
+//   .hm-icon3d      a 3D icon: soft shadow under it, gentle float, tilts
+//                   and grows when its card is hovered (<Icon3D>)
 // =============================================================================
 
 // ---------- 1. Motion tokens ----------
@@ -331,6 +333,12 @@ i.hm-card-icon {
   .icon-tile {
     animation: hm-icon-bounce 0.7s var(--hm-ease-spring);
   }
+
+  // 3D icons tilt towards the viewer and grow (section 16)
+  .hm-icon3d {
+    --hm-icon3d-tilt: perspective(240px) rotateX(12deg) rotateY(-18deg) scale(1.14);
+    --hm-icon3d-shadow-scale: 1.15;
+  }
 }
 
 // Mouse: only real hover devices. On a phone :hover "sticks" after a tap,
@@ -561,8 +569,8 @@ i.hm-card-icon {
 // pathLength="1" on the SVG shapes makes every line "1 long", so one
 // dasharray/dashoffset pair works for all of them: offset 1 = nothing
 // drawn yet, offset 0 = the whole line. Order: the frame draws itself, the
-// navy square fades in, the H draws (left bar, right bar, crossbar), the
-// dot pops. Each step only animates FROM its start, so the finished logo is
+// navy square fades in, the H draws (left bar, right bar, crossbar), the 3D
+// shading (H depth, gloss, highlight: .hm-draw-shade) fades in, the dot pops. Each step only animates FROM its start, so the finished logo is
 // simply the element's normal style (also for reduced motion).
 // --hm-draw-delay (default 0s) moves the whole sequence later; the start-up
 // screen uses it so the drawing starts when the logo appears.
@@ -588,6 +596,10 @@ i.hm-card-icon {
 
   .hm-draw-h {
     animation: hm-draw 0.9s var(--hm-ease-in-out) calc(var(--hm-draw-delay, 0s) + 0.55s) backwards;
+  }
+
+  .hm-draw-shade {
+    animation: hm-fade-in 0.5s var(--hm-ease-out) calc(var(--hm-draw-delay, 0s) + 1.2s) backwards;
   }
 
   .hm-draw-dot {
@@ -636,6 +648,92 @@ i.hm-card-icon {
   }
 }
 
+// ---------- 16. 3D icons (<Icon3D>, Microsoft Fluent Emoji) ----------
+// The picture itself is already 3D (light, shading); the CSS adds the rest:
+//  - a soft shadow UNDER the icon (::after, an ellipse with a radial
+//    gradient), as if it hovers a little above the card
+//  - .hm-icon3d-float: the icon floats up and down slowly; its shadow gets
+//    smaller and lighter when the icon is up (further from the "floor")
+//  - inside a hovered card (the hm-lifted mixin, section 4) it tilts in 3D
+//    and grows. The float moves the image with the `translate` property and
+//    the tilt uses `transform`: two different properties, so both work at
+//    the same time without overwriting each other.
+// width/height are fixed (--hm-icon3d-size), so nothing moves when the file
+// arrives.
+.hm-icon3d {
+  --hm-icon3d-size: 40px;
+  --hm-icon3d-tilt: none;
+  --hm-icon3d-shadow-scale: 1;
+  --hm-icon3d-shadow-color: rgba(11, 31, 58, 0.28);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--hm-icon3d-size);
+  height: var(--hm-icon3d-size);
+  vertical-align: middle;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 20%;
+    right: 20%;
+    bottom: -4%;
+    height: 14%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--hm-icon3d-shadow-color), transparent);
+    scale: var(--hm-icon3d-shadow-scale) 1;
+    transition: scale var(--hm-duration) var(--hm-ease-out);
+    pointer-events: none;
+  }
+
+  img {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transform: var(--hm-icon3d-tilt);
+    transition: transform var(--hm-duration) var(--hm-ease-spring);
+    user-select: none;
+  }
+}
+
+// Darker shadow on the dark theme (a navy shadow would vanish there)
+[data-bs-theme='dark'] .hm-icon3d {
+  --hm-icon3d-shadow-color: rgba(0, 0, 0, 0.5);
+}
+
+// The float. The delay is negative and different per icon (set in
+// Icon3D.jsx), so the icons start at different points of the cycle.
+// [data-hm-in-view] is set by Icon3D.jsx only while the icon is near the
+// screen, so icons far down the page do not animate (faster page load).
+.hm-icon3d-float[data-hm-in-view] {
+  img {
+    animation: hm-icon3d-float 3.6s ease-in-out var(--hm-icon3d-delay, 0s) infinite alternate;
+  }
+
+  &::after {
+    animation: hm-icon3d-shadow 3.6s ease-in-out var(--hm-icon3d-delay, 0s) infinite alternate;
+  }
+}
+
+// -8% of the image's own height (so it scales with the icon size). No var()
+// in the keyframes: plain values let Chrome run the float on the GPU.
+@keyframes hm-icon3d-float {
+  to {
+    translate: 0 -8%;
+  }
+}
+
+@keyframes hm-icon3d-shadow {
+  to {
+    opacity: 0.55;
+    transform: scaleX(0.8);
+  }
+}
+
 // ---------- 15. Reduced motion: switch it all off ----------
 // main.scss already shortens every animation and transition to almost 0 for
 // these users; these rules also remove the movement itself.
@@ -673,5 +771,15 @@ i.hm-card-icon {
   .hm-road::before,
   .hm-spin {
     animation: none !important;
+  }
+
+  // 3D icons stand still (no float, no tilt)
+  .hm-icon3d img,
+  .hm-icon3d::after {
+    animation: none !important;
+  }
+
+  .hm-icon3d {
+    --hm-icon3d-tilt: none !important;
   }
 }

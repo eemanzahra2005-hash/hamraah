@@ -6,6 +6,7 @@ import { serviceTypesApi } from '../../../api/serviceTypesApi'
 import { EmptyState } from '../../../components/EmptyState/EmptyState'
 import { Reveal } from '../../../components/Reveal/Reveal'
 import { Skeleton, SkeletonText } from '../../../components/Skeleton/Skeleton'
+import { Icon3D } from '../../../components/Icon3D/Icon3D'
 import { serviceStyle } from '../../../config/services'
 import { formatPKR } from '../../../utils/format'
 import styles from './ServicesSection.module.scss'
@@ -96,8 +97,8 @@ export function ServicesSection() {
                       className={`card hm-card-hover ${styles.card}`}
                       style={{ '--tone': look.color }}
                     >
-                      <span className={`hm-card-icon ${styles.icon}`}>
-                        <i className={`bi ${look.icon}`} aria-hidden="true" />
+                      <span className={styles.icon}>
+                        <Icon3D name={look.icon3d} size={48} />
                       </span>
                       <h3 className={styles.name}>{service.name}</h3>
                       <p className={styles.description}>{service.description}</p>
